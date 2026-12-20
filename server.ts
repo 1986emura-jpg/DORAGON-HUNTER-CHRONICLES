@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
+import { rollRandomUniqueSkill } from './src/data/uniqueSkillsData.ts';
 
 dotenv.config();
 
@@ -15,6 +16,8 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
+type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK';
+
 interface ChatMessage {
   id: string;
   senderName: string;
@@ -23,6 +26,20 @@ interface ChatMessage {
   timestamp: number;
   isSystem?: boolean;
   source?: 'CHAT' | 'SHEETS';
+  room?: ChatRoom;
+}
+
+interface PvpLogEntry {
+  id: string;
+  challengerName: string;
+  defenderName: string;
+  winnerName: string;
+  loserName: string;
+  pointsTransferred: number;
+  challengerPointsAfter: number;
+  defenderPointsAfter: number;
+  rounds: number;
+  timestamp: number;
 }
 
 interface AccountRecord {
@@ -34,6 +51,9 @@ interface AccountRecord {
   hunterState: any | null;
   pendingGold: number;
   pendingGems: number;
+  pvpPoints?: number;
+  pvpWins?: number;
+  pvpLosses?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -66,8 +86,9 @@ interface MarketListing {
   id: string;
   sellerName: string;
   sellerKey: string;
-  itemType: 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER';
+  itemType: 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER' | 'UNIQUE_SKILL' | 'MATERIAL';
   itemData: any;
+  quantity?: number;
   currency: 'GOLD' | 'GEMS';
   price: number;
   createdAt: number;
@@ -97,6 +118,15 @@ const JOB_LABELS: Record<string, string> = {
   THUNDER_SAGE: '天地雷鳴士',
   MAJIN: '魔人',
 };
+
+function getIsoWeekKey(date: Date = new Date()): string {
+  const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((utc.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
 
 function getRankRewardServer(rank: number): { gold: number; gems: number } {
   const BASE_GOLD = 50000;
@@ -164,6 +194,7 @@ interface PersistedStore {
   market: MarketListing[];
   friends: Record<string, string[]>;
   friendRequests: FriendRequestRecord[];
+  pvpLogs: PvpLogEntry[];
 }
 
 const DEFAULT_MESSAGES: ChatMessage[] = [
@@ -171,10 +202,11 @@ const DEFAULT_MESSAGES: ChatMessage[] = [
     id: 'msg_welcome_1',
     senderName: 'ギルドマスター',
     senderHr: 99,
-    text: '竜都アステリアの集会所チャットへようこそ！自由にメッセージを送信できます。Googleスプレッドシート連携で履歴の同期・保存も可能です。',
+    text: '竜都アステリアの周回チャットへようこそ！アカウント登録後に「リリース特典」から10,000Gと1,500竜晶石を受け取れ、さらに200種の固有スキルから1つが完全ランダムで授与されます！',
     timestamp: Date.now() - 120000,
     isSystem: true,
     source: 'CHAT',
+    room: 'ALL',
   },
 ];
 
@@ -192,6 +224,7 @@ function loadStore(): PersistedStore {
         market: Array.isArray(parsed.market) ? parsed.market : [],
         friends: parsed.friends && typeof parsed.friends === 'object' ? parsed.friends : {},
         friendRequests: Array.isArray(parsed.friendRequests) ? parsed.friendRequests : [],
+        pvpLogs: Array.isArray(parsed.pvpLogs) ? parsed.pvpLogs : [],
       };
     }
   } catch (err) {
@@ -203,6 +236,7 @@ function loadStore(): PersistedStore {
     market: [],
     friends: {},
     friendRequests: [],
+    pvpLogs: [],
   };
 }
 
@@ -354,6 +388,7 @@ function publicListing(l: MarketListing) {
     sellerName: l.sellerName,
     itemType: l.itemType,
     itemData: l.itemData,
+    quantity: l.quantity,
     currency: l.currency,
     price: l.price,
     createdAt: l.createdAt,
@@ -444,7 +479,29 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
     const passwordHash = await hashPassword(rawPassword, salt);
     const now = Date.now();
 
-    const stateCopy = initialHunterState ? { ...initialHunterState, name: rawName } : null;
+    const rolledUniqueSkill = {
+      ...rollRandomUniqueSkill(),
+      id: `usk_own_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    };
+    const existingUnique = Array.isArray(initialHunterState?.ownedUniqueSkills)
+      ? initialHunterState.ownedUniqueSkills
+      : [];
+
+    const stateCopy = initialHunterState
+      ? {
+          ...initialHunterState,
+          name: rawName,
+          releaseBonusClaimed: false,
+          ownedUniqueSkills: [...existingUnique, rolledUniqueSkill],
+          equippedUniqueSkill: rolledUniqueSkill,
+        }
+      : {
+          name: rawName,
+          releaseBonusClaimed: false,
+          ownedUniqueSkills: [rolledUniqueSkill],
+          equippedUniqueSkill: rolledUniqueSkill,
+        };
+
     const record: AccountRecord = {
       name: rawName,
       nameKey,
@@ -470,6 +527,7 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
       token,
       account: publicAccount(record),
       hunterState: record.hunterState,
+      rolledUniqueSkill,
       payout: { gold: 0, gems: 0 },
     });
   } catch (err) {
@@ -552,6 +610,34 @@ app.put('/api/account/avatar', requireAuth, (req: AuthedRequest, res: Response) 
   res.json({
     ok: true,
     account: publicAccount(account),
+  });
+});
+
+app.post('/api/account/claim-release-bonus', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (!account.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを読み込んでください。' });
+  }
+  if (account.hunterState.releaseBonusClaimed) {
+    return res.status(400).json({ error: 'リリース特典はすでに受け取り済みです。' });
+  }
+
+  account.hunterState.gold = (Number(account.hunterState.gold) || 0) + 10000;
+  account.hunterState.gems = (Number(account.hunterState.gems) || 0) + 1500;
+  account.hunterState.releaseBonusClaimed = true;
+  account.updatedAt = Date.now();
+  saveStore();
+
+  broadcast({
+    type: 'LEADERBOARD_UPDATE',
+    payload: { ranking: buildTop50Ranking() },
+  });
+
+  res.json({
+    ok: true,
+    bonusGold: 10000,
+    bonusGems: 1500,
+    hunterState: account.hunterState,
   });
 });
 
@@ -735,6 +821,28 @@ app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) 
   if (!mine) {
     return res.status(400).json({ error: '現在ランキング圏外（51位以下）のため受け取れません。' });
   }
+
+  // Rank 1 reward is strictly once per ISO week; Ranks 2-50 are daily.
+  if (mine.rank === 1) {
+    const weekKey = getIsoWeekKey();
+    if (account.hunterState.claimedRank1WeekKey === weekKey) {
+      return res.status(400).json({ error: '第1位の週間報酬は今週すでに受け取り済みです（毎週月曜リセット）。' });
+    }
+    account.hunterState.gold = (Number(account.hunterState.gold) || 0) + mine.rewardGold;
+    account.hunterState.gems = (Number(account.hunterState.gems) || 0) + mine.rewardGems;
+    account.hunterState.claimedRank1WeekKey = weekKey;
+    account.updatedAt = Date.now();
+    saveStore();
+    return res.json({
+      ok: true,
+      rank: mine.rank,
+      claimType: 'WEEKLY',
+      rewardGold: mine.rewardGold,
+      rewardGems: mine.rewardGems,
+      hunterState: account.hunterState,
+    });
+  }
+
   const todayStr = new Date().toISOString().slice(0, 10);
   if (account.hunterState.claimedRankKey === todayStr) {
     return res.status(400).json({ error: '本日のランキング報酬はすでに受け取り済みです。' });
@@ -748,9 +856,186 @@ app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) 
   res.json({
     ok: true,
     rank: mine.rank,
+    claimType: 'DAILY',
     rewardGold: mine.rewardGold,
     rewardGems: mine.rewardGems,
     hunterState: account.hunterState,
+  });
+});
+
+// ==================== ONLINE PVP ARENA ROUTES ====================
+
+function buildPvpFighter(acc: AccountRecord) {
+  const s = acc.hunterState || {};
+  const activeIds: string[] = Array.isArray(s.activePartyIds) ? s.activePartyIds : [];
+  const party = Array.isArray(s.recruitedMonsters)
+    ? s.recruitedMonsters.filter((m: any) => activeIds.includes(m.id))
+    : [];
+  const subAtk = s.currentJobId === 'MAJIN' && s.subWeapon ? Math.floor((Number(s.subWeapon.atk) || 0) * 0.85) : 0;
+  const partyAtk = party.reduce((sum: number, m: any) => sum + Math.floor((Number(m.atk) || 0) * 0.55), 0);
+  const partyDef = party.reduce((sum: number, m: any) => sum + Math.floor((Number(m.def) || 0) * 0.35), 0);
+  const partyHp = party.reduce((sum: number, m: any) => sum + Math.floor((Number(m.maxHp || m.hp) || 0) * 0.3), 0);
+  const skillPower = Array.isArray(s.equippedSkills)
+    ? s.equippedSkills.reduce((sum: number, sk: any) => sum + Math.floor((Number(sk.power) || 0) * 0.12), 0)
+    : 0;
+
+  return {
+    name: acc.name,
+    maxHp: Math.max(120, Math.floor((Number(s.maxHp) || 45) * 4 + partyHp + 100)),
+    atk: Math.max(10, Math.floor((Number(s.baseAtk) || 5) + (Number(s.equippedWeapon?.atk) || 0) + subAtk + partyAtk + skillPower)),
+    def: Math.max(5, Math.floor((Number(s.baseDef) || 3) + (Number(s.equippedArmor?.def) || 0) + partyDef)),
+    spd: Math.max(1, Math.floor((Number(s.baseSpd) || 4) + (Number(s.equippedWeapon?.spd) || 0) + (Number(s.equippedArmor?.spd) || 0))),
+  };
+}
+
+function publicPvpProfile(acc: AccountRecord) {
+  const s = acc.hunterState || {};
+  const activeIds: string[] = Array.isArray(s.activePartyIds) ? s.activePartyIds : [];
+  return {
+    name: acc.name,
+    nameKey: acc.nameKey,
+    avatarUrl: acc.avatarUrl || '',
+    level: Math.max(1, Number(s.level) || 1),
+    hr: Math.max(1, Number(s.hr) || 1),
+    jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+    powerScore: computeServerPowerScore(s),
+    pvpPoints: typeof acc.pvpPoints === 'number' ? acc.pvpPoints : 1000,
+    pvpWins: typeof acc.pvpWins === 'number' ? acc.pvpWins : 0,
+    pvpLosses: typeof acc.pvpLosses === 'number' ? acc.pvpLosses : 0,
+    weaponName: String(s.equippedWeapon?.name || '木の棒'),
+    weaponRarity: s.equippedWeapon?.rarity || 'N',
+    partyCount: activeIds.length,
+  };
+}
+
+app.get('/api/pvp/overview', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  let meKey: string | null = null;
+  if (match) {
+    const sess = sessions.get(match[1].trim());
+    if (sess && sess.expiresAt >= Date.now()) {
+      meKey = sess.nameKey;
+    }
+  }
+
+  const allProfiles = Object.values(store.accounts)
+    .filter(a => a.hunterState)
+    .map(publicPvpProfile);
+
+  const ranking = [...allProfiles]
+    .sort((a, b) => b.pvpPoints - a.pvpPoints || b.pvpWins - a.pvpWins || b.powerScore - a.powerScore)
+    .slice(0, 50);
+
+  const me = meKey ? allProfiles.find(p => p.nameKey === meKey) || null : null;
+  const opponents = allProfiles
+    .filter(p => p.nameKey !== meKey)
+    .sort((a, b) => b.pvpPoints - a.pvpPoints);
+
+  res.json({
+    me,
+    opponents,
+    ranking,
+    logs: store.pvpLogs.slice(0, 30),
+  });
+});
+
+app.post('/api/pvp/challenge', requireAuth, (req: AuthedRequest, res: Response) => {
+  const challenger = req.account!;
+  if (!challenger.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを同期してください。' });
+  }
+  const rawTarget = typeof req.body?.targetName === 'string' ? req.body.targetName.trim() : '';
+  const targetKey = normalizeName(rawTarget);
+  if (!targetKey || targetKey === challenger.nameKey) {
+    return res.status(400).json({ error: '自分自身には挑戦できません。' });
+  }
+  const defender = store.accounts[targetKey];
+  if (!defender || !defender.hunterState) {
+    return res.status(404).json({ error: '対戦相手のプレイヤーが見つかりませんでした。' });
+  }
+
+  const fA = buildPvpFighter(challenger);
+  const fB = buildPvpFighter(defender);
+  let hpA = fA.maxHp;
+  let hpB = fB.maxHp;
+  const rounds: Array<{
+    round: number;
+    attackerName: string;
+    defenderName: string;
+    damage: number;
+    isCrit: boolean;
+    isDouble: boolean;
+    attackerHp: number;
+    defenderHp: number;
+  }> = [];
+
+  for (let r = 1; r <= 20 && hpA > 0 && hpB > 0; r++) {
+    const order: Array<'A' | 'B'> = fA.spd >= fB.spd ? ['A', 'B'] : ['B', 'A'];
+    for (const side of order) {
+      if (hpA <= 0 || hpB <= 0) break;
+      const atk = side === 'A' ? fA : fB;
+      const def = side === 'A' ? fB : fA;
+      const isCrit = Math.random() < 0.2;
+      const isDouble = Math.random() < 0.14;
+      let dmg = Math.max(8, Math.floor((atk.atk * (0.9 + Math.random() * 0.25)) - def.def * 0.35));
+      if (isCrit) dmg = Math.floor(dmg * 1.55);
+      if (isDouble) dmg = Math.floor(dmg * 1.4);
+
+      if (side === 'A') {
+        hpB = Math.max(0, hpB - dmg);
+        rounds.push({ round: r, attackerName: atk.name, defenderName: def.name, damage: dmg, isCrit, isDouble, attackerHp: hpA, defenderHp: hpB });
+      } else {
+        hpA = Math.max(0, hpA - dmg);
+        rounds.push({ round: r, attackerName: atk.name, defenderName: def.name, damage: dmg, isCrit, isDouble, attackerHp: hpB, defenderHp: hpA });
+      }
+    }
+  }
+
+  const challengerWon = hpA > hpB || (hpA === hpB && computeServerPowerScore(challenger.hunterState) >= computeServerPowerScore(defender.hunterState));
+  const winner = challengerWon ? challenger : defender;
+  const loser = challengerWon ? defender : challenger;
+
+  const winnerPtsBefore = typeof winner.pvpPoints === 'number' ? winner.pvpPoints : 1000;
+  const loserPtsBefore = typeof loser.pvpPoints === 'number' ? loser.pvpPoints : 1000;
+  const rawTransfer = Math.max(15, Math.min(50, 25 + Math.floor((loserPtsBefore - winnerPtsBefore) / 25)));
+  const pointsTransferred = Math.min(rawTransfer, loserPtsBefore);
+
+  winner.pvpPoints = winnerPtsBefore + pointsTransferred;
+  loser.pvpPoints = Math.max(0, loserPtsBefore - pointsTransferred);
+  winner.pvpWins = (winner.pvpWins || 0) + 1;
+  loser.pvpLosses = (loser.pvpLosses || 0) + 1;
+
+  const logEntry: PvpLogEntry = {
+    id: `pvp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    challengerName: challenger.name,
+    defenderName: defender.name,
+    winnerName: winner.name,
+    loserName: loser.name,
+    pointsTransferred,
+    challengerPointsAfter: challenger.pvpPoints || 0,
+    defenderPointsAfter: defender.pvpPoints || 0,
+    rounds: rounds.length > 0 ? rounds[rounds.length - 1].round : 1,
+    timestamp: Date.now(),
+  };
+
+  store.pvpLogs.unshift(logEntry);
+  if (store.pvpLogs.length > 50) store.pvpLogs = store.pvpLogs.slice(0, 50);
+  saveStore();
+
+  broadcast({ type: 'PVP_UPDATE', payload: { timestamp: Date.now() } });
+  broadcast({ type: 'LEADERBOARD_UPDATE', payload: { ranking: buildTop50Ranking() } });
+
+  res.json({
+    ok: true,
+    won: challengerWon,
+    winnerName: winner.name,
+    loserName: loser.name,
+    pointsTransferred,
+    myPointsAfter: challenger.pvpPoints || 0,
+    opponentPointsAfter: defender.pvpPoints || 0,
+    rounds,
+    log: logEntry,
   });
 });
 
@@ -764,10 +1049,17 @@ app.get('/api/market', (_req: Request, res: Response) => {
 
 app.post('/api/market/list', requireAuth, (req: AuthedRequest, res: Response) => {
   const account = req.account!;
-  const { itemType, itemId, currency, price } = req.body || {};
+  const { itemType, itemId, currency, price, quantity } = req.body || {};
 
-  if (itemType !== 'WEAPON' && itemType !== 'ARMOR' && itemType !== 'SKILL' && itemType !== 'MONSTER') {
-    return res.status(400).json({ error: '出品できるのは武器・防具・技・魔物のみです。' });
+  if (
+    itemType !== 'WEAPON' &&
+    itemType !== 'ARMOR' &&
+    itemType !== 'SKILL' &&
+    itemType !== 'MONSTER' &&
+    itemType !== 'UNIQUE_SKILL' &&
+    itemType !== 'MATERIAL'
+  ) {
+    return res.status(400).json({ error: '出品できるのは武器・防具・技・魔物・固有スキル・素材のみです。' });
   }
   if (typeof itemId !== 'string' || !itemId) {
     return res.status(400).json({ error: 'アイテムが選択されていません。' });
@@ -786,6 +1078,7 @@ app.post('/api/market/list', requireAuth, (req: AuthedRequest, res: Response) =>
   }
 
   let itemData: any = null;
+  let listingQty: number | undefined = undefined;
 
   if (itemType === 'WEAPON') {
     const owned: any[] = Array.isArray(state.ownedWeapons) ? state.ownedWeapons : [];
@@ -820,6 +1113,32 @@ app.post('/api/market/list', requireAuth, (req: AuthedRequest, res: Response) =>
     itemData = owned[idx];
     state.ownedSkills = owned.filter((_, i) => i !== idx);
     state.equippedSkills = (state.equippedSkills || []).filter((s: any) => s.id !== itemId);
+  } else if (itemType === 'UNIQUE_SKILL') {
+    const owned: any[] = Array.isArray(state.ownedUniqueSkills) ? state.ownedUniqueSkills : [];
+    const idx = owned.findIndex(s => s.id === itemId);
+    if (idx === -1) return res.status(404).json({ error: '指定された固有スキルを所持していません。' });
+    itemData = owned[idx];
+    state.ownedUniqueSkills = owned.filter((_, i) => i !== idx);
+    if (state.equippedUniqueSkill?.id === itemId) {
+      state.equippedUniqueSkill = state.ownedUniqueSkills[0] || null;
+    }
+  } else if (itemType === 'MATERIAL') {
+    const inv: any[] = Array.isArray(state.inventory) ? state.inventory : [];
+    const idx = inv.findIndex(it => it.id === itemId);
+    if (idx === -1) return res.status(404).json({ error: '指定された素材を所持していません。' });
+    const targetItem = inv[idx];
+    const reqQty = Math.floor(Number(quantity) || 1);
+    if (!Number.isFinite(reqQty) || reqQty < 1 || reqQty > (Number(targetItem.count) || 0)) {
+      return res.status(400).json({ error: '出品個数は所持数以内の1以上で指定してください。' });
+    }
+    itemData = { ...targetItem, count: reqQty };
+    listingQty = reqQty;
+    const remaining = (Number(targetItem.count) || 0) - reqQty;
+    if (remaining <= 0) {
+      state.inventory = inv.filter((_, i) => i !== idx);
+    } else {
+      state.inventory = inv.map((it, i) => (i === idx ? { ...it, count: remaining } : it));
+    }
   } else if (itemType === 'MONSTER') {
     const owned: any[] = Array.isArray(state.recruitedMonsters) ? state.recruitedMonsters : [];
     const idx = owned.findIndex(m => m.id === itemId);
@@ -839,6 +1158,7 @@ app.post('/api/market/list', requireAuth, (req: AuthedRequest, res: Response) =>
     sellerKey: account.nameKey,
     itemType,
     itemData,
+    quantity: listingQty,
     currency,
     price: numPrice,
     createdAt: Date.now(),
@@ -891,7 +1211,6 @@ app.post('/api/market/buy/:id', requireAuth, (req: AuthedRequest, res: Response)
     state.gems = Number(state.gems) - listing.price;
   }
 
-  // Unique ID on transfer to prevent collisions
   const uniqueItem = {
     ...listing.itemData,
     id: `${listing.itemData.id}_t_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
@@ -903,11 +1222,28 @@ app.post('/api/market/buy/:id', requireAuth, (req: AuthedRequest, res: Response)
     state.ownedArmors = [...(state.ownedArmors || []), uniqueItem];
   } else if (listing.itemType === 'SKILL') {
     state.ownedSkills = [...(state.ownedSkills || []), uniqueItem];
+  } else if (listing.itemType === 'UNIQUE_SKILL') {
+    state.ownedUniqueSkills = [...(state.ownedUniqueSkills || []), uniqueItem];
+    if (!state.equippedUniqueSkill) {
+      state.equippedUniqueSkill = uniqueItem;
+    }
+  } else if (listing.itemType === 'MATERIAL') {
+    const qty = Math.max(1, Number(listing.quantity || listing.itemData.count || 1));
+    const inv: any[] = Array.isArray(state.inventory) ? [...state.inventory] : [];
+    const existingIdx = inv.findIndex(it => it.name === listing.itemData.name);
+    if (existingIdx >= 0) {
+      inv[existingIdx] = {
+        ...inv[existingIdx],
+        count: (Number(inv[existingIdx].count) || 0) + qty,
+      };
+    } else {
+      inv.push({ ...uniqueItem, count: qty });
+    }
+    state.inventory = inv;
   } else if (listing.itemType === 'MONSTER') {
     state.recruitedMonsters = [...(state.recruitedMonsters || []), uniqueItem];
   }
 
-  // Credit seller
   const seller = store.accounts[listing.sellerKey];
   if (seller) {
     if (listing.currency === 'GOLD') {
@@ -922,15 +1258,16 @@ app.post('/api/market/buy/:id', requireAuth, (req: AuthedRequest, res: Response)
   buyer.updatedAt = Date.now();
   saveStore();
 
-  // Announce sale in chat
+  const qtyText = listing.itemType === 'MATERIAL' && (listing.quantity || 1) > 1 ? `×${listing.quantity}` : '';
   const saleMsg: ChatMessage = {
     id: `msg_mkt_${Date.now()}`,
     senderName: 'マーケット報知',
     senderHr: 99,
-    text: `「${listing.sellerName}」が出品した「${listing.itemData.name}」が ${listing.price.toLocaleString()} ${listing.currency === 'GOLD' ? 'G' : '竜晶石'} で成立しました！`,
+    text: `「${listing.sellerName}」が出品した「${listing.itemData.name}${qtyText}」が ${listing.price.toLocaleString()} ${listing.currency === 'GOLD' ? 'G' : '竜晶石'} で成立しました！`,
     timestamp: Date.now(),
     isSystem: true,
     source: 'CHAT',
+    room: 'ALL',
   };
   store.messages.push(saleMsg);
   if (store.messages.length > 200) store.messages.shift();
@@ -972,6 +1309,18 @@ app.delete('/api/market/:id', requireAuth, (req: AuthedRequest, res: Response) =
       state.ownedArmors = [...(state.ownedArmors || []), listing.itemData];
     } else if (listing.itemType === 'SKILL') {
       state.ownedSkills = [...(state.ownedSkills || []), listing.itemData];
+    } else if (listing.itemType === 'UNIQUE_SKILL') {
+      state.ownedUniqueSkills = [...(state.ownedUniqueSkills || []), listing.itemData];
+    } else if (listing.itemType === 'MATERIAL') {
+      const qty = Math.max(1, Number(listing.quantity || listing.itemData.count || 1));
+      const inv: any[] = Array.isArray(state.inventory) ? [...state.inventory] : [];
+      const existingIdx = inv.findIndex(it => it.name === listing.itemData.name);
+      if (existingIdx >= 0) {
+        inv[existingIdx] = { ...inv[existingIdx], count: (Number(inv[existingIdx].count) || 0) + qty };
+      } else {
+        inv.push({ ...listing.itemData, count: qty });
+      }
+      state.inventory = inv;
     } else if (listing.itemType === 'MONSTER') {
       state.recruitedMonsters = [...(state.recruitedMonsters || []), listing.itemData];
     }
@@ -1144,6 +1493,87 @@ app.get('/api/gas/download/:filename', requireGasAdmin, (req: Request, res: Resp
   return res.sendFile(filePath);
 });
 
+// ==================== GAS WEB APP SYNC BRIDGE ====================
+
+function getGasBridgeConfig(): { url: string; token: string; urlValid: boolean } {
+  const rawUrl = (process.env.GAS_WEBAPP_URL || '').trim();
+  const token = (process.env.GAS_API_TOKEN || '').trim();
+  const urlValid = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(rawUrl);
+  return { url: urlValid ? rawUrl : '', token, urlValid };
+}
+
+function pushChatToGas(msg: ChatMessage): void {
+  const { url, token } = getGasBridgeConfig();
+  if (!url || !token) return;
+  fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    redirect: 'follow',
+    body: JSON.stringify({
+      token,
+      action: 'addChat',
+      message: msg,
+    }),
+  }).catch(() => {
+    // Non-blocking background sync
+  });
+}
+
+app.get('/api/gas/status', requireGasAdmin, (_req: Request, res: Response) => {
+  const { url, token, urlValid } = getGasBridgeConfig();
+  return res.json({
+    configured: urlValid,
+    url: urlValid ? url : '',
+    tokenConfigured: Boolean(token),
+  });
+});
+
+app.post('/api/gas/pull', requireGasAdmin, async (_req: Request, res: Response) => {
+  const { url, token, urlValid } = getGasBridgeConfig();
+  if (!urlValid || !token) {
+    return res.status(503).json({
+      error: 'Secrets に GAS_WEBAPP_URL と GAS_API_TOKEN の両方を設定してください。',
+    });
+  }
+  try {
+    const target = `${url}?action=chat&token=${encodeURIComponent(token)}`;
+    const gasRes = await fetch(target, { redirect: 'follow' });
+    if (!gasRes.ok) {
+      return res.status(502).json({ error: `GASから取得できませんでした (HTTP ${gasRes.status})。` });
+    }
+    const data: any = await gasRes.json();
+    if (!data?.ok || !Array.isArray(data.messages)) {
+      return res.status(401).json({
+        error: 'GAS側で認証が拒否されました。GAS_API_TOKEN が一致しているか確認してください。',
+      });
+    }
+    let added = 0;
+    for (const r of data.messages) {
+      if (!r || typeof r.text !== 'string' || !r.text.trim()) continue;
+      const id = typeof r.id === 'string' && r.id ? r.id : `gas_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      if (store.messages.some(m => m.id === id)) continue;
+      store.messages.push({
+        id,
+        senderName: (typeof r.senderName === 'string' ? r.senderName.trim() : '名無しの狩人').slice(0, 30),
+        senderHr: Math.max(1, Math.min(999, Number(r.senderHr) || 1)),
+        text: r.text.trim().slice(0, 500),
+        timestamp: Number(r.timestamp) || Date.now(),
+        source: 'SHEETS',
+      });
+      added++;
+    }
+    if (added > 0) {
+      store.messages.sort((a, b) => a.timestamp - b.timestamp);
+      if (store.messages.length > 200) store.messages = store.messages.slice(-200);
+      saveStore();
+      broadcast({ type: 'INIT_MESSAGES', payload: { messages: store.messages } });
+    }
+    return res.json({ ok: true, added, total: store.messages.length });
+  } catch {
+    return res.status(502).json({ error: 'GASとの通信に失敗しました。' });
+  }
+});
+
 // ==================== WEBSOCKET ====================
 
 wss.on('connection', (ws: WebSocket) => {
@@ -1177,6 +1607,10 @@ wss.on('connection', (ws: WebSocket) => {
           : '名無しの狩人';
         const senderHr = Math.max(1, Math.min(999, Number(parsed.senderHr) || 1));
 
+        const rawRoom = String(parsed.room || 'ALL');
+        const room: ChatRoom =
+          rawRoom === 'FARM' || rawRoom === 'GUIDE' || rawRoom === 'TALK' ? rawRoom : 'ALL';
+
         const msg: ChatMessage = {
           id: typeof parsed.id === 'string' && parsed.id ? parsed.id : `msg_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
           senderName,
@@ -1184,6 +1618,7 @@ wss.on('connection', (ws: WebSocket) => {
           text,
           timestamp: Date.now(),
           source: 'CHAT',
+          room,
         };
 
         if (store.messages.some(m => m.id === msg.id)) return;
@@ -1195,6 +1630,7 @@ wss.on('connection', (ws: WebSocket) => {
           type: 'NEW_CHAT_MESSAGE',
           payload: msg,
         });
+        pushChatToGas(msg);
       }
     } catch (e) {
       console.error('WebSocket parse error:', e);

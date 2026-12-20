@@ -145,6 +145,7 @@ export const VisualBadge: React.FC<VisualBadgeProps> = ({
         <div className="relative z-[1] flex items-center justify-center">
           <SwordVisual
             weaponType={weaponType || 'SWORD_SHIELD'}
+            weaponName={name}
             element={element}
             rarity={rarity}
             size={size}

@@ -43,6 +43,7 @@ export function generate300Weapons(): Weapon[] {
   // Flagship, INFINITY (INF), GOD+, GOD, SEC, LR & new weapon types (Pure Japanese names)
   const SPECIAL_WEAPONS: Array<Partial<Weapon> & { name: string; type: WeaponType; rarity: Rarity; atk: number; spd: number; elem: ElementType }> = [
     // INFINITY (INF) — Supreme pinnacle tier
+    { name: '魔の双剣・テンペスト', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 1950, spd: 350, elem: 'THUNDER', isGachaExclusive: true, description: '嵐と魔雷を自在に操る禁忌の双魔剣。通常の双剣とは隔絶した旋風の魔刃が、あらゆる敵を瞬時に斬り刻む。' },
     { name: '虚空神刀・無窮', type: 'KATANA', rarity: 'INFINITY', atk: 1888, spd: 260, elem: 'DARK', isGachaExclusive: true, description: '無限の次元を断ち切る極細の神刀。一閃で空間ごと斬り裂き、常時会心が極まる究極の一振り。' },
     { name: '創滅双魔剣・無限回廊', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 1777, spd: 320, elem: 'DRAGON', isGachaExclusive: true, description: '創世と終焉の魔力を宿した対の細身魔剣。双剣の魔剣として無限の連撃を叩き込む。' },
     { name: '神界流星槍・インフィニティ', type: 'LANCE', rarity: 'INFINITY', atk: 1690, spd: 240, elem: 'HOLY', isGachaExclusive: true, description: '星の軌道を貫く無限の聖槍。あらゆる防御を無力化する。' },
@@ -52,6 +53,7 @@ export function generate300Weapons(): Weapon[] {
     { name: '終焉破滅大剣 アポカリプス', type: 'GREATSWORD', rarity: 'GOD+', atk: 1050, spd: 80, elem: 'DRAGON', isGachaExclusive: true, description: '星を喰らう終焉古龍の角から削られた最大最強の大剣。一撃で山河を消滅させる。' },
     { name: '神断妖刀・天叢雲', type: 'KATANA', rarity: 'GOD+', atk: 1020, spd: 195, elem: 'THUNDER', isGachaExclusive: true, description: '神話の雷を纏う細身の霊刀。抜き打ちの一閃が光速で敵を貫く。' },
     { name: '深淵双魔剣・エクリプス', type: 'DUAL_MAGIC', rarity: 'GOD+', atk: 960, spd: 230, elem: 'DARK', isGachaExclusive: true, description: '闇と星光を宿す双剣の魔剣。魔力斬撃が絶え間なく敵を削る。' },
+    { name: 'マスターソード', type: 'LONGSWORD', rarity: 'GOD+', atk: 980, spd: 165, elem: 'HOLY', isGachaExclusive: true, isCraftable: true, description: '退魔の光を宿す伝説の聖剣。邪悪な竜を討つたびに神聖な輝きを増す。' },
 
     // GOD
     { name: '聖剣 ロトの剣・真打', type: 'SWORD_SHIELD', rarity: 'GOD', atk: 680, spd: 90, elem: 'HOLY', isGachaExclusive: true, description: '天界の光を完全解放した伝説の大勇者の剣。' },
@@ -61,6 +63,12 @@ export function generate300Weapons(): Weapon[] {
     { name: '魔剣・グラム絶', type: 'MAGIC_SWORD', rarity: 'GOD', atk: 710, spd: 120, elem: 'DARK', isGachaExclusive: true, description: '竜殺しの魔力を極限まで圧縮した漆黒の細身魔剣。' },
     { name: '閃影クナイ・月読', type: 'KUNAI', rarity: 'GOD', atk: 590, spd: 240, elem: 'ICE', isGachaExclusive: true, description: '影すら縫う忍者の究極クナイ。' },
     { name: '覇王戦斧・ギガント', type: 'AXE', rarity: 'GOD', atk: 760, spd: 45, elem: 'FIRE', isGachaExclusive: true, description: '一振りで大地を割る灼熱の巨斧。' },
+    { name: 'ダークソード', type: 'MAGIC_SWORD', rarity: 'UR', atk: 340, spd: 92, elem: 'DARK', isCraftable: true, description: '深淵の闇を刃に封じた妖剣。斬撃とともに生命力を蝕む。' },
+    { name: 'ファイアーソード', type: 'LONGSWORD', rarity: 'SSR', atk: 245, spd: 68, elem: 'FIRE', isCraftable: true, description: '灼熱の業火を纏う炎の長剣。氷属性の魔物に絶大な威力を発揮する。' },
+    { name: 'バスターソード', type: 'GREATSWORD', rarity: 'SSR', atk: 290, spd: 28, elem: 'NONE', isCraftable: true, description: '圧倒的な質量と破壊力を誇る剛鉄の巨大剣。一撃で硬殻を叩き割る。' },
+    { name: 'トライデント', type: 'LANCE', rarity: 'SR', atk: 165, spd: 58, elem: 'WATER', isCraftable: true, description: '海神の加護を受ける三叉の剛槍。急所を連続で貫く。' },
+    { name: 'バトルアックス', type: 'AXE', rarity: 'SR', atk: 185, spd: 22, elem: 'NONE', isCraftable: true, description: '戦場用に鍛え上げられた重厚な戦闘斧。破壊力と耐久性を兼ね備える。' },
+    { name: 'パルチザン', type: 'LANCE', rarity: 'R', atk: 98, spd: 42, elem: 'NONE', isCraftable: true, description: '幅広の穂先を備えた精巧な長槍。突きだけでなく斬り払いにも対応する。' },
 
     // SEC & LR
     { name: '竜王魔覇太刀【天魔崩落】', type: 'LONGSWORD', rarity: 'SEC', atk: 540, spd: 120, elem: 'DARK', isGachaExclusive: true, description: '闇の覇者竜王の魔爪から精錬された妖刀。' },
@@ -81,8 +89,27 @@ export function generate300Weapons(): Weapon[] {
     { name: '無銘の打刀', type: 'KATANA', rarity: 'UC', atk: 17, spd: 7, elem: 'NONE', isCraftable: true, description: '鋭利な反りを持つ細身の刀。' },
   ];
 
+  const CRAFT_RECIPES_BY_NAME: Record<string, { cost: number; mats: Array<{ name: string; count: number }> }> = {
+    'アイアンソード': { cost: 60, mats: [{ name: '鉄鉱石のかけら', count: 1 }] },
+    'ボーンブレイド': { cost: 70, mats: [{ name: '粗削りの牙', count: 1 }] },
+    'ツインダガー': { cost: 70, mats: [{ name: '鉄鉱石のかけら', count: 1 }, { name: '小さな獣毛', count: 1 }] },
+    'アイアンハンマー': { cost: 90, mats: [{ name: '鉄鉱石のかけら', count: 2 }] },
+    '鉄のクナイ': { cost: 80, mats: [{ name: '鉄鉱石のかけら', count: 1 }, { name: '軟質な羽毛', count: 1 }] },
+    '木こりの戦斧': { cost: 85, mats: [{ name: '鉄鉱石のかけら', count: 1 }, { name: '粗削りの牙', count: 1 }] },
+    '鋼の槍': { cost: 110, mats: [{ name: '鉄鉱石のかけら', count: 2 }, { name: '青銅の破片', count: 1 }] },
+    '無銘の打刀': { cost: 110, mats: [{ name: '鉄鉱石のかけら', count: 2 }, { name: '硬質な爪', count: 1 }] },
+    'パルチザン': { cost: 480, mats: [{ name: '鋼鉄の甲殻', count: 2 }, { name: '青銅の破片', count: 2 }] },
+    'トライデント': { cost: 1150, mats: [{ name: '激流の鱗片', count: 3 }, { name: '清流の真珠', count: 2 }, { name: 'ミスリル鉱塊', count: 1 }] },
+    'バトルアックス': { cost: 1200, mats: [{ name: '鋼鉄の甲殻', count: 3 }, { name: 'ミスリル鉱塊', count: 2 }] },
+    'バスターソード': { cost: 3800, mats: [{ name: '飛竜の重殻', count: 3 }, { name: 'アダマン鉄塊', count: 2 }, { name: 'ミスリル鉱塊', count: 3 }] },
+    'ファイアーソード': { cost: 4200, mats: [{ name: '紅蓮の炎袋', count: 3 }, { name: '獄炎の紅玉', count: 1 }, { name: '飛竜の鋭翼爪', count: 2 }] },
+    'ダークソード': { cost: 11500, mats: [{ name: '暗黒竜の邪眼', count: 2 }, { name: '古龍の硬骨', count: 3 }, { name: 'アダマン鉄塊', count: 3 }] },
+    'マスターソード': { cost: 95000, mats: [{ name: 'オリハルコン原石', count: 5 }, { name: '聖龍の輝玉', count: 3 }, { name: '原初神竜の逆鱗', count: 2 }, { name: '終焉の星屑鉱', count: 3 }] },
+  };
+
   SPECIAL_WEAPONS.forEach((spec, idx) => {
     const wt = WEAPON_TYPES.find(w => w.type === spec.type) || WEAPON_TYPES[1];
+    const recipe = CRAFT_RECIPES_BY_NAME[spec.name];
     weapons.push({
       id: `w_spec_${idx + 1}`,
       name: spec.name,
@@ -96,8 +123,10 @@ export function generate300Weapons(): Weapon[] {
       spd: spec.spd,
       element: spec.elem,
       elementPower: spec.elem === 'NONE' ? 0 : Math.floor(spec.atk * 0.3),
-      cost: spec.isCraftable ? 150 + idx * 50 : 0,
-      requiredMaterials: spec.isCraftable ? [{ name: '小さな獣毛', count: 2 }] : [],
+      cost: spec.isCraftable ? (recipe ? recipe.cost : 200 + idx * 80) : 0,
+      requiredMaterials: spec.isCraftable
+        ? (recipe ? recipe.mats : [{ name: '小さな獣毛', count: 2 }])
+        : [],
       description: spec.description || '',
       iconSymbol: wt.icon,
       isCraftable: spec.isCraftable || false,
@@ -105,7 +134,7 @@ export function generate300Weapons(): Weapon[] {
     });
   });
 
-  // Procedurally generate the rest to reach EXACTLY 300 unique weapons (+200 expansion)
+  // Procedurally generate the rest to reach EXACTLY 300 unique weapons
   const PREFIXES = [
     'ブロンズ', 'スチール', 'シルバー', 'ゴールド', 'プラチナ', 'ミスリル', 'アダマン',
     'クリスタル', 'オリハルコン', '火竜', '水竜', '雷狼', '氷牙', '迅竜', '轟竜',
@@ -118,6 +147,20 @@ export function generate300Weapons(): Weapon[] {
   const SUFFIXES = ['', '・改', '・真', '・極', '・絶', '・神'];
   const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
   const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK', 'NONE'];
+
+  const FORGE_POOL: Record<Rarity, { cost: number; mats: string[]; counts: [number, number] }> = {
+    N: { cost: 40, mats: ['鉄鉱石のかけら', '小さな獣毛', '粗削りの牙'], counts: [1, 1] },
+    UC: { cost: 120, mats: ['青銅の破片', '硬質な爪', '小さな魔石', '上質な毛皮'], counts: [1, 2] },
+    R: { cost: 450, mats: ['鋼鉄の甲殻', '燃えさしの鱗', '清流の真珠', '帯電した針毛', '薄氷の結晶', '影纏いの翼膜'], counts: [2, 2] },
+    SR: { cost: 1250, mats: ['ミスリル鉱塊', '紅蓮の炎袋', '激流の鱗片', '紫電の雷角', '霜牙の破片', '猛毒の嚢'], counts: [2, 3] },
+    SSR: { cost: 3800, mats: ['飛竜の重殻', '飛竜の鋭翼爪', '獄炎の紅玉', '蒼雷の碧玉', '深海の蒼核', '白銀の聖羽'], counts: [3, 4] },
+    UR: { cost: 10500, mats: ['アダマン鉄塊', '雷王の逆鱗', '氷帝の結晶心臓', '暗黒竜の邪眼', '古龍の硬骨', '王冠スライムの結晶'], counts: [3, 5] },
+    LR: { cost: 28000, mats: ['オリハルコン原石', '古龍の血晶', '黒龍の邪殻'], counts: [4, 6] },
+    SEC: { cost: 52000, mats: ['竜王の覇気晶', '星界の煌鱗', '神話の白金糸', 'オリハルコン原石'], counts: [5, 7] },
+    GOD: { cost: 88000, mats: ['滅尽神の剛角', '聖龍の輝玉', '黒龍の邪殻', '竜王の覇気晶'], counts: [5, 8] },
+    'GOD+': { cost: 135000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '深淵の黒核', '聖龍の輝玉'], counts: [6, 9] },
+    INFINITY: { cost: 210000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'クロノブレイクの欠片', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [6, 10] },
+  };
 
   const usedNames = new Set(weapons.map(w => w.name));
   let idx = 0;
@@ -135,7 +178,7 @@ export function generate300Weapons(): Weapon[] {
 
     const rarityIdx = Math.min(RARITIES.length - 1, Math.floor((num / 299) * RARITIES.length));
     const rarity = RARITIES[rarityIdx];
-    const isCraftable = num <= 200;
+    const isCraftable = num <= 240;
     const elem = ELEMENTS[idx % ELEMENTS.length];
 
     const tierBonus =
@@ -162,6 +205,20 @@ export function generate300Weapons(): Weapon[] {
       wt.type === 'HAMMER' ? -3 : 3;
     const spd = Math.floor((idx % 16) * 2) + spdBonus;
 
+    const pool = FORGE_POOL[rarity];
+    const reqMats: Array<{ name: string; count: number }> = [];
+    if (isCraftable) {
+      const mCount = rarity === 'N' ? 1 : rarity === 'UC' || rarity === 'R' ? 2 : rarity === 'SR' || rarity === 'SSR' || rarity === 'UR' ? 3 : 4;
+      const picked = new Set<string>();
+      for (let k = 0; k < mCount && k < pool.mats.length; k++) {
+        const matName = pool.mats[(num + k) % pool.mats.length];
+        if (!picked.has(matName)) {
+          picked.add(matName);
+          reqMats.push({ name: matName, count: k === 0 ? pool.counts[1] : pool.counts[0] });
+        }
+      }
+    }
+
     weapons.push({
       id: `w_gen_${num + 1}`,
       name: candidateName,
@@ -175,13 +232,8 @@ export function generate300Weapons(): Weapon[] {
       spd,
       element: elem,
       elementPower: elem === 'NONE' ? 0 : Math.floor(atk * 0.25),
-      cost: isCraftable ? 250 + num * 25 : 0,
-      requiredMaterials: isCraftable
-        ? [
-            { name: `${pref}の鱗`, count: 2 + (num % 3) },
-            { name: `${pref}の甲殻`, count: 1 + (num % 2) },
-          ]
-        : [],
+      cost: isCraftable ? pool.cost + (num % 5) * Math.floor(pool.cost * 0.08) : 0,
+      requiredMaterials: reqMats,
       description: `${pref}の剛材から研ぎ澄まされた細身の${wt.typeName}。`,
       iconSymbol: wt.icon,
       isCraftable,

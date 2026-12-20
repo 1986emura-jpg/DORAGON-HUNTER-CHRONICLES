@@ -11,7 +11,7 @@ import {
   Image as ImageIcon,
   RotateCcw,
 } from 'lucide-react';
-import { AccountInfo, HunterState } from '../types/game';
+import { AccountInfo, HunterState, UniqueSkill } from '../types/game';
 import { AvatarImage, isSafeHttpUrl } from './AvatarImage';
 import { sound } from '../utils/audio';
 
@@ -26,7 +26,8 @@ interface AccountModalProps {
     token: string,
     account: AccountInfo,
     serverState: HunterState | null,
-    payout: { gold: number; gems: number }
+    payout: { gold: number; gems: number },
+    rolledUniqueSkill?: UniqueSkill | null
   ) => void;
   onAccountUpdated: (account: AccountInfo) => void;
   onLogout: () => void;
@@ -96,7 +97,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         data.token,
         data.account,
         data.hunterState,
-        data.payout || { gold: 0, gems: 0 }
+        data.payout || { gold: 0, gems: 0 },
+        data.rolledUniqueSkill || null
       );
       onClose();
     } catch {

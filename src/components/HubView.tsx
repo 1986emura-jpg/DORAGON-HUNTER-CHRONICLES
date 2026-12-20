@@ -11,17 +11,16 @@ import {
 import { Quest, Monster, HunterState, ChatMessage } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { ExpBar } from './ExpBar';
-import { ChatPanel } from './ChatPanel';
 import { sound } from '../utils/audio';
 
 interface HubViewProps {
   hunter: HunterState;
   quests: Quest[];
   monsters: Monster[];
-  onlineMessages: ChatMessage[];
+  onlineMessages?: ChatMessage[];
   onlineCount: number;
-  wsConnected: boolean;
-  onSendChatMessage: (text: string, id?: string) => ChatMessage;
+  wsConnected?: boolean;
+  onSendChatMessage?: (text: string, id?: string) => ChatMessage;
   onStartQuest: (quest: Quest) => void;
   onOpenGacha: () => void;
   onOpenForge: () => void;
@@ -35,10 +34,7 @@ export const HubView: React.FC<HubViewProps> = ({
   hunter,
   quests,
   monsters,
-  onlineMessages,
   onlineCount,
-  wsConnected,
-  onSendChatMessage,
   onStartQuest,
   onOpenGacha,
   onOpenForge,
@@ -99,7 +95,7 @@ export const HubView: React.FC<HubViewProps> = ({
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              全125種以上の討伐クエスト、全200種の魔物スカウト、武器・防具各300種、22種の職業＆裏ステータス、TOP50ランキング、売買マーケット＆チャットを搭載。
+              全225種以上の討伐クエスト（終焉覇竜オメガクロニクル降臨）、全300種超の魔物、固有スキル200種、追加素材50種とドロップ逆引き図鑑を搭載。周回チャットは右上のメニューから開けます。
             </p>
           </div>
 
@@ -180,156 +176,141 @@ export const HubView: React.FC<HubViewProps> = ({
         <ExpBar level={hunter.level} exp={hunter.exp} maxExp={hunter.maxExp} />
       </div>
 
-      {/* Main Grid: Quest Board (Left 7 cols) & Real-Time Sheets Chat (Right 5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Compass className="w-5 h-5 text-amber-400" />
-                <h2 className="text-base sm:text-lg font-bold text-slate-100 font-serif">
-                  討伐依頼掲示板 ({filteredQuests.length}件)
-                </h2>
-              </div>
+      {/* Full-Width Quest Board (chat moved to dedicated 周回チャット menu) */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Compass className="w-5 h-5 text-amber-400" />
+            <h2 className="text-base sm:text-lg font-bold text-slate-100 font-serif">
+              討伐依頼掲示板 ({filteredQuests.length}件)
+            </h2>
+          </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={onlyUncleared}
-                  onChange={e => setOnlyUncleared(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
-                />
-                <span>未クリアのみ</span>
-              </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={onlyUncleared}
+              onChange={e => setOnlyUncleared(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-0"
+            />
+            <span>未クリアのみ</span>
+          </label>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs border-b border-slate-800/80">
+          {[
+            { id: 'ALL', label: `全依頼 (${rankCounts.ALL})` },
+            { id: 'NOVICE', label: `★1 駆け出し (${rankCounts.NOVICE})` },
+            { id: 'LOW', label: `★2-3 下位 (${rankCounts.LOW})` },
+            { id: 'HIGH', label: `★4-6 上位 (${rankCounts.HIGH})` },
+            { id: 'MASTER', label: `★7-9 マスター (${rankCounts.MASTER})` },
+            { id: 'ELDER_RAID', label: `★10-12 神話 (${rankCounts.ELDER_RAID})` },
+          ].map(f => (
+            <button
+              key={f.id}
+              onClick={() => { sound.playClick(); setFilterRank(f.id as QuestFilter); }}
+              className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                filterRank === f.id
+                  ? 'bg-amber-400 text-slate-950 font-bold'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="魔物名、地域、クエスト名で検索…"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[600px] overflow-y-auto pr-1">
+          {filteredQuests.length === 0 ? (
+            <div className="col-span-full text-center py-12 text-slate-500 text-xs">
+              条件に一致するクエストがありません。
             </div>
+          ) : (
+            filteredQuests.map(quest => {
+              const targetMonster = monsters.find(m => m.id === quest.targetMonsterId);
+              const isCleared = hunter.clearedQuestIds.includes(quest.id);
+              const isUnderleveled = hunter.hr < quest.recommendedHr;
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs border-b border-slate-800/80">
-              {[
-                { id: 'ALL', label: `全依頼 (${rankCounts.ALL})` },
-                { id: 'NOVICE', label: `★1 駆け出し (${rankCounts.NOVICE})` },
-                { id: 'LOW', label: `★2-3 下位 (${rankCounts.LOW})` },
-                { id: 'HIGH', label: `★4-6 上位 (${rankCounts.HIGH})` },
-                { id: 'MASTER', label: `★7-9 マスター (${rankCounts.MASTER})` },
-                { id: 'ELDER_RAID', label: `★10-12 神話 (${rankCounts.ELDER_RAID})` },
-              ].map(f => (
-                <button
-                  key={f.id}
-                  onClick={() => { sound.playClick(); setFilterRank(f.id as QuestFilter); }}
-                  className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
-                    filterRank === f.id
-                      ? 'bg-amber-400 text-slate-950 font-bold'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              return (
+                <div
+                  key={quest.id}
+                  className={`group p-3.5 rounded-xl border transition-all ${
+                    quest.rank === 'GOD_RAID' && quest.targetMonsterId === 'boss_omega_chronicle'
+                      ? 'bg-gradient-to-br from-[#1f0a0e] via-[#12090d] to-slate-950 border-rose-500/60 hover:border-rose-400'
+                      : isCleared
+                      ? 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
+                      : 'bg-slate-950 border-slate-800 hover:border-amber-500/50 hover:bg-slate-900/60'
                   }`}
                 >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      {targetMonster && (
+                        <VisualBadge
+                          type="monster"
+                          name={targetMonster.name}
+                          element={targetMonster.element}
+                          rarity={targetMonster.rarity}
+                          iconSymbol={targetMonster.iconSymbol}
+                          size="md"
+                        />
+                      )}
 
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="魔物名、地域、クエスト名で検索…"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-
-            <div className="space-y-2.5 max-h-[560px] overflow-y-auto pr-1">
-              {filteredQuests.length === 0 ? (
-                <div className="text-center py-12 text-slate-500 text-xs">
-                  条件に一致するクエストがありません。
-                </div>
-              ) : (
-                filteredQuests.map(quest => {
-                  const targetMonster = monsters.find(m => m.id === quest.targetMonsterId);
-                  const isCleared = hunter.clearedQuestIds.includes(quest.id);
-                  const isUnderleveled = hunter.hr < quest.recommendedHr;
-
-                  return (
-                    <div
-                      key={quest.id}
-                      className={`group p-3.5 rounded-xl border transition-all ${
-                        isCleared
-                          ? 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
-                          : 'bg-slate-950 border-slate-800 hover:border-amber-500/50 hover:bg-slate-900/60'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-start gap-3 flex-1 min-w-0">
-                          {targetMonster && (
-                            <VisualBadge
-                              type="monster"
-                              name={targetMonster.name}
-                              element={targetMonster.element}
-                              rarity={targetMonster.rarity}
-                              iconSymbol={targetMonster.iconSymbol}
-                              size="md"
-                            />
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-800 text-amber-300 border border-slate-700">
+                            {quest.rankLabel}
+                          </span>
+                          <span className="text-xs text-slate-400 font-mono">推奨HR {quest.recommendedHr}</span>
+                          {isCleared && (
+                            <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-bold bg-emerald-950/70 border border-emerald-800/80 px-1.5 py-0.5 rounded">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>CLEAR</span>
+                            </span>
                           )}
-
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-800 text-amber-300 border border-slate-700">
-                                {quest.rankLabel}
-                              </span>
-                              <span className="text-xs text-slate-400 font-mono">推奨HR {quest.recommendedHr}</span>
-                              {isCleared && (
-                                <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-bold bg-emerald-950/70 border border-emerald-800/80 px-1.5 py-0.5 rounded">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  <span>CLEAR</span>
-                                </span>
-                              )}
-                            </div>
-
-                            <h3 className="text-sm font-bold text-slate-100 group-hover:text-amber-300 transition-colors truncate">
-                              {quest.title}
-                            </h3>
-
-                            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
-                              <span className="text-amber-400 font-semibold">{quest.rewardGold.toLocaleString()} G</span>
-                              <span>·</span>
-                              <span className="text-blue-400">{quest.rewardExp} EXP</span>
-                              <span>·</span>
-                              <span className="text-cyan-400">{quest.rewardGems} 竜晶石</span>
-                            </div>
-                          </div>
                         </div>
 
-                        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 shrink-0">
-                          <button
-                            onClick={() => onStartQuest(quest)}
-                            className="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1 shadow transition-all active:scale-95"
-                          >
-                            <span>出発</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
-                          {isUnderleveled && (
-                            <span className="text-[10px] text-rose-400 font-mono">※推奨HR未満</span>
-                          )}
+                        <h3 className="text-sm font-bold text-slate-100 group-hover:text-amber-300 transition-colors truncate">
+                          {quest.title}
+                        </h3>
+
+                        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                          <span className="text-amber-400 font-semibold">{quest.rewardGold.toLocaleString()} G</span>
+                          <span>·</span>
+                          <span className="text-blue-400">{quest.rewardExp} EXP</span>
+                          <span>·</span>
+                          <span className="text-cyan-400">{quest.rewardGems} 竜晶石</span>
                         </div>
                       </div>
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
 
-        {/* Real-time Google Sheets Integrated Online Chat (5 cols) */}
-        <div className="lg:col-span-5">
-          <ChatPanel
-            messages={onlineMessages}
-            onlineCount={onlineCount}
-            connected={wsConnected}
-            senderName={hunter.name}
-            senderHr={hunter.hr}
-            onSendMessage={onSendChatMessage}
-            heightClass="h-[700px]"
-          />
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 shrink-0">
+                      <button
+                        onClick={() => onStartQuest(quest)}
+                        className="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1 shadow transition-all active:scale-95"
+                      >
+                        <span>出発</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                      {isUnderleveled && (
+                        <span className="text-[10px] text-rose-400 font-mono">※推奨HR未満</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

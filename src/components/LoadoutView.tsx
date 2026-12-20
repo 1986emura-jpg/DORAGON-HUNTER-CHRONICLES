@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine } from 'lucide-react';
-import { HunterState, Weapon, Armor, Skill, Monster, TacticMode } from '../types/game';
+import { HunterState, Weapon, Armor, Skill, Monster, TacticMode, UniqueSkill, Rarity } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { SwordVisual } from './SwordVisual';
 import { ExpBar } from './ExpBar';
@@ -18,7 +18,7 @@ interface LoadoutViewProps {
 type DragPayload = { kind: 'WEAPON'; id: string } | { kind: 'ARMOR'; id: string };
 
 export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter }) => {
-  const [activeTab, setActiveTab] = useState<'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL'>('EQUIP');
+  const [activeTab, setActiveTab] = useState<'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL'>('EQUIP');
   const [selectedWeaponId, setSelectedWeaponId] = useState<string>(hunter.equippedWeapon.id);
   const [selectedArmorId, setSelectedArmorId] = useState<string>(hunter.equippedArmor.id);
   const [selectedSkillId, setSelectedSkillId] = useState<string>(hunter.equippedSkills[0]?.id || hunter.ownedSkills[0]?.id || '');
@@ -359,6 +359,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
             { id: 'EQUIP', label: '装備変更 (D&D)' },
             { id: 'SYNTHESIS', label: '同種合成 (×0.8)', icon: true },
             { id: 'SKILLS', label: `技編成 (${hunter.equippedSkills.length}/4)` },
+            { id: 'UNIQUE_SKILLS', label: `固有スキル (${(hunter.ownedUniqueSkills || []).length})` },
             { id: 'PARTY', label: `オトモ (${hunter.activePartyIds.length}/3)` },
             { id: 'UPGRADE_WEAPON', label: '武器強化・凸' },
             { id: 'UPGRADE_ARMOR', label: '防具強化・凸' },
@@ -408,6 +409,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                 <div className="shrink-0">
                   <SwordVisual
                     weaponType={hunter.equippedWeapon.type}
+                    weaponName={hunter.equippedWeapon.name}
                     element={hunter.equippedWeapon.element}
                     rarity={hunter.equippedWeapon.rarity}
                     size="lg"
@@ -469,6 +471,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                     <div className="shrink-0">
                       <SwordVisual
                         weaponType={hunter.subWeapon.type}
+                        weaponName={hunter.subWeapon.name}
                         element={hunter.subWeapon.element}
                         rarity={hunter.subWeapon.rarity}
                         size="md"
@@ -801,7 +804,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             <div className="md:col-span-5 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
               <div className="flex items-center gap-3">
-                <SwordVisual weaponType={selectedWeapon.type} element={selectedWeapon.element} rarity={selectedWeapon.rarity} size="lg" />
+                <SwordVisual weaponType={selectedWeapon.type} weaponName={selectedWeapon.name} element={selectedWeapon.element} rarity={selectedWeapon.rarity} size="lg" />
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-slate-100 truncate">{selectedWeapon.name}</div>
                   <div className="text-xs text-amber-400 font-mono">Lv.{selectedWeapon.level} · {selectedWeapon.limitBreak}凸</div>
@@ -914,6 +917,149 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
           )}
         </div>
       )}
+
+      {/* TAB: UNIQUE SKILLS */}
+      {activeTab === 'UNIQUE_SKILLS' && (() => {
+        const ownedUnique = hunter.ownedUniqueSkills || [];
+        const equippedUnique = hunter.equippedUniqueSkill || null;
+        const rarityBadge = (r: Rarity) => {
+          switch (r) {
+            case 'INFINITY': return 'bg-gradient-to-r from-fuchsia-500 via-cyan-400 to-amber-300 text-slate-950 border-white';
+            case 'GOD+': return 'bg-gradient-to-r from-amber-300 via-rose-400 to-yellow-200 text-slate-950 border-amber-200';
+            case 'GOD': return 'bg-amber-400 text-slate-950 border-amber-200';
+            case 'SEC': return 'bg-cyan-400 text-slate-950 border-cyan-200';
+            case 'LR': return 'bg-rose-400 text-slate-950 border-rose-200';
+            case 'UR': return 'bg-purple-400 text-slate-950 border-purple-200';
+            case 'SSR': return 'bg-amber-500 text-slate-950 border-amber-300';
+            case 'SR': return 'bg-violet-500 text-white border-violet-300';
+            case 'R': return 'bg-sky-500 text-white border-sky-300';
+            case 'UC': return 'bg-emerald-500 text-slate-950 border-emerald-300';
+            default: return 'bg-stone-600 text-white border-stone-400';
+          }
+        };
+        const handleEquipUnique = (sk: UniqueSkill) => {
+          sound.playClick();
+          onUpdateHunter({ equippedUniqueSkill: sk });
+          notify(`固有スキル「${sk.name}」を装備しました！`);
+        };
+        const handleUnequipUnique = () => {
+          sound.playClick();
+          onUpdateHunter({ equippedUniqueSkill: null });
+          notify('固有スキルを外しました。');
+        };
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-100 font-serif flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>固有スキル装備（全200種・N〜INF）</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  アカウント作成時に運で授与される特別なスキルです。マーケットで他のプレイヤーと売買することもできます。
+                </p>
+              </div>
+              <div className="text-[11px] font-mono text-amber-300 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-lg shrink-0">
+                所持: {ownedUnique.length}個
+              </div>
+            </div>
+
+            {/* Active Unique Skill Slot */}
+            <div className={`p-4 rounded-xl border ${equippedUnique ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/40 border-dashed border-slate-800'}`}>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-amber-400">装備中の固有スキル</span>
+                {equippedUnique && (
+                  <button
+                    onClick={handleUnequipUnique}
+                    className="text-[11px] text-rose-400 hover:text-rose-300 font-bold"
+                  >
+                    外す
+                  </button>
+                )}
+              </div>
+              {equippedUnique ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-black border ${rarityBadge(equippedUnique.rarity)}`}>
+                      {equippedUnique.rarity === 'INFINITY' ? 'INF' : equippedUnique.rarity}
+                    </span>
+                    <span className="text-base font-black text-amber-200 font-serif">{equippedUnique.name}</span>
+                  </div>
+                  <p className="text-xs text-slate-300">{equippedUnique.description}</p>
+                  <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-rose-300">ATK +{equippedUnique.atkBonus}</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-sky-300">DEF +{equippedUnique.defBonus}</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-emerald-300">SPD +{equippedUnique.spdBonus}</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-amber-300">HP +{equippedUnique.hpBonus}</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-purple-300">会心 +{equippedUnique.critBonus}%</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-cyan-300">ドロップ +{equippedUnique.dropBonus}%</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-yellow-300">EXP +{equippedUnique.expBonus}%</span>
+                    <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-orange-300">威力 ×{equippedUnique.damageMult}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-4 text-center text-xs text-slate-500">
+                  固有スキルが装備されていません。アカウント登録またはマーケットで入手できます。
+                </div>
+              )}
+            </div>
+
+            {/* Owned Unique Skills List */}
+            <div className="border-t border-slate-800 pt-4 space-y-3">
+              <h3 className="text-xs font-bold text-slate-300">所持している固有スキル一覧</h3>
+              {ownedUnique.length === 0 ? (
+                <div className="text-center py-10 text-slate-500 text-xs">
+                  所持している固有スキルがありません。アカウント登録で1つランダム獲得できます！
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {ownedUnique.map(sk => {
+                    const isEquipped = equippedUnique?.id === sk.id;
+                    return (
+                      <div
+                        key={sk.id}
+                        className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 transition-all ${
+                          isEquipped
+                            ? 'bg-amber-950/25 border-amber-400'
+                            : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-black border ${rarityBadge(sk.rarity)}`}>
+                              {sk.rarity === 'INFINITY' ? 'INF' : sk.rarity}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-400">×{sk.damageMult}</span>
+                          </div>
+                          <div className="text-sm font-bold text-slate-100">{sk.name}</div>
+                          <p className="text-[11px] text-slate-400 line-clamp-2">{sk.description}</p>
+                          <div className="flex flex-wrap gap-1 text-[10px] font-mono text-slate-300 pt-1">
+                            <span>ATK+{sk.atkBonus}</span>
+                            <span>DEF+{sk.defBonus}</span>
+                            <span>SPD+{sk.spdBonus}</span>
+                            <span>HP+{sk.hpBonus}</span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleEquipUnique(sk)}
+                          disabled={isEquipped}
+                          className={`w-full py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            isEquipped
+                              ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40 cursor-default'
+                              : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                          }`}
+                        >
+                          {isEquipped ? '装備中' : '装備する'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {equipModalMonster && (
         <MonsterEquipModal

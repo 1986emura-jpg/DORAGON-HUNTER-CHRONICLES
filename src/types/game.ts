@@ -120,6 +120,7 @@ export interface Monster {
   status?: ActiveStatus | null;
   equippedWeapon?: Weapon | null;
   equippedArmor?: Armor | null;
+  isMegaBoss?: boolean;
 }
 
 export interface Quest {
@@ -240,6 +241,26 @@ export interface JobDefinition {
   dualWield?: boolean;
 }
 
+export type UniqueSkillCategory = 'OFFENSE' | 'DEFENSE' | 'SPEED' | 'MAGIC' | 'SUPPORT' | 'FORTUNE' | 'SLAYER' | 'LEGEND';
+
+export interface UniqueSkill {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  element: ElementType;
+  category: UniqueSkillCategory;
+  atkBonus: number;
+  defBonus: number;
+  spdBonus: number;
+  hpBonus: number;
+  critBonus: number; // %
+  dropBonus: number; // %
+  expBonus: number;  // %
+  damageMult: number; // multiplier e.g. 1.05
+  description: string;
+  isUniqueSkill: true;
+}
+
 export interface HunterState {
   name: string;
   hr: number; // Hunter Rank
@@ -263,6 +284,8 @@ export interface HunterState {
   ownedWeapons: Weapon[];
   ownedArmors: Armor[];
   ownedSkills: Skill[];
+  ownedUniqueSkills?: UniqueSkill[];
+  equippedUniqueSkill?: UniqueSkill | null;
   activePartyIds: string[]; // Monster IDs (up to 3)
   recruitedMonsters: Monster[];
   inventory: InventoryItem[];
@@ -274,7 +297,12 @@ export interface HunterState {
   currentJobId?: JobId;
   jobHrs?: Record<string, number>;
   claimedRankKey?: string | null;
+  claimedRank1WeekKey?: string | null;
+  releaseBonusClaimed?: boolean;
+  dungeonFloorReached?: number;
 }
+
+export type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK';
 
 export interface ChatMessage {
   id: string;
@@ -284,6 +312,7 @@ export interface ChatMessage {
   timestamp: number;
   isSystem?: boolean;
   source?: 'CHAT' | 'SHEETS';
+  room?: ChatRoom;
 }
 
 export interface AccountInfo {
@@ -293,13 +322,14 @@ export interface AccountInfo {
   updatedAt: number;
 }
 
-export type MarketItemType = 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER';
+export type MarketItemType = 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER' | 'UNIQUE_SKILL' | 'MATERIAL';
 
 export interface MarketListing {
   id: string;
   sellerName: string;
   itemType: MarketItemType;
-  itemData: Weapon | Armor | Skill | Monster;
+  itemData: Weapon | Armor | Skill | Monster | UniqueSkill | InventoryItem;
+  quantity?: number;
   currency: 'GOLD' | 'GEMS';
   price: number;
   createdAt: number;
@@ -350,3 +380,52 @@ export interface FriendsState {
   incoming: FriendRequestInfo[];
   outgoing: FriendRequestInfo[];
 }
+
+export interface PvpOpponent {
+  name: string;
+  nameKey: string;
+  avatarUrl?: string;
+  level: number;
+  hr: number;
+  jobName: string;
+  powerScore: number;
+  pvpPoints: number;
+  pvpWins: number;
+  pvpLosses: number;
+  weaponName: string;
+  weaponRarity: Rarity;
+  partyCount: number;
+}
+
+export interface PvpBattleRound {
+  round: number;
+  attackerName: string;
+  defenderName: string;
+  damage: number;
+  isCrit: boolean;
+  isDouble: boolean;
+  attackerHp: number;
+  defenderHp: number;
+  note?: string;
+}
+
+export interface PvpLogEntry {
+  id: string;
+  challengerName: string;
+  defenderName: string;
+  winnerName: string;
+  loserName: string;
+  pointsTransferred: number;
+  challengerPointsAfter: number;
+  defenderPointsAfter: number;
+  rounds: number;
+  timestamp: number;
+}
+
+export interface PvpOverview {
+  me: PvpOpponent | null;
+  opponents: PvpOpponent[];
+  ranking: PvpOpponent[];
+  logs: PvpLogEntry[];
+}
+

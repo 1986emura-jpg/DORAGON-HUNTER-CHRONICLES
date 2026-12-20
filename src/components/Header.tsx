@@ -20,6 +20,9 @@ import {
   Users,
   LogOut,
   Download,
+  Castle,
+  MessageSquare,
+  Swords,
 } from 'lucide-react';
 import { sound } from '../utils/audio';
 import { AccountInfo } from '../types/game';
@@ -29,6 +32,7 @@ import { GasDownloadModal } from './GasDownloadModal';
 
 export type NavTab =
   | 'hub'
+  | 'dungeon'
   | 'battle'
   | 'loadout'
   | 'jobs'
@@ -37,6 +41,8 @@ export type NavTab =
   | 'shop'
   | 'forge'
   | 'market'
+  | 'pvp'
+  | 'chat'
   | 'ranking'
   | 'friends'
   | 'gacha';
@@ -92,15 +98,18 @@ export const Header: React.FC<HeaderProps> = ({
     accent?: string;
   }> = [
     { id: 'hub', label: '酒場・掲示板', sub: 'クエスト受注・チャット', icon: <Home className="w-4 h-4 text-[#d6b66c]" /> },
+    { id: 'dungeon', label: '深淵百層ダンジョン', sub: '1F〜100F 連続踏破', icon: <Castle className="w-4 h-4 text-fuchsia-300" />, accent: 'text-fuchsia-200' },
     ...(inBattle
       ? [{ id: 'battle' as NavTab, label: '戦闘中', sub: 'クエストへ戻る', icon: <Sword className="w-4 h-4 text-rose-400" />, accent: 'text-rose-300' }]
       : []),
+    { id: 'pvp', label: 'オンライン対戦', sub: 'PvP・ポイント争奪戦', icon: <Swords className="w-4 h-4 text-rose-400" />, accent: 'text-rose-200' },
+    { id: 'chat', label: '周回チャット', sub: '全体・募集・攻略ルーム', icon: <MessageSquare className="w-4 h-4 text-emerald-300" /> },
     { id: 'loadout', label: '装備・合成', sub: 'D&D編成・同種合成', icon: <Layers className="w-4 h-4 text-[#d6b66c]" /> },
     { id: 'jobs', label: '職業・裏ステ', sub: '基本・上級・特級職', icon: <Shield className="w-4 h-4 text-slate-300" /> },
     { id: 'party', label: '魔物編成', sub: 'オトモ育成・装備', icon: <PawPrint className="w-4 h-4 text-emerald-400" /> },
     { id: 'materials', label: '素材倉庫', sub: '自動剥ぎ取り素材管理', icon: <Package className="w-4 h-4 text-amber-300" /> },
     { id: 'shop', label: '道具屋', sub: '回復薬・強化石売買', icon: <ShoppingBag className="w-4 h-4 text-amber-200" /> },
-    { id: 'forge', label: '武具工房', sub: '武器300・防具300錬成', icon: <Hammer className="w-4 h-4 text-orange-300" /> },
+    { id: 'forge', label: '武具工房', sub: '武器・防具錬成', icon: <Hammer className="w-4 h-4 text-orange-300" /> },
     { id: 'market', label: '売買マーケット', sub: 'プレイヤー間取引', icon: <Store className="w-4 h-4 text-cyan-300" /> },
     { id: 'ranking', label: 'ランキング', sub: 'TOP 50 王座争奪戦', icon: <Trophy className="w-4 h-4 text-[#dfbc67]" />, accent: 'text-[#f0d896]' },
     {
@@ -110,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <Users className="w-4 h-4 text-emerald-300" />,
       badge: pendingFriendCount > 0 ? pendingFriendCount : undefined,
     },
-    { id: 'gacha', label: '秘宝召喚', sub: 'ガチャ・INF武具狙い', icon: <Sparkles className="w-4 h-4 text-cyan-300" />, accent: 'text-cyan-200' },
+    { id: 'gacha', label: '秘宝召喚', sub: '10連1,500・INF武具', icon: <Sparkles className="w-4 h-4 text-cyan-300" />, accent: 'text-cyan-200' },
   ];
 
   const totalNotif = (pendingFriendCount > 0 ? 1 : 0) + (hasUnclaimedLoginBonus ? 1 : 0);

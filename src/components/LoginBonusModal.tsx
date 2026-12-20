@@ -1,7 +1,38 @@
-import React from 'react';
-import { X, Gift, CheckCircle2, Sparkles, Calendar, Coins, Gem, Award } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Gift, CheckCircle2, Sparkles, Calendar, Coins, Crown, Flame } from 'lucide-react';
 import { HunterState, InventoryItem } from '../types/game';
 import { sound } from '../utils/audio';
+import dragonGemArt from '../assets/images/dragon_gem_crystal_1797742805467.jpg';
+
+const BonusDragonGemArt: React.FC<{ className?: string }> = ({ className = 'w-10 h-10' }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id="bgem_fb" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#cffafe" />
+            <stop offset="45%" stopColor="#0ea5e9" />
+            <stop offset="100%" stopColor="#1e3a8a" />
+          </linearGradient>
+        </defs>
+        <polygon points="24,3 38,16 32,45 16,45 10,16" fill="url(#bgem_fb)" stroke="#e5c670" strokeWidth="2.2" />
+        <polygon points="24,8 32,17 24,40 16,17" fill="#7dd3fc" opacity="0.45" />
+      </svg>
+    );
+  }
+  return (
+    <div className={`${className} rounded-xl overflow-hidden border border-[#d4af57]/60 bg-[#0d1016] shadow-md shadow-sky-900/40 shrink-0`}>
+      <img
+        src={dragonGemArt}
+        alt="竜晶石"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-cover scale-110"
+      />
+    </div>
+  );
+};
 
 export interface LoginReward {
   day: number;
@@ -88,7 +119,6 @@ interface LoginBonusModalProps {
 }
 
 export const LoginBonusModal: React.FC<LoginBonusModalProps> = ({
-  hunter,
   onClose,
   onClaimReward,
   hasClaimedToday,
@@ -109,7 +139,7 @@ export const LoginBonusModal: React.FC<LoginBonusModalProps> = ({
         <div className="p-4 bg-gradient-to-r from-amber-950/60 via-slate-950 to-amber-950/60 border-b border-amber-500/20 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-amber-500/20 rounded-xl border border-amber-500/40 text-amber-300">
-              <Gift className="w-5 h-5 animate-bounce" />
+              <Gift className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -139,7 +169,6 @@ export const LoginBonusModal: React.FC<LoginBonusModalProps> = ({
             {LOGIN_BONUS_SCHEDULE.map(reward => {
               const isPast = reward.day < currentDay || (reward.day === currentDay && hasClaimedToday);
               const isToday = reward.day === currentDay && !hasClaimedToday;
-              const isFuture = reward.day > currentDay;
 
               return (
                 <div
@@ -158,45 +187,58 @@ export const LoginBonusModal: React.FC<LoginBonusModalProps> = ({
                     {isPast && (
                       <span className="flex items-center gap-0.5 text-emerald-400 font-bold">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>受取済</span>
+                        <span>済</span>
                       </span>
                     )}
                     {isToday && (
-                      <span className="text-amber-300 font-bold animate-pulse">
-                        本日！
+                      <span className="text-amber-300 font-bold">
+                        本日
                       </span>
                     )}
-                    {isFuture && (
-                      <span className="text-slate-600">未達成</span>
+                    {!isPast && !isToday && (
+                      <span className="text-slate-600">未</span>
                     )}
                   </div>
 
                   {/* Icon & Rewards */}
-                  <div className="text-center py-2 space-y-1">
-                    <div className="text-xl">
-                      {reward.day === 7 ? '👑' : reward.day === 5 ? '🌈' : reward.day === 6 ? '🐉' : '💎'}
-                    </div>
-                    <div className="text-[11px] font-bold text-slate-200 truncate">
+                  <div className="flex flex-col items-center text-center py-1.5 space-y-1.5">
+                    {reward.day === 7 ? (
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-amber-500/30 to-amber-900/20 border border-amber-400/60 flex items-center justify-center">
+                        <Crown className="w-5 h-5 text-amber-300" />
+                      </div>
+                    ) : reward.day === 6 ? (
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-rose-500/25 to-slate-900 border border-rose-400/50 flex items-center justify-center">
+                        <Flame className="w-5 h-5 text-rose-300" />
+                      </div>
+                    ) : reward.day === 5 ? (
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-cyan-500/25 to-indigo-900/30 border border-cyan-400/50 flex items-center justify-center">
+                        <Sparkles className="w-5 h-5 text-cyan-200" />
+                      </div>
+                    ) : (
+                      <BonusDragonGemArt className="w-10 h-10" />
+                    )}
+
+                    <div className="text-[11px] font-bold text-slate-200 truncate max-w-full">
                       {reward.title}
                     </div>
-                    <div className="text-[10px] text-cyan-300 font-mono font-bold">
-                      +{reward.gems} 竜晶石
+                    <div className="inline-flex items-center gap-1 text-[10px] text-sky-200 font-mono font-bold bg-sky-950/60 border border-sky-500/35 px-1.5 py-0.5 rounded">
+                      <BonusDragonGemArt className="w-3.5 h-3.5 rounded-[4px]" />
+                      <span>+{reward.gems.toLocaleString()}</span>
                     </div>
                     <div className="text-[10px] text-amber-300 font-mono">
                       +{reward.gold.toLocaleString()} G
                     </div>
                     {reward.items.map((item, idx) => (
-                      <div key={idx} className="text-[9px] text-slate-400 truncate bg-slate-900/80 px-1 py-0.5 rounded border border-slate-800">
+                      <div key={idx} className="text-[9px] text-slate-400 truncate max-w-full bg-slate-900/80 px-1 py-0.5 rounded border border-slate-800">
                         {item.name} x{item.count}
                       </div>
                     ))}
                   </div>
 
-                  {/* Highlight Glow for Day 7 */}
                   {reward.highlight && (
                     <div className="mt-1 pt-1 border-t border-amber-500/20 text-center">
-                      <span className="text-[9px] text-amber-400 font-bold uppercase tracking-wider">
-                        ★ 超豪華
+                      <span className="text-[9px] text-amber-400 font-bold tracking-wider">
+                        特大報酬
                       </span>
                     </div>
                   )}
@@ -206,8 +248,8 @@ export const LoginBonusModal: React.FC<LoginBonusModalProps> = ({
           </div>
 
           {/* Today's Claim Action Box */}
-          <div className="bg-slate-950 rounded-xl p-4 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="space-y-1 text-center sm:text-left">
+          <div className="bg-slate-950 rounded-xl p-4 border border-[#d4af57]/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="space-y-1.5 text-center sm:text-left">
               <div className="flex items-center gap-2 justify-center sm:justify-start">
                 <Calendar className="w-4 h-4 text-amber-400" />
                 <span className="text-xs font-bold text-slate-200">
@@ -215,9 +257,9 @@ export const LoginBonusModal: React.FC<LoginBonusModalProps> = ({
                 </span>
               </div>
               <div className="text-xs text-slate-400 flex flex-wrap items-center gap-3 justify-center sm:justify-start font-mono">
-                <span className="text-cyan-300 font-bold flex items-center gap-1">
-                  <Gem className="w-3.5 h-3.5" />
-                  <span>竜晶石 +{activeReward.gems}</span>
+                <span className="text-sky-200 font-bold flex items-center gap-1.5 bg-sky-950/60 border border-sky-400/40 px-2 py-0.5 rounded-lg">
+                  <BonusDragonGemArt className="w-5 h-5 rounded-md" />
+                  <span>竜晶石 +{activeReward.gems.toLocaleString()}</span>
                 </span>
                 <span className="text-amber-300 font-bold flex items-center gap-1">
                   <Coins className="w-3.5 h-3.5" />

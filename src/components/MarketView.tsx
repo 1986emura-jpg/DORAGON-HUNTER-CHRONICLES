@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
-import { Store, Lock, Tag, ShoppingCart, Trash2, Coins, Gem, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { AccountInfo, Armor, HunterState, MarketItemType, MarketListing, Monster, Skill, Weapon } from '../types/game';
+import { Store, Lock, Tag, ShoppingCart, Trash2, Coins, Gem, AlertCircle, CheckCircle2, Sparkles, Package } from 'lucide-react';
+import {
+  AccountInfo,
+  Armor,
+  HunterState,
+  InventoryItem,
+  MarketItemType,
+  MarketListing,
+  Monster,
+  Skill,
+  UniqueSkill,
+  Weapon,
+} from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { sound } from '../utils/audio';
@@ -15,6 +26,15 @@ interface MarketViewProps {
   onRefreshListings: (nextListings: MarketListing[]) => void;
 }
 
+const ITEM_TYPE_LABEL: Record<MarketItemType, string> = {
+  WEAPON: '武器',
+  ARMOR: '防具',
+  SKILL: '技',
+  MONSTER: '魔物',
+  UNIQUE_SKILL: '固有スキル',
+  MATERIAL: '素材',
+};
+
 export const MarketView: React.FC<MarketViewProps> = ({
   hunter,
   account,
@@ -28,6 +48,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
   const [typeFilter, setTypeFilter] = useState<'ALL' | MarketItemType>('ALL');
   const [sellType, setSellType] = useState<MarketItemType>('WEAPON');
   const [selectedItemId, setSelectedItemId] = useState<string>('');
+  const [qtyInput, setQtyInput] = useState<string>('1');
   const [currency, setCurrency] = useState<'GOLD' | 'GEMS'>('GOLD');
   const [priceInput, setPriceInput] = useState<string>('500');
   const [busy, setBusy] = useState(false);
@@ -38,7 +59,6 @@ export const MarketView: React.FC<MarketViewProps> = ({
     setTimeout(() => setNotice(null), 4000);
   };
 
-  // List of items eligible to sell (not currently equipped by hunter or monsters)
   const sellableWeapons = hunter.ownedWeapons.filter(
     w =>
       w.id !== hunter.equippedWeapon.id &&
@@ -51,9 +71,16 @@ export const MarketView: React.FC<MarketViewProps> = ({
       !hunter.recruitedMonsters.some(m => m.equippedArmor?.id === a.id)
   );
   const sellableSkills = hunter.ownedSkills;
+  const sellableUniqueSkills = hunter.ownedUniqueSkills || [];
+  const sellableMaterials = hunter.inventory.filter(i => i.count > 0);
   const sellableMonsters = hunter.recruitedMonsters.filter(
     m => !m.equippedWeapon && !m.equippedArmor
   );
+
+  const selectedMaterial =
+    sellType === 'MATERIAL'
+      ? sellableMaterials.find(m => m.id === selectedItemId) || null
+      : null;
 
   const filteredListings = listings.filter(l => typeFilter === 'ALL' || l.itemType === typeFilter);
 
@@ -85,6 +112,14 @@ export const MarketView: React.FC<MarketViewProps> = ({
       showNotice('err', '価格は1以上の整数で指定してください。');
       return;
     }
+    let quantity = 1;
+    if (sellType === 'MATERIAL') {
+      quantity = Math.floor(Number(qtyInput));
+      if (!selectedMaterial || !Number.isFinite(quantity) || quantity < 1 || quantity > selectedMaterial.count) {
+        showNotice('err', '出品個数は所持数以内の1以上で指定してください。');
+        return;
+      }
+    }
 
     setBusy(true);
     try {
@@ -98,6 +133,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
         body: JSON.stringify({
           itemType: sellType,
           itemId: selectedItemId,
+          quantity: sellType === 'MATERIAL' ? quantity : undefined,
           currency,
           price,
         }),
@@ -110,7 +146,11 @@ export const MarketView: React.FC<MarketViewProps> = ({
       sound.playFanfare();
       if (data.hunterState) onSyncServerState(data.hunterState);
       setSelectedItemId('');
-      showNotice('ok', `「${data.listing.itemData.name}」を ${price.toLocaleString()} ${currency === 'GOLD' ? 'G' : '竜晶石'} で出品しました！`);
+      setQtyInput('1');
+      showNotice(
+        'ok',
+        `「${data.listing.itemData.name}${sellType === 'MATERIAL' && quantity > 1 ? `×${quantity}` : ''}」を ${price.toLocaleString()} ${currency === 'GOLD' ? 'G' : '竜晶石'} で出品しました！`
+      );
       setTab('BROWSE');
     } catch {
       showNotice('err', 'サーバー通信に失敗しました。');
@@ -138,7 +178,8 @@ export const MarketView: React.FC<MarketViewProps> = ({
       }
       sound.playFanfare();
       if (data.hunterState) onSyncServerState(data.hunterState);
-      showNotice('ok', `「${listing.itemData.name}」を購入しました！`);
+      const qtyTxt = listing.itemType === 'MATERIAL' && (listing.quantity || 1) > 1 ? `×${listing.quantity}` : '';
+      showNotice('ok', `「${listing.itemData.name}${qtyTxt}」を購入しました！`);
     } catch {
       showNotice('err', '購入処理に失敗しました。');
     } finally {
@@ -194,6 +235,14 @@ export const MarketView: React.FC<MarketViewProps> = ({
       const m = l.itemData as Monster;
       return `Lv.${m.level} · ATK ${m.atk} · DEF ${m.def} · SPD ${m.spd}`;
     }
+    if (l.itemType === 'UNIQUE_SKILL') {
+      const u = l.itemData as UniqueSkill;
+      return `ATK+${u.atkBonus} DEF+${u.defBonus} 会心+${u.critBonus}% ×${u.damageMult}`;
+    }
+    if (l.itemType === 'MATERIAL') {
+      const it = l.itemData as InventoryItem;
+      return `個数 ×${l.quantity || it.count || 1} · 売値 ${(it.sellPrice || 10).toLocaleString()}G/個`;
+    }
     const s = l.itemData as Skill;
     return `威力 ${s.power} · MP ${s.mpCost}${s.limitBreak > 0 ? ` · ${s.limitBreak}凸` : ''}`;
   };
@@ -208,7 +257,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
             <span>ハンター売買マーケット</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            アカウント登録済みのプレイヤー同士で、武器・防具・技・仲間魔物をゴールドまたは竜晶石の自由な価格で売買できます。
+            武器・防具・技・魔物・固有スキル・素材をゴールドまたは竜晶石の自由な価格で売買できます。
           </p>
         </div>
 
@@ -224,12 +273,11 @@ export const MarketView: React.FC<MarketViewProps> = ({
         </div>
       </div>
 
-      {/* Account Gate Notice if Guest */}
       {!account && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs text-amber-200">
             <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>売買・出品を行うにはアカウントログイン（名前とパスワードのみ）が必要です。出品一覧の閲覧はゲストでも可能です。</span>
+            <span>売買・出品を行うにはアカウントログイン（名前とパスワードのみ）が必要です。</span>
           </div>
           <button
             onClick={onOpenAccount}
@@ -253,7 +301,6 @@ export const MarketView: React.FC<MarketViewProps> = ({
         </div>
       )}
 
-      {/* Mode Switch */}
       <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2 text-xs font-bold">
           <button
@@ -293,11 +340,13 @@ export const MarketView: React.FC<MarketViewProps> = ({
               { id: 'WEAPON', label: '武器' },
               { id: 'ARMOR', label: '防具' },
               { id: 'SKILL', label: '技・呪文' },
+              { id: 'UNIQUE_SKILL', label: '固有スキル' },
+              { id: 'MATERIAL', label: '素材' },
               { id: 'MONSTER', label: '魔物' },
             ].map(f => (
               <button
                 key={f.id}
-                onClick={() => setTypeFilter(f.id as any)}
+                onClick={() => setTypeFilter(f.id as 'ALL' | MarketItemType)}
                 className={`px-3 py-1 rounded-lg border font-bold whitespace-nowrap ${
                   typeFilter === f.id
                     ? 'bg-slate-800 border-amber-400 text-amber-300'
@@ -314,48 +363,60 @@ export const MarketView: React.FC<MarketViewProps> = ({
               現在出品されているアイテムはありません。「出品する」タブから最初の出品をしてみましょう！
             </div>
           ) : (
-            <div className="grid grid-rows-2 grid-flow-col gap-4 overflow-x-auto pb-3 auto-cols-[300px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredListings.map(l => {
                 const isMine = account && l.sellerName === account.name;
+                const rarityLabel =
+                  l.itemType === 'MATERIAL'
+                    ? '素材'
+                    : (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity === 'INFINITY'
+                    ? 'INF'
+                    : (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity;
                 return (
                   <div
                     key={l.id}
                     className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md flex flex-col justify-between gap-3"
                   >
                     <div className="flex items-start gap-3">
-                      <VisualBadge
-                        type={
-                          l.itemType === 'WEAPON'
-                            ? 'weapon'
-                            : l.itemType === 'ARMOR'
-                            ? 'armor'
-                            : l.itemType === 'MONSTER'
-                            ? 'monster'
-                            : 'skill'
-                        }
-                        name={l.itemData.name}
-                        rarity={l.itemData.rarity}
-                        element={l.itemType === 'ARMOR' ? 'NONE' : (l.itemData as Weapon | Skill | Monster).element}
-                        weaponType={l.itemType === 'WEAPON' ? (l.itemData as Weapon).type : undefined}
-                        iconSymbol={l.itemType === 'MONSTER' ? (l.itemData as Monster).iconSymbol : undefined}
-                        size="md"
-                      />
+                      {l.itemType === 'UNIQUE_SKILL' ? (
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/25 to-purple-900/40 border border-amber-400/50 flex items-center justify-center shrink-0">
+                          <Sparkles className="w-6 h-6 text-amber-300" />
+                        </div>
+                      ) : l.itemType === 'MATERIAL' ? (
+                        <div className="w-12 h-12 rounded-xl bg-slate-950 border border-amber-700/50 flex items-center justify-center shrink-0">
+                          <Package className="w-6 h-6 text-amber-400" />
+                        </div>
+                      ) : (
+                        <VisualBadge
+                          type={
+                            l.itemType === 'WEAPON'
+                              ? 'weapon'
+                              : l.itemType === 'ARMOR'
+                              ? 'armor'
+                              : l.itemType === 'MONSTER'
+                              ? 'monster'
+                              : 'skill'
+                          }
+                          name={l.itemData.name}
+                          rarity={(l.itemData as Weapon | Armor | Skill | Monster).rarity}
+                          element={l.itemType === 'ARMOR' ? 'NONE' : (l.itemData as Weapon | Skill | Monster).element}
+                          weaponType={l.itemType === 'WEAPON' ? (l.itemData as Weapon).type : undefined}
+                          iconSymbol={l.itemType === 'MONSTER' ? (l.itemData as Monster).iconSymbol : undefined}
+                          size="md"
+                        />
+                      )}
+
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center gap-1.5 text-[10px]">
                           <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
-                            {l.itemType === 'WEAPON'
-                              ? '武器'
-                              : l.itemType === 'ARMOR'
-                              ? '防具'
-                              : l.itemType === 'MONSTER'
-                              ? '魔物'
-                              : '技'}
+                            {ITEM_TYPE_LABEL[l.itemType]}
                           </span>
-                          <span className="font-mono text-amber-300">
-                            {l.itemData.rarity === 'INFINITY' ? 'INF' : l.itemData.rarity}
-                          </span>
+                          <span className="font-mono text-amber-300">{rarityLabel}</span>
                         </div>
-                        <h3 className="text-sm font-bold text-slate-100 truncate">{l.itemData.name}</h3>
+                        <h3 className="text-sm font-bold text-slate-100 truncate">
+                          {l.itemData.name}
+                          {l.itemType === 'MATERIAL' && (l.quantity || 1) > 1 ? ` ×${l.quantity}` : ''}
+                        </h3>
                         <div className="text-[11px] font-mono text-cyan-300">{renderItemStats(l)}</div>
                         <div className="text-[10px] text-slate-400">出品者: {l.sellerName}</div>
                       </div>
@@ -397,32 +458,35 @@ export const MarketView: React.FC<MarketViewProps> = ({
       {/* SELL */}
       {tab === 'SELL' && (
         <form onSubmit={handleCreateListing} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-bold">
-            {(['WEAPON', 'ARMOR', 'SKILL', 'MONSTER'] as MarketItemType[]).map(t => (
-              <button
-                type="button"
-                key={t}
-                onClick={() => { setSellType(t); setSelectedItemId(''); }}
-                className={`py-2.5 rounded-xl border transition-colors ${
-                  sellType === t
-                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                {t === 'WEAPON'
-                  ? `武器を出品 (${sellableWeapons.length})`
-                  : t === 'ARMOR'
-                  ? `防具を出品 (${sellableArmors.length})`
-                  : t === 'MONSTER'
-                  ? `魔物を出品 (${sellableMonsters.length})`
-                  : `技を出品 (${sellableSkills.length})`}
-              </button>
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs font-bold">
+            {(['WEAPON', 'ARMOR', 'SKILL', 'UNIQUE_SKILL', 'MATERIAL', 'MONSTER'] as MarketItemType[]).map(t => {
+              const count =
+                t === 'WEAPON' ? sellableWeapons.length :
+                t === 'ARMOR' ? sellableArmors.length :
+                t === 'SKILL' ? sellableSkills.length :
+                t === 'UNIQUE_SKILL' ? sellableUniqueSkills.length :
+                t === 'MATERIAL' ? sellableMaterials.length :
+                sellableMonsters.length;
+              return (
+                <button
+                  type="button"
+                  key={t}
+                  onClick={() => { setSellType(t); setSelectedItemId(''); setQtyInput('1'); }}
+                  className={`py-2.5 px-2 rounded-xl border transition-colors ${
+                    sellType === t
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  {ITEM_TYPE_LABEL[t]} ({count})
+                </button>
+              );
+            })}
           </div>
 
           <div className="space-y-2">
             <div className="text-xs font-bold text-slate-300">
-              出品する{sellType === 'MONSTER' ? '魔物' : 'アイテム'}を選択（← 横スクロール／※装備中の武具・装備をつけた魔物は外してから出品できます）
+              出品する{ITEM_TYPE_LABEL[sellType]}を選択
             </div>
             <div className="flex flex-row gap-2.5 overflow-x-auto pb-2">
               {sellType === 'WEAPON' &&
@@ -431,14 +495,14 @@ export const MarketView: React.FC<MarketViewProps> = ({
                     type="button"
                     key={w.id}
                     onClick={() => setSelectedItemId(w.id)}
-                    className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                    className={`min-w-[225px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
                       selectedItemId === w.id ? 'bg-amber-950/40 border-amber-400 ring-1 ring-amber-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                     }`}
                   >
                     <VisualBadge type="weapon" name={w.name} rarity={w.rarity} element={w.element} weaponType={w.type} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-slate-100 truncate">{w.name}</div>
-                      <div className="text-[10px] font-mono text-amber-300">{w.rarity === 'INFINITY' ? 'INF' : w.rarity} · ATK +{w.atk} · {w.limitBreak}凸</div>
+                      <div className="text-[10px] font-mono text-amber-300">{w.rarity === 'INFINITY' ? 'INF' : w.rarity} · ATK +{w.atk}</div>
                     </div>
                   </button>
                 ))}
@@ -449,14 +513,14 @@ export const MarketView: React.FC<MarketViewProps> = ({
                     type="button"
                     key={a.id}
                     onClick={() => setSelectedItemId(a.id)}
-                    className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                    className={`min-w-[225px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
                       selectedItemId === a.id ? 'bg-cyan-950/40 border-cyan-400 ring-1 ring-cyan-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                     }`}
                   >
                     <VisualBadge type="armor" name={a.name} rarity={a.rarity} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-slate-100 truncate">{a.name}</div>
-                      <div className="text-[10px] font-mono text-cyan-300">{a.rarity === 'INFINITY' ? 'INF' : a.rarity} · DEF +{a.def} · {a.limitBreak}凸</div>
+                      <div className="text-[10px] font-mono text-cyan-300">{a.rarity === 'INFINITY' ? 'INF' : a.rarity} · DEF +{a.def}</div>
                     </div>
                   </button>
                 ))}
@@ -467,22 +531,76 @@ export const MarketView: React.FC<MarketViewProps> = ({
                     type="button"
                     key={s.id}
                     onClick={() => setSelectedItemId(s.id)}
-                    className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                    className={`min-w-[225px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
                       selectedItemId === s.id ? 'bg-purple-950/40 border-purple-400 ring-1 ring-purple-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                     }`}
                   >
                     <VisualBadge type="skill" name={s.name} rarity={s.rarity} element={s.element} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-slate-100 truncate">{s.name}</div>
-                      <div className="text-[10px] font-mono text-purple-300">{s.rarity === 'INFINITY' ? 'INF' : s.rarity} · 威力 {s.power} · {s.limitBreak}凸</div>
+                      <div className="text-[10px] font-mono text-purple-300">{s.rarity === 'INFINITY' ? 'INF' : s.rarity} · 威力 {s.power}</div>
                     </div>
                   </button>
+                ))}
+
+              {sellType === 'UNIQUE_SKILL' &&
+                (sellableUniqueSkills.length === 0 ? (
+                  <div className="w-full py-6 text-center text-xs text-slate-500">
+                    出品可能な固有スキルがありません（アカウント登録するとランダムで1つ獲得できます）。
+                  </div>
+                ) : (
+                  sellableUniqueSkills.map(u => (
+                    <button
+                      type="button"
+                      key={u.id}
+                      onClick={() => setSelectedItemId(u.id)}
+                      className={`min-w-[245px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
+                        selectedItemId === u.id ? 'bg-amber-950/50 border-amber-400 ring-1 ring-amber-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/50 flex items-center justify-center shrink-0">
+                        <Sparkles className="w-4 h-4 text-amber-300" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-slate-100 truncate">{u.name}</div>
+                        <div className="text-[10px] font-mono text-amber-300">
+                          {u.rarity === 'INFINITY' ? 'INF' : u.rarity} · ATK+{u.atkBonus} · ×{u.damageMult}
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                ))}
+
+              {sellType === 'MATERIAL' &&
+                (sellableMaterials.length === 0 ? (
+                  <div className="w-full py-6 text-center text-xs text-slate-500">
+                    出品可能な素材・アイテムがありません。
+                  </div>
+                ) : (
+                  sellableMaterials.map(it => (
+                    <button
+                      type="button"
+                      key={it.id}
+                      onClick={() => { setSelectedItemId(it.id); setQtyInput('1'); }}
+                      className={`min-w-[230px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
+                        selectedItemId === it.id ? 'bg-amber-950/40 border-amber-400 ring-1 ring-amber-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
+                        <Package className="w-4 h-4 text-amber-400" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-slate-100 truncate">{it.name}</div>
+                        <div className="text-[10px] font-mono text-cyan-300">所持 ×{it.count}</div>
+                      </div>
+                    </button>
+                  ))
                 ))}
 
               {sellType === 'MONSTER' &&
                 (sellableMonsters.length === 0 ? (
                   <div className="w-full py-6 text-center text-xs text-slate-500">
-                    出品可能な仲間魔物がいません（武器・防具を装備中の魔物は先に装備を外してください）。
+                    出品可能な仲間魔物がいません。
                   </div>
                 ) : (
                   sellableMonsters.map(m => (
@@ -490,22 +608,41 @@ export const MarketView: React.FC<MarketViewProps> = ({
                       type="button"
                       key={m.id}
                       onClick={() => setSelectedItemId(m.id)}
-                      className={`min-w-[245px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                      className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
                         selectedItemId === m.id ? 'bg-emerald-950/40 border-emerald-400 ring-1 ring-emerald-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                       }`}
                     >
                       <VisualBadge type="monster" name={m.name} rarity={m.rarity} element={m.element} iconSymbol={m.iconSymbol} size="sm" />
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-slate-100 truncate">{m.name}</div>
-                        <div className="text-[10px] font-mono text-emerald-300">
-                          {m.rarity === 'INFINITY' ? 'INF' : m.rarity} · Lv.{m.level} · ATK {m.atk}
-                        </div>
+                        <div className="text-[10px] font-mono text-emerald-300">Lv.{m.level} · ATK {m.atk}</div>
                       </div>
                     </button>
                   ))
                 ))}
             </div>
           </div>
+
+          {sellType === 'MATERIAL' && selectedMaterial && (
+            <div className="flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs">
+              <label className="font-bold text-slate-300 shrink-0">出品個数 (最大 {selectedMaterial.count})</label>
+              <input
+                type="number"
+                min={1}
+                max={selectedMaterial.count}
+                value={qtyInput}
+                onChange={e => setQtyInput(e.target.value)}
+                className="w-28 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 font-mono text-slate-100 focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => setQtyInput(String(selectedMaterial.count))}
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded font-bold"
+              >
+                全数
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-800">
             <div>

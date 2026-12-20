@@ -85,7 +85,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   };
 
   const executePull = (count: 1 | 10) => {
-    const costGems = count === 1 ? 250 : 2500;
+    const costGems = count === 1 ? 150 : 1500;
     const ticketItem = hunter.inventory.find(i => i.id === 'ticket_gacha');
     const useTicket = count === 1 && ticketItem && ticketItem.count > 0;
 
@@ -231,7 +231,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               onClick={() => executePull(1)}
               className="w-full sm:w-auto px-5 py-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 font-bold text-xs rounded-xl border border-slate-700 shadow"
             >
-              1回召喚 ({ticketCount > 0 ? '召喚札×1' : '250 竜晶石'})
+              1回召喚 ({ticketCount > 0 ? '召喚札×1' : '150 竜晶石'})
             </button>
 
             <button
@@ -240,7 +240,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               className="w-full sm:w-auto px-7 py-3 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-lg shadow-amber-900/30"
             >
               <Sparkles className="w-4 h-4" />
-              <span>10連召喚 (2500 竜晶石 · SR以上確定)</span>
+              <span>10連召喚 (1,500 竜晶石 · SR以上確定)</span>
             </button>
           </div>
         </div>
@@ -402,6 +402,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800">
                   <SwordVisual
                     weaponType={(previewItem.itemData as Weapon).type}
+                    weaponName={previewItem.name}
                     element={(previewItem.itemData as Weapon).element}
                     rarity={previewItem.rarity}
                     size="xl"

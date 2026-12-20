@@ -6,16 +6,27 @@ import { ARMORS_DATABASE } from '../data/armorsData';
 import { VisualBadge } from './VisualBadge';
 import { sound } from '../utils/audio';
 
+import { getMonstersDroppingMaterial } from '../data/monstersData';
+
 interface ForgeViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
 }
+
+const getForgeDifficulty = (rarity: Rarity): { label: string; cls: string } => {
+  if (rarity === 'N' || rarity === 'UC') return { label: '易', cls: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/50' };
+  if (rarity === 'R' || rarity === 'SR') return { label: '並', cls: 'bg-sky-950/70 text-sky-300 border-sky-700/50' };
+  if (rarity === 'SSR' || rarity === 'UR') return { label: '難', cls: 'bg-amber-950/70 text-amber-300 border-amber-700/50' };
+  if (rarity === 'LR' || rarity === 'SEC') return { label: '極難', cls: 'bg-orange-950/70 text-orange-300 border-orange-700/50' };
+  return { label: '禁忌', cls: 'bg-rose-950/70 text-rose-300 border-rose-600/60' };
+};
 
 export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) => {
   const [tab, setTab] = useState<'WEAPONS' | 'ARMOR'>('WEAPONS');
   const [filterType, setFilterType] = useState<string>('ALL');
   const [filterRarity, setFilterRarity] = useState<string>('ALL');
   const [onlyCraftable, setOnlyCraftable] = useState<boolean>(true);
+  const [dropHintMat, setDropHintMat] = useState<string | null>(null);
 
   // Check if player has materials
   const canCraft = (reqMaterials: Array<{ name: string; count: number }>, cost: number) => {
@@ -88,6 +99,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
   });
 
   const craftableWeaponsCount = WEAPONS_DATABASE.filter(w => w.isCraftable).length;
+  const hintSources = dropHintMat ? getMonstersDroppingMaterial(dropHintMat).slice(0, 6) : [];
 
   return (
     <div className="w-full max-w-6xl mx-auto px-4 py-6 space-y-6">
@@ -99,7 +111,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
             <span>竜骨・魔甲の武具工房 (Blacksmith Forge)</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            武器300種・防具300種から生産。生産可能武器数: <strong className="text-amber-400 font-mono">{craftableWeaponsCount}種</strong>
+            低ランクは手軽に、高ランクは希少素材を集めて鍛造。素材名を押すとドロップ元モンスターを表示します（生産可能武器: <strong className="text-amber-400 font-mono">{craftableWeaponsCount}種</strong>）。
           </p>
         </div>
 
@@ -158,6 +170,31 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
         </div>
       </div>
 
+      {dropHintMat && (
+        <div className="p-3 bg-[#14110b] border border-amber-500/45 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="space-y-1">
+            <div className="font-bold text-amber-300">「{dropHintMat}」のドロップ元モンスター</div>
+            {hintSources.length === 0 ? (
+              <div className="text-slate-400">該当するモンスターデータが見つかりません。</div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {hintSources.map((s, i) => (
+                  <span key={`${s.monsterId}_${i}`} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 font-mono text-[11px]">
+                    [{s.monsterRarity}] {s.monsterName} ({Math.round(s.chance * 100)}%)
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            onClick={() => setDropHintMat(null)}
+            className="text-[11px] text-slate-400 hover:text-white px-2 py-1 rounded border border-slate-700 shrink-0"
+          >
+            閉じる
+          </button>
+        </div>
+      )}
+
       {/* Filter Toolbar */}
       <div className="flex flex-wrap items-center gap-3 bg-slate-900/60 border border-slate-800/80 p-3 rounded-xl text-xs">
         <div className="flex items-center gap-2">
@@ -180,7 +217,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
             <option value="KUNAI">クナイ</option>
             <option value="AXE">斧</option>
             <option value="MAGIC_SWORD">魔剣</option>
-            <option value="DUAL_MAGIC">双剣の魔剣</option>
+            <option value="DUAL_MAGIC">双魔剣</option>
             <option value="HAMMER">ハンマー</option>
             <option value="HUNTING_HORN">狩猟笛</option>
             <option value="LANCE">槍</option>
@@ -194,15 +231,17 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
           className="bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-slate-200"
         >
           <option value="ALL">全レアリティ</option>
-          <option value="INFINITY">INF (INFINITY)</option>
-          <option value="GOD+">GOD+</option>
-          <option value="GOD">GOD</option>
-          <option value="SEC">SEC</option>
-          <option value="LR">LR</option>
-          <option value="UR">UR (神話級)</option>
-          <option value="SSR">SSR (秘宝)</option>
-          <option value="SR">SR</option>
-          <option value="R">R</option>
+          <option value="INFINITY">INF (禁忌)</option>
+          <option value="GOD+">GOD+ (禁忌)</option>
+          <option value="GOD">GOD (禁忌)</option>
+          <option value="SEC">SEC (極難)</option>
+          <option value="LR">LR (極難)</option>
+          <option value="UR">UR (難)</option>
+          <option value="SSR">SSR (難)</option>
+          <option value="SR">SR (並)</option>
+          <option value="R">R (並)</option>
+          <option value="UC">UC (易)</option>
+          <option value="N">N (易)</option>
         </select>
 
         <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
@@ -222,6 +261,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
           filteredWeapons.map(weapon => {
             const isEquipped = hunter.equippedWeapon.id === weapon.id;
             const craftable = weapon.isCraftable && canCraft(weapon.requiredMaterials, weapon.cost);
+            const diff = getForgeDifficulty(weapon.rarity);
 
             return (
               <div
@@ -242,13 +282,13 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                   />
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-[11px] font-mono px-2 py-0.5 bg-slate-800 rounded text-amber-300 font-bold">
                         ATK +{weapon.atk}
                       </span>
-                      {weapon.element !== 'NONE' && (
-                        <span className="text-[10px] text-cyan-300 font-mono">
-                          {weapon.element} +{weapon.elementPower}
+                      {weapon.isCraftable && (
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${diff.cls}`}>
+                          難易度: {diff.label}
                         </span>
                       )}
                     </div>
@@ -258,7 +298,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
 
                     {/* Crafting Requirements */}
                     <div className="mt-2.5 pt-2 border-t border-slate-800/80 space-y-1">
-                      <div className="text-[10px] font-bold text-slate-400">生産素材・費用:</div>
+                      <div className="text-[10px] font-bold text-slate-400">生産素材・費用 (タップで入手先):</div>
                       <div className="flex flex-wrap gap-1.5">
                         {!weapon.isCraftable ? (
                           <span className="text-[10px] text-amber-400 font-bold">ガチャ限定召喚アイテム</span>
@@ -269,14 +309,16 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                             const playerHas = hunter.inventory.find(i => i.name === req.name)?.count || 0;
                             const hasEnough = playerHas >= req.count;
                             return (
-                              <span
+                              <button
+                                type="button"
                                 key={idx}
-                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                                  hasEnough ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-red-950/40 border-red-900/60 text-red-400'
+                                onClick={() => setDropHintMat(req.name)}
+                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border hover:border-amber-400 transition-colors ${
+                                  hasEnough ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-red-950/40 border-red-900/60 text-red-300'
                                 }`}
                               >
                                 {req.name}: {playerHas}/{req.count}
-                              </span>
+                              </button>
                             );
                           })
                         )}
@@ -324,6 +366,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
           filteredArmors.map(armor => {
             const isEquipped = hunter.equippedArmor.id === armor.id;
             const craftable = armor.isCraftable && canCraft(armor.requiredMaterials, armor.cost);
+            const diff = getForgeDifficulty(armor.rarity);
 
             return (
               <div
@@ -341,18 +384,22 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                   />
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between gap-1 mb-1">
                       <span className="text-[11px] font-mono px-2 py-0.5 bg-slate-800 rounded text-blue-300 font-bold">
                         DEF +{armor.def}
                       </span>
-                      <span className="text-[10px] text-amber-400 font-semibold">{armor.setSkill.split('(')[0]}</span>
+                      {armor.isCraftable && (
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${diff.cls}`}>
+                          難易度: {diff.label}
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-sm font-bold text-slate-100 truncate">{armor.name}</h3>
                     <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">{armor.description}</p>
 
                     <div className="mt-2.5 pt-2 border-t border-slate-800/80 space-y-1">
-                      <div className="text-[10px] font-bold text-slate-400">生産素材・費用:</div>
+                      <div className="text-[10px] font-bold text-slate-400">生産素材・費用 (タップで入手先):</div>
                       <div className="flex flex-wrap gap-1.5">
                         {!armor.isCraftable ? (
                           <span className="text-[10px] text-amber-400 font-bold">ガチャ限定防具</span>
@@ -361,14 +408,16 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                             const playerHas = hunter.inventory.find(i => i.name === req.name)?.count || 0;
                             const hasEnough = playerHas >= req.count;
                             return (
-                              <span
+                              <button
+                                type="button"
                                 key={idx}
-                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                                  hasEnough ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-red-950/40 border-red-900/60 text-red-400'
+                                onClick={() => setDropHintMat(req.name)}
+                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border hover:border-amber-400 transition-colors ${
+                                  hasEnough ? 'bg-slate-800 border-slate-700 text-slate-300' : 'bg-red-950/40 border-red-900/60 text-red-300'
                                 }`}
                               >
                                 {req.name}: {playerHas}/{req.count}
-                              </span>
+                              </button>
                             );
                           })
                         )}

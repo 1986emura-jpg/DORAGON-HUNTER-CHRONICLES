@@ -27,10 +27,12 @@ import {
 import { getMonsterExpReward, processHunterExpGain, LevelUpResult } from '../utils/levelSystem';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
 import { ExpBar } from './ExpBar';
+import { MegaBossVisual } from './MegaBossVisual';
 
 interface BattleViewProps {
   monster: Monster;
   hunter: HunterState;
+  dungeonFloor?: number | null;
   onBattleEnd: (
     result: 'VICTORY' | 'DEFEAT' | 'SCOUTED',
     carvedMaterials: Array<{ name: string; count: number }>,
@@ -42,6 +44,7 @@ interface BattleViewProps {
 export const BattleView: React.FC<BattleViewProps> = ({
   monster: initialMonster,
   hunter,
+  dungeonFloor = null,
   onBattleEnd,
   onUpdateHunter,
 }) => {
@@ -605,8 +608,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
     <div className="w-full max-w-6xl mx-auto px-4 py-6 space-y-6">
       {/* Top Status Banner */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 p-3 rounded-lg text-xs text-slate-300">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <span className="font-mono font-bold text-amber-400 text-sm">TURN {turn}</span>
+          {dungeonFloor && (
+            <>
+              <span className="text-slate-500">·</span>
+              <span className="font-mono font-black text-fuchsia-300 px-2 py-0.5 rounded bg-fuchsia-950/60 border border-fuchsia-500/40">
+                深淵迷宮 {dungeonFloor}F / 100F
+              </span>
+            </>
+          )}
           <span className="text-slate-500">·</span>
           <span>作戦: {hunter.tactic === 'AGGRESSIVE' ? 'ガンガンいこうぜ' : hunter.tactic === 'DEFENSIVE' ? 'いのちだいじに' : 'じぶんの手で指示'}</span>
         </div>
@@ -615,66 +626,94 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {/* Arena Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Monster Card (Left: 7 cols) */}
-        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
-          <div className="p-6 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center text-center space-y-3">
-            <VisualBadge
-              type="monster"
-              name={enemy.name}
-              element={enemy.element}
-              rarity={enemy.rarity}
-              iconSymbol={enemy.iconSymbol}
-              size="lg"
-            />
-
-            <div>
-              <div className="flex items-center justify-center gap-2 mb-1">
-                <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-mono">
-                  {enemy.rarity} · Lv.{enemy.level}
-                </span>
-                <span className="text-xs text-slate-400">{enemy.species}</span>
-              </div>
-              <h2 className="text-2xl font-black text-slate-100 font-serif">{enemy.name}</h2>
-              <p className="text-xs text-slate-400">{enemy.title}</p>
-            </div>
-
-            {/* Status condition badge on Monster */}
-            {enemy.status && (
-              <div className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${STATUS_META_MAP[enemy.status.type].bgClass} ${STATUS_META_MAP[enemy.status.type].borderClass}`}>
-                <span className="text-base">{STATUS_META_MAP[enemy.status.type].icon}</span>
-                <div className="text-left">
-                  <div className={`text-xs font-bold ${STATUS_META_MAP[enemy.status.type].colorClass}`}>
-                    異常状態: 【{STATUS_META_MAP[enemy.status.type].name}】
-                    {enemy.status.type === 'CONFUSION' && ` (残り${enemy.status.turnsRemaining ?? 3}ターン)`}
-                  </div>
-                  <div className="text-[10px] text-slate-300 font-mono">
-                    {STATUS_META_MAP[enemy.status.type].description}
+        <div
+          className={`lg:col-span-7 rounded-xl overflow-hidden shadow-xl border ${
+            enemy.isMegaBoss || enemy.id === 'boss_omega_chronicle'
+              ? 'bg-[#08030a] border-rose-500/80 shadow-rose-950/50'
+              : 'bg-slate-900 border-slate-800'
+          }`}
+        >
+          {enemy.isMegaBoss || enemy.id === 'boss_omega_chronicle' ? (
+            <>
+              <MegaBossVisual boss={enemy} />
+              {enemy.status && (
+                <div className="px-4 py-2 bg-black/70 border-b border-rose-900/50 flex justify-center">
+                  <div className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${STATUS_META_MAP[enemy.status.type].bgClass} ${STATUS_META_MAP[enemy.status.type].borderClass}`}>
+                    <span className="text-base">{STATUS_META_MAP[enemy.status.type].icon}</span>
+                    <div className="text-left">
+                      <div className={`text-xs font-bold ${STATUS_META_MAP[enemy.status.type].colorClass}`}>
+                        異常状態: 【{STATUS_META_MAP[enemy.status.type].name}】
+                        {enemy.status.type === 'CONFUSION' && ` (残り${enemy.status.turnsRemaining ?? 3}ターン)`}
+                      </div>
+                      <div className="text-[10px] text-slate-300 font-mono">
+                        {STATUS_META_MAP[enemy.status.type].description}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </>
+          ) : (
+            <div className="p-6 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center text-center space-y-3">
+              <VisualBadge
+                type="monster"
+                name={enemy.name}
+                element={enemy.element}
+                rarity={enemy.rarity}
+                iconSymbol={enemy.iconSymbol}
+                size="lg"
+              />
 
-            {/* Monster HP & Stats */}
-            <div className="w-full max-w-md space-y-2">
-              <div className="flex justify-between text-xs font-mono">
-                <span className="text-slate-400">HP</span>
-                <span className="font-bold text-slate-100 tabular-nums">{enemy.hp} / {enemy.maxHp}</span>
-              </div>
-              <div className="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    enemy.hp / enemy.maxHp > 0.5 ? 'bg-emerald-500' : enemy.hp / enemy.maxHp > 0.2 ? 'bg-amber-500' : 'bg-red-500'
-                  }`}
-                  style={{ width: `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%` }}
-                />
+              <div>
+                <div className="flex items-center justify-center gap-2 mb-1">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-mono">
+                    {enemy.rarity} · Lv.{enemy.level}
+                  </span>
+                  <span className="text-xs text-slate-400">{enemy.species}</span>
+                </div>
+                <h2 className="text-2xl font-black text-slate-100 font-serif">{enemy.name}</h2>
+                <p className="text-xs text-slate-400">{enemy.title}</p>
               </div>
 
-              <div className="flex justify-around text-[11px] font-mono text-slate-400 pt-1">
-                <span>ATK: <strong className="text-red-400">{enemy.atk}</strong></span>
-                <span>DEF: <strong className="text-blue-400">{enemy.def}</strong></span>
-                <span>SPD: <strong className="text-emerald-400">{enemy.spd}</strong></span>
+              {/* Status condition badge on Monster */}
+              {enemy.status && (
+                <div className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${STATUS_META_MAP[enemy.status.type].bgClass} ${STATUS_META_MAP[enemy.status.type].borderClass}`}>
+                  <span className="text-base">{STATUS_META_MAP[enemy.status.type].icon}</span>
+                  <div className="text-left">
+                    <div className={`text-xs font-bold ${STATUS_META_MAP[enemy.status.type].colorClass}`}>
+                      異常状態: 【{STATUS_META_MAP[enemy.status.type].name}】
+                      {enemy.status.type === 'CONFUSION' && ` (残り${enemy.status.turnsRemaining ?? 3}ターン)`}
+                    </div>
+                    <div className="text-[10px] text-slate-300 font-mono">
+                      {STATUS_META_MAP[enemy.status.type].description}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Monster HP & Stats */}
+              <div className="w-full max-w-md space-y-2">
+                <div className="flex justify-between text-xs font-mono">
+                  <span className="text-slate-400">HP</span>
+                  <span className="font-bold text-slate-100 tabular-nums">{enemy.hp} / {enemy.maxHp}</span>
+                </div>
+                <div className="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      enemy.hp / enemy.maxHp > 0.5 ? 'bg-emerald-500' : enemy.hp / enemy.maxHp > 0.2 ? 'bg-amber-500' : 'bg-red-500'
+                    }`}
+                    style={{ width: `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%` }}
+                  />
+                </div>
+
+                <div className="flex justify-around text-[11px] font-mono text-slate-400 pt-1">
+                  <span>ATK: <strong className="text-red-400">{enemy.atk}</strong></span>
+                  <span>DEF: <strong className="text-blue-400">{enemy.def}</strong></span>
+                  <span>SPD: <strong className="text-emerald-400">{enemy.spd}</strong></span>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Breakable Parts */}
           {enemy.parts && enemy.parts.length > 0 && (

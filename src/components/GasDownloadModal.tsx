@@ -9,6 +9,8 @@ import {
   AlertCircle,
   Lock,
   ShieldCheck,
+  RefreshCw,
+  ExternalLink,
 } from 'lucide-react';
 import { sound } from '../utils/audio';
 
@@ -43,7 +45,49 @@ export const GasDownloadModal: React.FC<GasDownloadModalProps> = ({ onClose }) =
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [syncingGas, setSyncingGas] = useState(false);
+  const [gasStatus, setGasStatus] = useState<{ configured: boolean; url: string; tokenConfigured: boolean } | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const loadGasStatus = async (token: string) => {
+    try {
+      const res = await fetch('/api/gas/status', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setGasStatus({
+        configured: Boolean(data.configured),
+        url: typeof data.url === 'string' ? data.url : '',
+        tokenConfigured: Boolean(data.tokenConfigured),
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePullFromGas = async () => {
+    if (!adminToken) return;
+    sound.playClick();
+    setSyncingGas(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/gas/pull', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ kind: 'err', text: data.error || 'GAS同期に失敗しました。' });
+        return;
+      }
+      setNotice({ kind: 'ok', text: `GASから ${data.added ?? 0} 件の新規チャットを取り込みました。` });
+    } catch {
+      setNotice({ kind: 'err', text: 'GAS同期通信に失敗しました。' });
+    } finally {
+      setSyncingGas(false);
+    }
+  };
 
   const handleClose = () => {
     if (adminToken) {
@@ -78,6 +122,7 @@ export const GasDownloadModal: React.FC<GasDownloadModalProps> = ({ onClose }) =
       setAdminToken(data.token);
       setPassword('');
       setNotice({ kind: 'ok', text: '管理者認証が完了しました。' });
+      loadGasStatus(data.token);
     } catch {
       setNotice({ kind: 'err', text: 'サーバーへの接続に失敗しました。' });
     } finally {
@@ -230,8 +275,41 @@ export const GasDownloadModal: React.FC<GasDownloadModalProps> = ({ onClose }) =
                 ))}
               </div>
 
+              <div className="p-3.5 rounded-xl bg-[#0d0b08] border border-[#c9a44c]/35 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#ebd494]">GAS ウェブアプリ連携</span>
+                  {gasStatus?.configured && gasStatus.url && (
+                    <a
+                      href={gasStatus.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-300 hover:text-cyan-200"
+                    >
+                      <span>開く</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+
+                {gasStatus?.configured && gasStatus?.tokenConfigured ? (
+                  <button
+                    type="button"
+                    disabled={syncingGas}
+                    onClick={handlePullFromGas}
+                    className="w-full py-2 rounded-lg bg-[#1a1610] hover:bg-[#262016] border border-[#c9a44c]/50 text-[#f5e3b0] font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingGas ? 'animate-spin' : ''}`} />
+                    <span>{syncingGas ? '同期中…' : 'GASからチャットを取り込む'}</span>
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-stone-400 leading-relaxed">
+                    Secrets に <strong className="text-stone-200">GAS_WEBAPP_URL</strong> と <strong className="text-stone-200">GAS_API_TOKEN</strong> を登録すると、このアプリとGASのチャットが自動連携します。
+                  </p>
+                )}
+              </div>
+
               <div className="text-[11px] text-stone-400 bg-[#0b0a08] border border-stone-800 rounded-xl p-3 leading-relaxed">
-                スプレッドシートの「拡張機能」→「Apps Script」を開き、<strong className="text-stone-200">コード.gs</strong> を貼り付け、HTMLファイル <strong className="text-stone-200">index</strong> に index.html の中身を入れて「ウェブアプリ」としてデプロイすると遊べます。
+                スプレッドシートの「拡張機能」→「Apps Script」を開き、<strong className="text-stone-200">コード.gs</strong> を貼り付け、スクリプトプロパティ <strong className="text-stone-200">GITHUB_INDEX_URL</strong> に GitHub の Raw URL を設定するとスマホだけで動かせます。
               </div>
             </div>
           )}

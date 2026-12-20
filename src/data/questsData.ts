@@ -1,11 +1,29 @@
 import { Quest } from '../types/game';
-import { MONSTERS_DATABASE } from './monstersData';
+import { MONSTERS_DATABASE, BOARD_EXPANSION_MONSTERS, OMEGA_CHRONICLE_BOSS } from './monstersData';
 
 export function generateQuests(): Quest[] {
   const quests: Quest[] = [];
 
+  // 0. Special Ultimate Raid Boss Quest (with exclusive custom UI)
+  quests.push({
+    id: 'q_omega_chronicle',
+    title: '【終焉禁忌 ★99】終焉覇竜・オメガクロニクル',
+    rank: 'GOD_RAID',
+    rankLabel: '終焉覇竜 (INF)',
+    environment: '虚空の玉座 · 終焉蝕日',
+    targetMonsterId: OMEGA_CHRONICLE_BOSS.id,
+    targetMonsterName: OMEGA_CHRONICLE_BOSS.name,
+    targetMonsterRarity: OMEGA_CHRONICLE_BOSS.rarity,
+    description: '全宇宙の理を喰らい尽くす絶対終極の禁忌覇竜。生半可な装備では一瞬で灰燼と化す。',
+    rewardGold: 150000,
+    rewardExp: 80000,
+    rewardGems: 5000,
+    difficultyStars: 99,
+    recommendedHr: 99,
+  });
+
   // 1. Novice Quests (★1 駆け出し・Nランク雑魚狩り - 15 quests)
-  const noviceMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'N');
+  const noviceMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'N' && !m.id.startsWith('m_board_'));
   noviceMonsters.forEach((monster, i) => {
     quests.push({
       id: `q_novice_${i + 1}`,
@@ -26,7 +44,7 @@ export function generateQuests(): Quest[] {
   });
 
   // 2. Low Rank Quests (★2 ~ ★3, HR 2~5 - 25 quests)
-  const lowMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'UC' || m.rarity === 'R').slice(0, 25);
+  const lowMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'UC' || m.rarity === 'R') && !m.id.startsWith('m_board_')).slice(0, 25);
   lowMonsters.forEach((monster, i) => {
     const stars = 2 + (i % 2);
     quests.push({
@@ -48,7 +66,7 @@ export function generateQuests(): Quest[] {
   });
 
   // 3. High Rank Quests (★4 ~ ★6, HR 6~15 - 30 quests)
-  const highMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'SR' || m.rarity === 'SSR').slice(0, 30);
+  const highMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'SR' || m.rarity === 'SSR') && !m.id.startsWith('m_board_')).slice(0, 30);
   highMonsters.forEach((monster, i) => {
     const stars = 4 + (i % 3);
     quests.push({
@@ -70,7 +88,7 @@ export function generateQuests(): Quest[] {
   });
 
   // 4. Master Rank Quests (★7 ~ ★9, HR 16~30 - 30 quests)
-  const masterMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'UR' || m.rarity === 'LR').slice(0, 30);
+  const masterMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'UR' || m.rarity === 'LR') && !m.id.startsWith('m_board_')).slice(0, 30);
   masterMonsters.forEach((monster, i) => {
     const stars = 7 + (i % 3);
     quests.push({
@@ -92,7 +110,7 @@ export function generateQuests(): Quest[] {
   });
 
   // 5. Elder & God Raids (★10 ~ ★12, HR 30+ - 25 quests)
-  const godMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'SEC' || m.rarity === 'GOD' || m.rarity === 'GOD+').slice(0, 25);
+  const godMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'SEC' || m.rarity === 'GOD' || m.rarity === 'GOD+') && !m.id.startsWith('m_board_')).slice(0, 25);
   godMonsters.forEach((monster, i) => {
     const isGodPlus = monster.rarity === 'GOD+';
     const stars = isGodPlus ? 12 : 10 + (i % 2);
@@ -114,7 +132,50 @@ export function generateQuests(): Quest[] {
     });
   });
 
+  // 6. +100 New Quest Board Expansion Quests (all 100 monsters appear on the board!)
+  const ENV_LIST = [
+    '紅蓮火山・深層火口', '永遠氷河・白銀洞窟', '雷雲峰・紫電頂', '深海溝・忘却の遺跡', '古竜の墓標・蒼冥谷',
+  ];
+  BOARD_EXPANSION_MONSTERS.forEach((monster, i) => {
+    const r = monster.rarity;
+    const rank: Quest['rank'] =
+      r === 'N' ? 'NOVICE' :
+      r === 'UC' || r === 'R' ? 'LOW' :
+      r === 'SR' || r === 'SSR' ? 'HIGH' :
+      r === 'UR' || r === 'LR' ? 'MASTER' :
+      r === 'GOD+' ? 'GOD_RAID' : 'ELDER_RAID';
+
+    const stars =
+      r === 'N' ? 1 :
+      r === 'UC' ? 2 :
+      r === 'R' ? 3 :
+      r === 'SR' ? 4 :
+      r === 'SSR' ? 6 :
+      r === 'UR' ? 7 :
+      r === 'LR' ? 9 :
+      r === 'SEC' ? 10 :
+      r === 'GOD' ? 11 : 12;
+
+    quests.push({
+      id: `q_board_${i + 1}`,
+      title: `【追加依頼 ★${stars}】${monster.name}の討伐`,
+      rank,
+      rankLabel: `追加依頼 (★${stars})`,
+      environment: ENV_LIST[i % ENV_LIST.length],
+      targetMonsterId: monster.id,
+      targetMonsterName: monster.name,
+      targetMonsterRarity: monster.rarity,
+      description: `ギルド掲示板に新たに追加された「${monster.name}」の緊急討伐依頼。希少素材と報酬を獲得せよ。`,
+      rewardGold: 100 + i * 180,
+      rewardExp: 60 + i * 95,
+      rewardGems: 35 + Math.floor(i / 5) * 35,
+      difficultyStars: stars,
+      recommendedHr: Math.max(1, Math.floor(i * 0.7) + 1),
+    });
+  });
+
   return quests;
 }
 
 export const QUESTS_DATABASE: Quest[] = generateQuests();
+

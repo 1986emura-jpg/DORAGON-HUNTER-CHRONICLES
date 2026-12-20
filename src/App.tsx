@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Gift } from 'lucide-react';
 import { Header, NavTab } from './components/Header';
 import { HubView } from './components/HubView';
 import { BattleView } from './components/BattleView';
@@ -12,10 +13,15 @@ import { MarketView } from './components/MarketView';
 import { JobsView } from './components/JobsView';
 import { RankingView } from './components/RankingView';
 import { FriendsView } from './components/FriendsView';
+import { DungeonView } from './components/DungeonView';
+import { ChatView } from './components/ChatView';
+import { PvpView } from './components/PvpView';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
 import { LoginBonusModal, LoginReward } from './components/LoginBonusModal';
-import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill } from './types/game';
+import { ReleaseBonusModal } from './components/ReleaseBonusModal';
+import { UniqueSkillRevealModal } from './components/UniqueSkillRevealModal';
+import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill, UniqueSkill } from './types/game';
 import {
   MONSTERS_DATABASE,
   QUESTS_DATABASE,
@@ -23,10 +29,24 @@ import {
   INITIAL_STARTER_ARMOR,
   INITIAL_INVENTORY,
 } from './data/gameData';
+import { generateDungeonFloorMonster, getDungeonFloorInfo, DUNGEON_MAX_FLOOR } from './data/dungeonData';
 import { useOnlineSync } from './utils/useOnlineSync';
 import { sound } from './utils/audio';
 
-const GUEST_SAVE_KEY = 'dhc_guest_save_v2';
+const GUEST_SAVE_KEY = 'dhc_guest_save_v3';
+
+// One-time client reset migration for the major expansion launch
+try {
+  if (!localStorage.getItem('dhc_reset_v3_done')) {
+    localStorage.removeItem('dhc_guest_save_v2');
+    localStorage.removeItem('dhc_guest_save_v1');
+    localStorage.removeItem('dhc_last_login_date');
+    localStorage.removeItem('dhc_login_streak');
+    localStorage.setItem('dhc_reset_v3_done', '1');
+  }
+} catch {
+  // ignore storage errors
+}
 
 function createInitialHunter(): HunterState {
   return {
@@ -51,6 +71,8 @@ function createInitialHunter(): HunterState {
     ownedWeapons: [INITIAL_STARTER_WEAPON],
     ownedArmors: [INITIAL_STARTER_ARMOR],
     ownedSkills: [],
+    ownedUniqueSkills: [],
+    equippedUniqueSkill: null,
     activePartyIds: [],
     recruitedMonsters: [],
     inventory: [...INITIAL_INVENTORY],
@@ -59,6 +81,10 @@ function createInitialHunter(): HunterState {
     currentJobId: 'WARRIOR',
     jobHrs: { WARRIOR: 1 },
     subWeapon: null,
+    claimedRankKey: null,
+    claimedRank1WeekKey: null,
+    releaseBonusClaimed: false,
+    dungeonFloorReached: 1,
   };
 }
 
@@ -86,6 +112,7 @@ export default function App() {
     ranking,
     setRanking,
     friendUpdateTick,
+    pvpUpdateTick,
     connected: wsConnected,
     sendChatMessage,
   } = useOnlineSync();
@@ -108,8 +135,12 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('hub');
   const [battleMonster, setBattleMonster] = useState<Monster | null>(null);
   const [activeQuest, setActiveQuest] = useState<Quest | null>(null);
+  const [activeDungeonFloor, setActiveDungeonFloor] = useState<number | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [showLoginBonusModal, setShowLoginBonusModal] = useState<boolean>(false);
+  const [showReleaseBonusModal, setShowReleaseBonusModal] = useState<boolean>(false);
+  const [claimingReleaseBonus, setClaimingReleaseBonus] = useState<boolean>(false);
+  const [revealedUniqueSkill, setRevealedUniqueSkill] = useState<UniqueSkill | null>(null);
 
   const skipNextSaveRef = useRef<boolean>(false);
 
@@ -123,7 +154,7 @@ export default function App() {
   const hasClaimedToday = lastLoginDate === todayStr;
 
   const [notification, setNotification] = useState<string | null>(
-    'ゲストとしてすぐに遊べます。「アカウント」から名前とパスワードだけで登録すると自動保存＆売買市場が使えます！'
+    'アカウント登録すると「リリース特典 (10,000G + 1,500竜晶石)」と「ランダム固有スキル(全200種)」を獲得できます！'
   );
 
   const showToast = (msg: string) => {
@@ -252,7 +283,8 @@ export default function App() {
     token: string,
     acc: AccountInfo,
     serverState: HunterState | null,
-    payout: { gold: number; gems: number }
+    payout: { gold: number; gems: number },
+    rolledUniqueSkill?: UniqueSkill | null
   ) => {
     setSessionToken(token);
     setAccount(acc);
@@ -266,12 +298,46 @@ export default function App() {
       setHunter(prev => ({ ...prev, name: acc.name }));
     }
 
+    if (rolledUniqueSkill) {
+      setRevealedUniqueSkill(rolledUniqueSkill);
+    }
+
     if (payout && (payout.gold > 0 || payout.gems > 0)) {
       showToast(
         `おかえりなさい ${acc.name}！ マーケット売上 +${payout.gold.toLocaleString()} G / +${payout.gems.toLocaleString()} 竜晶石 を受け取りました！`
       );
+    } else if (rolledUniqueSkill) {
+      showToast(`${acc.name} のアカウント登録完了！固有スキル獲得＆「リリース特典」が受取可能になりました！`);
     } else {
       showToast(`${acc.name} としてログインしました（アカウント自動セーブ有効）！`);
+    }
+  };
+
+  const handleClaimReleaseBonus = async () => {
+    if (!sessionToken || claimingReleaseBonus) return;
+    setClaimingReleaseBonus(true);
+    try {
+      const res = await fetch('/api/account/claim-release-bonus', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'リリース特典の受け取りに失敗しました。');
+        return;
+      }
+      if (data.hunterState) {
+        handleSyncServerState(data.hunterState);
+      }
+      setShowReleaseBonusModal(false);
+      sound.playFanfare();
+      showToast(
+        `リリース特典を受け取りました！ +${(data.bonusGold ?? 10000).toLocaleString()} G / +${(data.bonusGems ?? 1500).toLocaleString()} 竜晶石`
+      );
+    } catch {
+      showToast('サーバーへの接続に失敗しました。');
+    } finally {
+      setClaimingReleaseBonus(false);
     }
   };
 
@@ -291,6 +357,8 @@ export default function App() {
     setFriendsState({ friends: [], incoming: [], outgoing: [] });
     setSaveStatus('IDLE');
     setLastSavedAt(null);
+    setShowReleaseBonusModal(false);
+    setRevealedUniqueSkill(null);
     skipNextSaveRef.current = true;
     setHunter(loadGuestSave());
     showToast('ログアウトしました（ゲストモードへ切り替え）。');
@@ -355,9 +423,20 @@ export default function App() {
       parts: target.parts ? target.parts.map(p => ({ ...p, hp: p.maxHp, broken: false })) : [],
     };
     setActiveQuest(quest);
+    setActiveDungeonFloor(null);
     setBattleMonster(freshMonster);
     setCurrentTab('battle');
     showToast(`クエスト出発: ${quest.title}！`);
+  };
+
+  const handleStartDungeonFloor = (floor: number) => {
+    const monster = generateDungeonFloorMonster(floor);
+    sound.playFanfare();
+    setActiveQuest(null);
+    setActiveDungeonFloor(floor);
+    setBattleMonster(monster);
+    setCurrentTab('battle');
+    showToast(`深淵百層ダンジョン ${floor}F へ突入！`);
   };
 
   const handleBattleEnd = (
@@ -365,10 +444,17 @@ export default function App() {
     carvedMaterials: Array<{ name: string; count: number }>,
     newMonster?: Monster
   ) => {
+    const completedFloor = activeDungeonFloor;
+
     if (result === 'VICTORY' || result === 'SCOUTED') {
+      const floorInfo = completedFloor ? getDungeonFloorInfo(completedFloor) : null;
       const rarity = battleMonster?.rarity || 'N';
-      const rewardGold = rarity === 'N' ? 35 : rarity === 'UC' ? 80 : rarity === 'R' ? 180 : rarity === 'SR' ? 400 : rarity === 'INFINITY' ? 5000 : 900;
-      const rewardGems = rarity === 'N' ? 15 : rarity === 'UC' ? 30 : rarity === 'R' ? 50 : rarity === 'INFINITY' ? 500 : 100;
+      const rewardGold = floorInfo
+        ? floorInfo.rewardGold
+        : rarity === 'N' ? 35 : rarity === 'UC' ? 80 : rarity === 'R' ? 180 : rarity === 'SR' ? 400 : rarity === 'INFINITY' ? 150000 : 900;
+      const rewardGems = floorInfo
+        ? floorInfo.rewardGems
+        : rarity === 'N' ? 15 : rarity === 'UC' ? 30 : rarity === 'R' ? 50 : rarity === 'INFINITY' ? 5000 : 100;
 
       let updatedInv = [...hunter.inventory];
       carvedMaterials.forEach(loot => {
@@ -402,13 +488,20 @@ export default function App() {
           updatedPartyIds.push(uniquePet.id);
         }
         showToast(`✨ ${uniquePet.name} をスカウト！ 魔物編成で武器・防具をD&D装備できます！`);
+      } else if (completedFloor) {
+        showToast(`🏰 ${completedFloor}F 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
       } else {
-        showToast(`クリア！ 報酬 ${rewardGold}G / 竜晶石+${rewardGems} と自動剥ぎ取り素材を獲得！`);
+        showToast(`クリア！ 報酬 ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} と自動剥ぎ取り素材を獲得！`);
       }
 
       const newClearedIds = activeQuest && !hunter.clearedQuestIds.includes(activeQuest.id)
         ? [...hunter.clearedQuestIds, activeQuest.id]
         : hunter.clearedQuestIds;
+
+      const currentReached = hunter.dungeonFloorReached || 1;
+      const nextFloorReached = completedFloor
+        ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentReached, completedFloor + 1))
+        : currentReached;
 
       setHunter(prev => ({
         ...prev,
@@ -419,6 +512,7 @@ export default function App() {
         recruitedMonsters: updatedRecruited,
         inventory: updatedInv,
         clearedQuestIds: newClearedIds,
+        dungeonFloorReached: nextFloorReached,
       }));
     } else {
       showToast('力尽きてしまった……キャンプで態勢を整えました。');
@@ -427,7 +521,8 @@ export default function App() {
 
     setBattleMonster(null);
     setActiveQuest(null);
-    setCurrentTab('hub');
+    setActiveDungeonFloor(null);
+    setCurrentTab(completedFloor ? 'dungeon' : 'hub');
   };
 
   const handleObtainWeapon = (weapon: Weapon) => {
@@ -496,6 +591,18 @@ export default function App() {
             onLogout={handleLogout}
           />
         )}
+        {revealedUniqueSkill && (
+          <UniqueSkillRevealModal
+            skill={revealedUniqueSkill}
+            onClose={() => {
+              setRevealedUniqueSkill(null);
+              if (account && !hunter.releaseBonusClaimed) {
+                setShowTitle(false);
+                setShowReleaseBonusModal(true);
+              }
+            }}
+          />
+        )}
       </>
     );
   }
@@ -522,6 +629,25 @@ export default function App() {
         inBattle={!!battleMonster}
       />
 
+      {account && !hunter.releaseBonusClaimed && (
+        <div className="bg-gradient-to-r from-[#2c220f] via-[#3a2c12] to-[#2c220f] border-b border-[#d4af57]/50 px-4 py-2">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setShowReleaseBonusModal(true);
+            }}
+            className="w-full max-w-6xl mx-auto flex items-center justify-center gap-2.5 text-xs font-black text-[#f4e4b5] hover:text-white transition-colors"
+          >
+            <Gift className="w-4 h-4 text-[#dfbc67] shrink-0" />
+            <span>リリース特典（10,000 G ＋ 1,500 竜晶石）が受け取れます！</span>
+            <span className="px-2.5 py-0.5 rounded bg-gradient-to-b from-[#e5c874] to-[#b58d34] text-[#141008] font-black text-[11px] shrink-0">
+              受け取る
+            </span>
+          </button>
+        </div>
+      )}
+
       {notification && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-xs px-4 py-2 text-center font-medium animate-fadeIn google-emoji">
           {notification}
@@ -534,10 +660,7 @@ export default function App() {
             hunter={hunter}
             quests={QUESTS_DATABASE}
             monsters={MONSTERS_DATABASE}
-            onlineMessages={onlineMessages}
             onlineCount={onlineCount}
-            wsConnected={wsConnected}
-            onSendChatMessage={(text, id) => sendChatMessage(hunter.name, hunter.hr, text, id)}
             onStartQuest={handleStartQuest}
             onOpenGacha={() => setCurrentTab('gacha')}
             onOpenForge={() => setCurrentTab('forge')}
@@ -546,10 +669,38 @@ export default function App() {
           />
         )}
 
+        {currentTab === 'dungeon' && (
+          <DungeonView
+            hunter={hunter}
+            onStartFloor={handleStartDungeonFloor}
+          />
+        )}
+
+        {currentTab === 'chat' && (
+          <ChatView
+            messages={onlineMessages}
+            onlineCount={onlineCount}
+            connected={wsConnected}
+            senderName={hunter.name}
+            senderHr={hunter.hr}
+            onSendMessage={(text, id, room) => sendChatMessage(hunter.name, hunter.hr, text, id, room)}
+          />
+        )}
+
+        {currentTab === 'pvp' && (
+          <PvpView
+            account={account}
+            sessionToken={sessionToken}
+            pvpUpdateTick={pvpUpdateTick}
+            onOpenAccount={() => setShowAccountModal(true)}
+          />
+        )}
+
         {currentTab === 'battle' && battleMonster && (
           <BattleView
             monster={battleMonster}
             hunter={hunter}
+            dungeonFloor={activeDungeonFloor}
             onBattleEnd={handleBattleEnd}
             onUpdateHunter={handleUpdateHunter}
           />
@@ -669,6 +820,26 @@ export default function App() {
           onClaimReward={handleClaimLoginReward}
           hasClaimedToday={hasClaimedToday}
           currentDay={loginStreak}
+        />
+      )}
+
+      {showReleaseBonusModal && account && !hunter.releaseBonusClaimed && (
+        <ReleaseBonusModal
+          onClose={() => setShowReleaseBonusModal(false)}
+          onClaim={handleClaimReleaseBonus}
+          claiming={claimingReleaseBonus}
+        />
+      )}
+
+      {revealedUniqueSkill && (
+        <UniqueSkillRevealModal
+          skill={revealedUniqueSkill}
+          onClose={() => {
+            setRevealedUniqueSkill(null);
+            if (account && !hunter.releaseBonusClaimed) {
+              setShowReleaseBonusModal(true);
+            }
+          }}
         />
       )}
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { ChatMessage, LeaderboardEntry, MarketListing } from '../types/game';
+import { ChatMessage, ChatRoom, LeaderboardEntry, MarketListing } from '../types/game';
 
 export function useOnlineSync() {
   const [onlineCount, setOnlineCount] = useState<number>(1);
@@ -7,6 +7,7 @@ export function useOnlineSync() {
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [ranking, setRanking] = useState<LeaderboardEntry[]>([]);
   const [friendUpdateTick, setFriendUpdateTick] = useState<number>(0);
+  const [pvpUpdateTick, setPvpUpdateTick] = useState<number>(0);
   const [connected, setConnected] = useState<boolean>(false);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -59,6 +60,8 @@ export function useOnlineSync() {
             }
           } else if (data.type === 'FRIEND_UPDATE') {
             setFriendUpdateTick(t => t + 1);
+          } else if (data.type === 'PVP_UPDATE') {
+            setPvpUpdateTick(t => t + 1);
           }
         } catch (e) {
           console.error('WS message error:', e);
@@ -88,7 +91,13 @@ export function useOnlineSync() {
     };
   }, [connect]);
 
-  const sendChatMessage = (senderName: string, senderHr: number, text: string, id?: string): ChatMessage => {
+  const sendChatMessage = (
+    senderName: string,
+    senderHr: number,
+    text: string,
+    id?: string,
+    room: ChatRoom = 'ALL'
+  ): ChatMessage => {
     const msgId = id || `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const msg: ChatMessage = {
       id: msgId,
@@ -97,6 +106,7 @@ export function useOnlineSync() {
       text,
       timestamp: Date.now(),
       source: 'CHAT',
+      room,
     };
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({
@@ -105,6 +115,7 @@ export function useOnlineSync() {
         senderName,
         senderHr,
         text,
+        room,
       }));
     }
     return msg;
@@ -118,6 +129,7 @@ export function useOnlineSync() {
     ranking,
     setRanking,
     friendUpdateTick,
+    pvpUpdateTick,
     connected,
     sendChatMessage,
   };

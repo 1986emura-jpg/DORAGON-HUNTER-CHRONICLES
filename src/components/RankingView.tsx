@@ -15,6 +15,7 @@ import { AccountInfo, FriendsState, HunterState, LeaderboardEntry } from '../typ
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { AvatarImage } from './AvatarImage';
 import { calculatePowerScore } from '../data/jobsData';
+import { getDailyKey, getIsoWeekKey } from '../utils/dateKey';
 import { sound } from '../utils/audio';
 
 interface RankingViewProps {
@@ -64,8 +65,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
   const myScore = calculatePowerScore(hunter);
   const myKey = account ? normalizeNameKey(account.name) : '';
   const myEntry = account ? ranking.find(r => normalizeNameKey(r.name) === myKey) : undefined;
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const alreadyClaimedToday = hunter.claimedRankKey === todayStr;
+  const todayStr = getDailyKey();
+  const weekKey = getIsoWeekKey();
+  const isRank1 = myEntry?.rank === 1;
+  const alreadyClaimedCurrentPeriod = isRank1
+    ? hunter.claimedRank1WeekKey === weekKey
+    : hunter.claimedRankKey === todayStr;
 
   const friendKeys = new Set(friendsState.friends.map(f => f.nameKey));
   const outgoingKeys = new Set(friendsState.outgoing.map(r => r.toKey));
@@ -110,7 +115,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
       if (data.hunterState) onSyncServerState(data.hunterState);
       showNotice(
         'ok',
-        `${data.rank}位報酬を獲得しました。 +${data.rewardGold.toLocaleString()} G / +${data.rewardGems.toLocaleString()} 竜晶石`
+        `${data.rank}位${data.claimType === 'WEEKLY' ? '週間' : 'デイリー'}報酬を獲得しました。 +${data.rewardGold.toLocaleString()} G / +${data.rewardGems.toLocaleString()} 竜晶石`
       );
     } catch {
       showNotice('err', 'サーバー通信に失敗しました。');
@@ -219,7 +224,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               竜都覇者ランキング
             </h1>
             <p className="text-xs sm:text-sm text-stone-300 leading-relaxed max-w-xl">
-              総合戦闘力スコアをリアルタイムに集計し、第1位から第50位までを序列表示。順位に応じたゴールドと竜晶石の報酬が毎日授与されます。
+              総合戦闘力スコアをリアルタイムに集計し、第1位から第50位までを序列表示。第1位報酬は毎週1回（月曜リセット）、2〜50位報酬は毎日授与されます。
             </p>
           </div>
 
@@ -236,7 +241,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
             <button
               type="button"
-              disabled={busy || (account ? !myEntry || alreadyClaimedToday : false)}
+              disabled={busy || (account ? !myEntry || alreadyClaimedCurrentPeriod : false)}
               onClick={handleClaimReward}
               className="px-4 py-3 bg-gradient-to-b from-[#e5c874] via-[#c9a247] to-[#a77e28] hover:from-[#f0d88d] hover:to-[#ba8f31] disabled:opacity-45 text-[#171209] font-black text-xs rounded-xl border border-[#f7e7b8]/80 shadow-lg flex items-center gap-1.5 transition-all whitespace-nowrap"
             >
@@ -244,10 +249,14 @@ export const RankingView: React.FC<RankingViewProps> = ({
               <span>
                 {!account
                   ? 'ログインして報酬受取'
-                  : alreadyClaimedToday
-                  ? '本日の報酬受取済'
+                  : alreadyClaimedCurrentPeriod
+                  ? isRank1
+                    ? '今週の1位報酬受取済'
+                    : '本日の報酬受取済'
                   : myEntry
-                  ? `${myEntry.rank}位報酬を受け取る`
+                  ? isRank1
+                    ? '1位週間報酬を受け取る'
+                    : `${myEntry.rank}位報酬を受け取る`
                   : 'ランキング圏外'}
               </span>
             </button>
@@ -268,7 +277,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
         {/* Dignified Reward Tiers Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {[
-            { rank: 1, label: '第1位', border: 'border-[#d4af57]/80 bg-[#1a150c]', titleColor: 'text-[#f6e3aa]' },
+            { rank: 1, label: '第1位 (週1回)', border: 'border-[#d4af57]/80 bg-[#1a150c]', titleColor: 'text-[#f6e3aa]' },
             { rank: 2, label: '第2位 (1/2)', border: 'border-slate-400/50 bg-[#14161a]', titleColor: 'text-slate-200' },
             { rank: 3, label: '第3位 (1/3)', border: 'border-[#b57a49]/60 bg-[#18120e]', titleColor: 'text-[#e3b58e]' },
             { rank: 4, label: '4〜10位 (1/10)', border: 'border-[#c9a44c]/30 bg-[#12100d]', titleColor: 'text-[#dfbc67]' },

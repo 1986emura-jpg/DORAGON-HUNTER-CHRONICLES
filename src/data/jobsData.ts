@@ -462,8 +462,10 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
     hunter.equippedWeapon.rarity === 'GOD+' ? 12 :
     hunter.equippedWeapon.rarity === 'GOD' ? 8 : 0;
 
+  const usk = hunter.equippedUniqueSkill;
+
   return {
-    critRate: Math.min(95, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2)),
+    critRate: Math.min(95, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0)),
     critDamage: 150 + (b.critDamage || 0) + hrScale * 2 + weaponTierBonus,
     evasion: Math.min(65, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3)),
     spellPower: 100 + (b.spellPower || 0) + hrScale * 2 + ivMag,
@@ -474,7 +476,7 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
     counterRate: Math.min(60, (b.counterRate || 0) + Math.floor(ivDef / 4)),
     doubleAction: Math.min(55, (b.doubleAction || 0) + Math.floor(hrScale / 3)),
     mpRegen: 2 + (b.mpRegen || 0) + Math.floor(hrScale / 2),
-    dropLuck: 100 + (b.dropLuck || 0) + hrScale,
+    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0),
     ivGrade,
     ivTotal,
   };
@@ -482,17 +484,19 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
 
 export function getEffectiveHunterStats(hunter: HunterState) {
   const job = getJobById(hunter.currentJobId);
+  const usk = hunter.equippedUniqueSkill;
   const subAtk = job.dualWield && hunter.subWeapon ? Math.floor(hunter.subWeapon.atk * 0.85) : 0;
   const subSpd = job.dualWield && hunter.subWeapon ? Math.floor(hunter.subWeapon.spd * 0.5) : 0;
-  const rawAtk = hunter.baseAtk + hunter.equippedWeapon.atk + subAtk;
-  const rawDef = hunter.baseDef + hunter.equippedArmor.def;
-  const rawSpd = hunter.baseSpd + hunter.equippedWeapon.spd + hunter.equippedArmor.spd + subSpd;
+  const rawAtk = hunter.baseAtk + hunter.equippedWeapon.atk + subAtk + (usk?.atkBonus || 0);
+  const rawDef = hunter.baseDef + hunter.equippedArmor.def + (usk?.defBonus || 0);
+  const rawSpd = hunter.baseSpd + hunter.equippedWeapon.spd + hunter.equippedArmor.spd + subSpd + (usk?.spdBonus || 0);
+  const dmgMult = usk?.damageMult || 1;
 
   return {
-    atk: Math.max(1, Math.floor(rawAtk * job.statMult.atk)),
+    atk: Math.max(1, Math.floor(rawAtk * job.statMult.atk * dmgMult)),
     def: Math.max(1, Math.floor(rawDef * job.statMult.def)),
     spd: Math.max(1, Math.floor(rawSpd * job.statMult.spd)),
-    maxHp: Math.max(10, Math.floor(hunter.maxHp * job.statMult.hp)),
+    maxHp: Math.max(10, Math.floor((hunter.maxHp + (usk?.hpBonus || 0)) * job.statMult.hp)),
     maxMp: Math.max(5, Math.floor(hunter.maxMp * job.statMult.mp)),
     job,
     subAtk,

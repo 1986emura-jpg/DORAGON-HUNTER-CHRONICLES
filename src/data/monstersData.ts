@@ -1,8 +1,21 @@
 import { Monster, MonsterPart, ElementType, Rarity, Skill } from '../types/game';
 import { ALL_SKILLS } from './skillsData';
+import { EXPANSION_50_MATERIALS } from './materialsData';
+
+export interface MaterialDropSource {
+  monsterId: string;
+  monsterName: string;
+  monsterRarity: Rarity;
+  monsterSpecies: string;
+  monsterElement: ElementType;
+  sourceType: 'CARVE' | 'PART';
+  sourceLabel: string;
+  chance: number; // 0..1
+  count: number;
+}
 
 // Helper to get tailored skills based on monster species and element
-function getMonsterSkills(species: string, element: ElementType, rarity: Rarity): Skill[] {
+export function getMonsterSkills(species: string, element: ElementType, rarity: Rarity): Skill[] {
   const skills: Skill[] = [];
 
   // Low rank N weak skills
@@ -288,4 +301,287 @@ export function generate200Monsters(): Monster[] {
   return monsters;
 }
 
-export const MONSTERS_DATABASE: Monster[] = generate200Monsters();
+export const OMEGA_CHRONICLE_BOSS: Monster = {
+  id: 'boss_omega_chronicle',
+  name: '終焉覇竜・オメガクロニクル',
+  title: '万象を終わらせる絶対終極の禁忌覇竜',
+  species: '終焉古龍種',
+  element: 'DRAGON',
+  rarity: 'INFINITY',
+  level: 150,
+  exp: 0,
+  maxExp: 99999,
+  hp: 250000,
+  maxHp: 250000,
+  mp: 9999,
+  maxMp: 9999,
+  atk: 2400,
+  def: 1100,
+  spd: 680,
+  friendship: 0,
+  iconSymbol: 'local_fire_department',
+  scoutRate: 1,
+  isMegaBoss: true,
+  skills: [
+    {
+      id: 'sk_omega_collapse',
+      name: '終焉星壊・エクリプスノヴァ',
+      rarity: 'INFINITY',
+      mpCost: 0,
+      element: 'DRAGON',
+      description: '星系ごと吹き飛ばす絶対破滅の黒炎ブレス。',
+      power: 1800,
+      type: 'ATTACK',
+      target: 'ENEMY',
+      limitBreak: 5,
+      inflictsStatus: 'BURN',
+      statusChance: 0.45,
+    },
+    {
+      id: 'sk_omega_miasma',
+      name: '深淵瘴気・オメガベノム',
+      rarity: 'INFINITY',
+      mpCost: 0,
+      element: 'DARK',
+      description: '魂まで腐食させる禁忌の猛毒波動。',
+      power: 900,
+      type: 'STATUS',
+      target: 'ENEMY',
+      limitBreak: 5,
+      inflictsStatus: 'TOXIC',
+      statusChance: 0.5,
+    },
+    {
+      id: 'sk_omega_roar',
+      name: '覇王咆哮・クロノブレイク',
+      rarity: 'INFINITY',
+      mpCost: 0,
+      element: 'THUNDER',
+      description: '時空を裂き意識を奪う絶望的な雷鳴咆哮。',
+      power: 1200,
+      type: 'ATTACK',
+      target: 'ENEMY',
+      limitBreak: 5,
+      inflictsStatus: 'PARALYSIS',
+      statusChance: 0.4,
+    },
+  ],
+  parts: [
+    { id: 'p_omega_horn', name: '天蓋の双角', hp: 55000, maxHp: 55000, broken: false, dropReward: { name: '終焉覇竜の双角', count: 1 } },
+    { id: 'p_omega_wing', name: '蝕日の黒翼', hp: 65000, maxHp: 65000, broken: false, dropReward: { name: '終焉覇竜の黒翼', count: 1 } },
+    { id: 'p_omega_core', name: '虚無の竜核', hp: 75000, maxHp: 75000, broken: false, dropReward: { name: 'オメガコアの破片', count: 1 } },
+    { id: 'p_omega_tail', name: '破滅の尾刃', hp: 50000, maxHp: 50000, broken: false, dropReward: { name: '終焉覇竜の尾刃', count: 1 } },
+  ],
+  carveRewards: [
+    { name: '終焉覇竜の逆鱗', chance: 0.9, count: 2 },
+    { name: '終焉覇竜の黒翼', chance: 0.65, count: 1 },
+    { name: '虚無の創世玉', chance: 0.35, count: 1 },
+  ],
+};
+
+// +100 New Quest Board Expansion Monsters
+function generate100BoardMonsters(): Monster[] {
+  const EPITHETS = [
+    '紅蓮', '蒼氷', '紫電', '幽玄', '鋼鉄', '灼熱', '極寒', '暴風', '黒耀', '白銀',
+  ];
+  const ARCHETYPES: Array<{ name: string; species: string; element: ElementType; icon: string }> = [
+    { name: 'ブレイズドレイク', species: '飛竜種', element: 'FIRE', icon: 'local_fire_department' },
+    { name: 'フロストキマイラ', species: '牙獣種', element: 'ICE', icon: 'ac_unit' },
+    { name: 'サンダーマンティコア', species: '牙竜種', element: 'THUNDER', icon: 'bolt' },
+    { name: 'シャドウリヴァイアサン', species: '海竜種', element: 'DARK', icon: 'tsunami' },
+    { name: 'クリスタルゴーレム', species: '物質系', element: 'HOLY', icon: 'diamond' },
+    { name: 'ヴェノムワイバーン', species: '飛竜種', element: 'DARK', icon: 'flight_takeoff' },
+    { name: 'アクアグリフォン', species: '鳥竜種', element: 'WATER', icon: 'flutter_dash' },
+    { name: 'マグマベヒーモス', species: '牙獣種', element: 'FIRE', icon: 'terrain' },
+    { name: 'テンペストヒドラ', species: '海竜種', element: 'THUNDER', icon: 'storm' },
+    { name: 'アストラルドラゴン', species: '古龍種', element: 'DRAGON', icon: 'auto_awesome' },
+  ];
+  const TIER_LIST: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+'];
+
+  const list: Monster[] = [];
+  for (let i = 0; i < 100; i++) {
+    const ep = EPITHETS[Math.floor(i / 10) % EPITHETS.length];
+    const arch = ARCHETYPES[i % ARCHETYPES.length];
+    const tierIdx = Math.floor(i / 10);
+    const rarity = TIER_LIST[tierIdx];
+    const level = 3 + i;
+    const mult =
+      rarity === 'GOD+' ? 12 :
+      rarity === 'GOD' ? 8 :
+      rarity === 'SEC' ? 5.8 :
+      rarity === 'LR' ? 4.4 :
+      rarity === 'UR' ? 3.2 :
+      rarity === 'SSR' ? 2.3 :
+      rarity === 'SR' ? 1.65 :
+      rarity === 'R' ? 1.25 :
+      rarity === 'UC' ? 0.95 : 0.7;
+
+    const hp = Math.floor((90 + level * 55) * mult);
+    const atk = Math.floor((10 + level * 5.2) * mult * 0.55);
+    const def = Math.floor((6 + level * 3.8) * mult * 0.5);
+    const spd = Math.floor((8 + level * 2.5) * Math.min(3.5, mult));
+
+    list.push({
+      id: `m_board_${i + 1}`,
+      name: `${ep}の${arch.name}`,
+      title: `追加依頼魔物 · ${arch.species}`,
+      species: arch.species,
+      element: arch.element,
+      rarity,
+      level,
+      exp: 0,
+      maxExp: level * 60,
+      hp,
+      maxHp: hp,
+      mp: 40 + level * 8,
+      maxMp: 40 + level * 8,
+      atk,
+      def,
+      spd,
+      friendship: 50,
+      iconSymbol: arch.icon,
+      scoutRate: rarity === 'GOD+' ? 2 : rarity === 'GOD' ? 4 : rarity === 'SEC' ? 8 : rarity === 'LR' ? 12 : rarity === 'UR' ? 18 : 35,
+      skills: getMonsterSkills(arch.species, arch.element, rarity),
+      parts: [
+        {
+          id: `p_board_${i + 1}_1`,
+          name: '頭部・冠角',
+          hp: Math.floor(hp * 0.28),
+          maxHp: Math.floor(hp * 0.28),
+          broken: false,
+          dropReward: { name: `${arch.name}の角`, count: 1 },
+        },
+      ],
+      carveRewards: [
+        { name: `${arch.name}の鱗`, chance: 0.85, count: 2 },
+        { name: `${ep}の魔晶`, chance: 0.55, count: 1 },
+      ],
+    });
+  }
+  return list;
+}
+
+export const BOARD_EXPANSION_MONSTERS: Monster[] = generate100BoardMonsters();
+
+const _BASE_MONSTERS: Monster[] = [
+  ...generate200Monsters(),
+  ...BOARD_EXPANSION_MONSTERS,
+  OMEGA_CHRONICLE_BOSS,
+];
+
+function attach50ExpansionMaterials(monsters: Monster[]): Monster[] {
+  const byRarity = new Map<Rarity, typeof EXPANSION_50_MATERIALS>();
+  for (const mat of EXPANSION_50_MATERIALS) {
+    const arr = byRarity.get(mat.rarity) || [];
+    arr.push(mat);
+    byRarity.set(mat.rarity, arr);
+  }
+
+  return monsters.map((m, idx) => {
+    const carveRewards = [...m.carveRewards];
+    const pushUnique = (name: string, chance: number, count: number) => {
+      if (!carveRewards.some(r => r.name === name)) {
+        carveRewards.push({ name, chance, count });
+      }
+    };
+
+    if (m.id === 'boss_omega_chronicle') {
+      pushUnique('無限の嵐晶', 0.55, 2);
+      pushUnique('蝕日の灰鱗', 0.75, 2);
+      pushUnique('クロノブレイクの欠片', 0.45, 1);
+      pushUnique('創滅の竜血', 0.4, 1);
+      pushUnique('オメガクロニクルの聖核', 0.28, 1);
+      return { ...m, carveRewards };
+    }
+
+    const pool = byRarity.get(m.rarity) || [];
+    if (pool.length > 0) {
+      const mat1 = pool[idx % pool.length];
+      const baseChance =
+        m.rarity === 'INFINITY' ? 0.35 :
+        m.rarity === 'GOD+' ? 0.32 :
+        m.rarity === 'GOD' ? 0.38 :
+        m.rarity === 'SEC' || m.rarity === 'LR' ? 0.42 :
+        m.rarity === 'UR' || m.rarity === 'SSR' ? 0.48 :
+        m.rarity === 'SR' || m.rarity === 'R' ? 0.58 : 0.75;
+      pushUnique(mat1.name, baseChance, 1);
+      if (pool.length > 1 && idx % 2 === 0) {
+        const mat2 = pool[(idx + 1) % pool.length];
+        pushUnique(mat2.name, Math.max(0.2, Number((baseChance * 0.72).toFixed(2))), 1);
+      }
+    }
+
+    // Specific iconic drops so players can target-farm cleanly
+    if (m.name === 'キングスライム') pushUnique('王冠スライムの結晶', 0.45, 1);
+    if (m.name === 'リオレウス') pushUnique('獄炎の紅玉', 0.32, 1);
+    if (m.name === 'ジンオウガ') pushUnique('蒼雷の碧玉', 0.32, 1);
+    if (m.name === '黒龍 ミラボレアス') pushUnique('黒龍の邪殻', 0.48, 1);
+    if (m.name === '竜王') pushUnique('竜王の覇気晶', 0.42, 1);
+    if (m.name === '滅尽の絶竜 バハムート') pushUnique('滅尽神の剛角', 0.38, 1);
+    if (m.name === '終焉創世竜 アポカリプス・ゼノ') {
+      pushUnique('原初神竜の逆鱗', 0.34, 1);
+      pushUnique('終焉の星屑鉱', 0.42, 1);
+    }
+
+    // Ensure common starter drops stay easy to farm early
+    if (m.rarity === 'N' && idx % 3 === 0) pushUnique('鉄鉱石のかけら', 0.85, 2);
+    if (m.rarity === 'N' && idx % 3 === 1) pushUnique('粗削りの牙', 0.8, 1);
+    if (m.rarity === 'UC' && idx % 2 === 0) pushUnique('青銅の破片', 0.72, 1);
+
+    return { ...m, carveRewards };
+  });
+}
+
+export const MONSTERS_DATABASE: Monster[] = attach50ExpansionMaterials(_BASE_MONSTERS);
+
+let _cachedDropMap: Map<string, MaterialDropSource[]> | null = null;
+
+export function getMaterialDropMap(): Map<string, MaterialDropSource[]> {
+  if (_cachedDropMap) return _cachedDropMap;
+  const map = new Map<string, MaterialDropSource[]>();
+
+  const add = (materialName: string, src: MaterialDropSource) => {
+    const arr = map.get(materialName) || [];
+    arr.push(src);
+    map.set(materialName, arr);
+  };
+
+  for (const m of MONSTERS_DATABASE) {
+    for (const r of m.carveRewards) {
+      add(r.name, {
+        monsterId: m.id,
+        monsterName: m.name,
+        monsterRarity: m.rarity,
+        monsterSpecies: m.species,
+        monsterElement: m.element,
+        sourceType: 'CARVE',
+        sourceLabel: '剥ぎ取り',
+        chance: r.chance,
+        count: r.count,
+      });
+    }
+    if (m.parts) {
+      for (const p of m.parts) {
+        add(p.dropReward.name, {
+          monsterId: m.id,
+          monsterName: m.name,
+          monsterRarity: m.rarity,
+          monsterSpecies: m.species,
+          monsterElement: m.element,
+          sourceType: 'PART',
+          sourceLabel: `部位破壊: ${p.name}`,
+          chance: 1,
+          count: p.dropReward.count,
+        });
+      }
+    }
+  }
+
+  _cachedDropMap = map;
+  return map;
+}
+
+export function getMonstersDroppingMaterial(materialName: string): MaterialDropSource[] {
+  return getMaterialDropMap().get(materialName) || [];
+}
+

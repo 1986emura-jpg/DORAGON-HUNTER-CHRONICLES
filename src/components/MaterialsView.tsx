@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { Package, Search, Gem, Hammer, HeartPulse, Sparkles, Ticket, Coins, ArrowUpDown } from 'lucide-react';
+import { Package, Search, Gem, Hammer, HeartPulse, Sparkles, Ticket, ArrowUpDown, BookOpen } from 'lucide-react';
 import { HunterState, InventoryItem } from '../types/game';
 import { GoldCoinIcon } from './CurrencyHud';
+import { getMaterialDropMap, MaterialDropSource } from '../data/monstersData';
+import { EXPANSION_50_MATERIALS } from '../data/materialsData';
 import { sound } from '../utils/audio';
 
 interface MaterialsViewProps {
@@ -9,6 +11,7 @@ interface MaterialsViewProps {
   onUpdateHunter: (updated: Partial<HunterState>) => void;
 }
 
+type ViewTab = 'WAREHOUSE' | 'DROPS';
 type MatFilter = 'ALL' | 'MATERIAL' | 'UPGRADE_MAT' | 'LIMIT_MAT' | 'CONSUMABLE' | 'TICKET';
 type SortMode = 'COUNT_DESC' | 'PRICE_DESC' | 'NAME_ASC';
 
@@ -61,10 +64,16 @@ const TYPE_META: Record<
 };
 
 export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHunter }) => {
+  const [viewTab, setViewTab] = useState<ViewTab>('WAREHOUSE');
   const [filter, setFilter] = useState<MatFilter>('ALL');
   const [sortMode, setSortMode] = useState<SortMode>('COUNT_DESC');
   const [query, setQuery] = useState('');
+  const [dropQuery, setDropQuery] = useState('');
+  const [onlyNew50, setOnlyNew50] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const dropMap = useMemo(() => getMaterialDropMap(), []);
+  const new50Names = useMemo(() => new Set(EXPANSION_50_MATERIALS.map(m => m.name)), []);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -97,6 +106,25 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
     });
   }, [hunter.inventory, filter, query, sortMode]);
 
+  const dropCatalog = useMemo(() => {
+    const q = dropQuery.trim().toLowerCase();
+    const entries: Array<{ materialName: string; isNew50: boolean; sources: MaterialDropSource[] }> = [];
+    dropMap.forEach((sources, materialName) => {
+      const isNew = new50Names.has(materialName);
+      if (onlyNew50 && !isNew) return;
+      if (q) {
+        const matchMat = materialName.toLowerCase().includes(q);
+        const matchMon = sources.some(s => s.monsterName.toLowerCase().includes(q) || s.monsterSpecies.toLowerCase().includes(q));
+        if (!matchMat && !matchMon) return;
+      }
+      entries.push({ materialName, isNew50: isNew, sources });
+    });
+    return entries.sort((a, b) => {
+      if (a.isNew50 !== b.isNew50) return a.isNew50 ? -1 : 1;
+      return a.materialName.localeCompare(b.materialName, 'ja');
+    });
+  }, [dropMap, dropQuery, onlyNew50, new50Names]);
+
   const handleSell = (item: InventoryItem, amount: number) => {
     const sellAmt = Math.min(amount, item.count);
     if (sellAmt <= 0) return;
@@ -117,10 +145,10 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
           <div>
             <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2 font-serif">
               <Package className="w-5 h-5 text-amber-400" />
-              <span>素材・アイテム倉庫</span>
+              <span>素材倉庫 · ドロップ逆引き図鑑</span>
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              自動剥ぎ取りで集めたモンスター素材や強化鉱石・限界突破石を一覧管理できます。
+              追加素材50種を含む全素材の所持管理と、どのモンスターからドロップするかの逆引き検索ができます。
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs font-mono">
@@ -131,25 +159,48 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
           </div>
         </div>
 
-        {/* Summary KPI row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-          <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-            <div className="text-slate-400 text-[10px]">所持アイテム種</div>
-            <div className="text-lg font-black text-slate-100 tabular-nums">{summary.kindCount} <span className="text-[11px] font-normal text-slate-400">種</span></div>
-          </div>
-          <div className="p-3 bg-slate-950 border border-amber-900/40 rounded-xl">
-            <div className="text-amber-400 text-[10px]">剥ぎ取り素材種</div>
-            <div className="text-lg font-black text-amber-300 tabular-nums">{summary.materialKinds} <span className="text-[11px] font-normal text-slate-400">種</span></div>
-          </div>
-          <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-            <div className="text-slate-400 text-[10px]">総所持個数</div>
-            <div className="text-lg font-black text-cyan-300 tabular-nums">{summary.totalCount.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">個</span></div>
-          </div>
-          <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-            <div className="text-slate-400 text-[10px]">倉庫資産価値</div>
-            <div className="text-lg font-black text-emerald-300 tabular-nums">{summary.totalValue.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">G</span></div>
-          </div>
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold">
+          <button
+            onClick={() => { sound.playClick(); setViewTab('WAREHOUSE'); }}
+            className={`py-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
+              viewTab === 'WAREHOUSE' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>所持アイテム倉庫 ({summary.kindCount}種)</span>
+          </button>
+          <button
+            onClick={() => { sound.playClick(); setViewTab('DROPS'); }}
+            className={`py-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
+              viewTab === 'DROPS' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>ドロップ逆引き図鑑 ({dropMap.size}素材)</span>
+          </button>
         </div>
+
+        {viewTab === 'WAREHOUSE' && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+              <div className="text-slate-400 text-[10px]">所持アイテム種</div>
+              <div className="text-lg font-black text-slate-100 tabular-nums">{summary.kindCount} <span className="text-[11px] font-normal text-slate-400">種</span></div>
+            </div>
+            <div className="p-3 bg-slate-950 border border-amber-900/40 rounded-xl">
+              <div className="text-amber-400 text-[10px]">剥ぎ取り素材種</div>
+              <div className="text-lg font-black text-amber-300 tabular-nums">{summary.materialKinds} <span className="text-[11px] font-normal text-slate-400">種</span></div>
+            </div>
+            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+              <div className="text-slate-400 text-[10px]">総所持個数</div>
+              <div className="text-lg font-black text-cyan-300 tabular-nums">{summary.totalCount.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">個</span></div>
+            </div>
+            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
+              <div className="text-slate-400 text-[10px]">倉庫資産価値</div>
+              <div className="text-lg font-black text-emerald-300 tabular-nums">{summary.totalValue.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">G</span></div>
+            </div>
+          </div>
+        )}
       </div>
 
       {toast && (
@@ -158,114 +209,215 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
         </div>
       )}
 
-      {/* Filter & Search Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-xl p-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 text-xs">
-          {[
-            { id: 'ALL', label: 'すべて' },
-            { id: 'MATERIAL', label: '剥ぎ取り素材' },
-            { id: 'UPGRADE_MAT', label: '強化鉱石・鎧玉' },
-            { id: 'LIMIT_MAT', label: '限界突破石' },
-            { id: 'CONSUMABLE', label: '回復・狩猟具' },
-            { id: 'TICKET', label: '召喚札' },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => { sound.playClick(); setFilter(tab.id as MatFilter); }}
-              className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap transition-colors ${
-                filter === tab.id ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      {viewTab === 'WAREHOUSE' ? (
+        <>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 text-xs">
+              {[
+                { id: 'ALL', label: 'すべて' },
+                { id: 'MATERIAL', label: '剥ぎ取り素材' },
+                { id: 'UPGRADE_MAT', label: '強化鉱石・鎧玉' },
+                { id: 'LIMIT_MAT', label: '限界突破石' },
+                { id: 'CONSUMABLE', label: '回復・狩猟具' },
+                { id: 'TICKET', label: '召喚札' },
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => { sound.playClick(); setFilter(tab.id as MatFilter); }}
+                  className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap transition-colors ${
+                    filter === tab.id ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 md:w-52">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="素材名で検索…"
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-            />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 md:w-52">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="素材名で検索…"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                <select
+                  value={sortMode}
+                  onChange={e => setSortMode(e.target.value as SortMode)}
+                  className="bg-transparent text-slate-200 focus:outline-none"
+                >
+                  <option value="COUNT_DESC">所持数順</option>
+                  <option value="PRICE_DESC">単価順</option>
+                  <option value="NAME_ASC">名前順</option>
+                </select>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs">
-            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={sortMode}
-              onChange={e => setSortMode(e.target.value as SortMode)}
-              className="bg-transparent text-slate-200 focus:outline-none"
-            >
-              <option value="COUNT_DESC">所持数順</option>
-              <option value="PRICE_DESC">単価順</option>
-              <option value="NAME_ASC">名前順</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Materials Grid */}
-      {filtered.length === 0 ? (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center text-xs text-slate-500">
-          条件に一致する素材・アイテムがありません。クエストをクリアして素材を集めましょう！
-        </div>
-      ) : (
-        <div className="grid grid-rows-2 grid-flow-col gap-4 overflow-x-auto pb-3 auto-cols-[290px]">
-          {filtered.map(item => {
-            const meta = TYPE_META[item.type] || TYPE_META.MATERIAL;
-            return (
-              <div
-                key={item.id}
-                className={`bg-slate-900 border ${meta.borderClass} rounded-2xl p-4 shadow-md transition-all flex flex-col justify-between gap-3`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
-                    {meta.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${meta.badgeClass}`}>
-                        {meta.label}
-                      </span>
-                      <span className="font-mono text-sm font-black text-amber-300 tabular-nums">
-                        ×{item.count}
-                      </span>
+          {filtered.length === 0 ? (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center text-xs text-slate-500">
+              条件に一致する素材・アイテムがありません。クエストをクリアして素材を集めましょう！
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filtered.map(item => {
+                const meta = TYPE_META[item.type] || TYPE_META.MATERIAL;
+                const dropSources = dropMap.get(item.name) || [];
+                return (
+                  <div
+                    key={item.id}
+                    className={`bg-slate-900 border ${meta.borderClass} rounded-2xl p-4 shadow-md transition-all flex flex-col justify-between gap-3`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
+                        {meta.icon}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${meta.badgeClass}`}>
+                            {meta.label}
+                          </span>
+                          <span className="font-mono text-sm font-black text-amber-300 tabular-nums">
+                            ×{item.count}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-100 mt-1 truncate">{item.name}</h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
+                          {item.description}
+                        </p>
+                      </div>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-100 mt-1 truncate">{item.name}</h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
-                      {item.description}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center justify-between pt-2.5 border-t border-slate-800/80 text-xs">
-                  <span className="text-[11px] font-mono text-slate-400">
-                    売値: <strong className="text-amber-400">{(item.sellPrice || 10).toLocaleString()} G</strong> /個
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => handleSell(item, 1)}
-                      className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg font-bold text-[11px] transition-colors"
-                    >
-                      1個売る
-                    </button>
-                    {item.count > 1 && (
-                      <button
-                        onClick={() => handleSell(item, item.count)}
-                        className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg font-bold text-[11px] transition-colors"
+                    {dropSources.length > 0 && (
+                      <div className="text-[10px] bg-slate-950/80 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-300 space-y-0.5">
+                        <div className="text-amber-400 font-bold">主なドロップ元 ({dropSources.length}体)</div>
+                        <div className="truncate text-slate-300">
+                          {dropSources.slice(0, 2).map(s => `${s.monsterName}(${Math.round(s.chance * 100)}%)`).join(' / ')}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-2.5 border-t border-slate-800/80 text-xs">
+                      <span className="text-[11px] font-mono text-slate-400">
+                        売値: <strong className="text-amber-400">{(item.sellPrice || 10).toLocaleString()} G</strong> /個
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleSell(item, 1)}
+                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg font-bold text-[11px] transition-colors"
+                        >
+                          1個売る
+                        </button>
+                        {item.count > 1 && (
+                          <button
+                            onClick={() => handleSell(item, item.count)}
+                            className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg font-bold text-[11px] transition-colors"
+                          >
+                            全売り
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        /* Drop Table Reverse Lookup Viewer */
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                type="text"
+                value={dropQuery}
+                onChange={e => setDropQuery(e.target.value)}
+                placeholder="素材名 または モンスター名・種族で検索…"
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none px-2">
+              <input
+                type="checkbox"
+                checked={onlyNew50}
+                onChange={e => setOnlyNew50(e.target.checked)}
+                className="rounded border-slate-700 bg-slate-950 text-amber-500"
+              />
+              <span>追加50種のみ表示</span>
+            </label>
+          </div>
+
+          <div className="text-[11px] text-slate-400 font-mono">
+            表示中: <strong className="text-amber-300">{dropCatalog.length}</strong> 素材（最大120件表示）
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[640px] overflow-y-auto pr-1">
+            {dropCatalog.slice(0, 120).map(entry => {
+              const ownedCount = hunter.inventory.find(i => i.name === entry.materialName)?.count || 0;
+              return (
+                <div
+                  key={entry.materialName}
+                  className={`rounded-xl border p-3.5 space-y-2.5 ${
+                    entry.isNew50
+                      ? 'bg-[#12110e] border-amber-500/40'
+                      : 'bg-slate-900 border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm font-bold text-slate-100 truncate">{entry.materialName}</span>
+                      {entry.isNew50 && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                          追加素材
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-mono text-cyan-300 shrink-0">
+                      所持: {ownedCount}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                    {entry.sources.slice(0, 8).map((src, i) => (
+                      <div
+                        key={`${src.monsterId}_${i}`}
+                        className="flex items-center justify-between gap-2 text-[11px] bg-slate-950/90 border border-slate-800/80 rounded-lg px-2.5 py-1"
                       >
-                        全売り
-                      </button>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">
+                            {src.monsterRarity}
+                          </span>
+                          <span className="text-slate-200 font-bold truncate">{src.monsterName}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 font-mono text-[10px]">
+                          <span className={src.sourceType === 'PART' ? 'text-rose-300' : 'text-emerald-300'}>
+                            {src.sourceLabel}
+                          </span>
+                          <span className="text-amber-300 font-bold">
+                            {Math.round(src.chance * 100)}%
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                    {entry.sources.length > 8 && (
+                      <div className="text-[10px] text-slate-500 text-right font-mono">
+                        他 {entry.sources.length - 8} 体のモンスターからドロップ
+                      </div>
                     )}
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

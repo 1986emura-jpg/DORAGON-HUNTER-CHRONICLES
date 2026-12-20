@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ElementType, Rarity, Weapon } from '../types/game';
+import tempestBladesArt from '../assets/images/tempest_twin_blades_1797742808429.jpg';
 
 interface SwordVisualProps {
   weaponType?: Weapon['type'];
+  weaponName?: string;
   element?: ElementType;
   rarity?: Rarity;
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -21,7 +23,7 @@ const ELEMENT_PALETTE: Record<ElementType, { core: string; edge: string; glow: s
 };
 
 const RARITY_GUARD: Record<Rarity, { primary: string; trim: string; hasAura: boolean; highAura: boolean; isInf?: boolean }> = {
-  INFINITY: { primary: '#e879f9', trim: '#22d3ee', hasAura: true, highAura: true, isInf: true },
+  INFINITY: { primary: '#94a3b8', trim: '#5eead4', hasAura: false, highAura: false, isInf: true },
   'GOD+': { primary: '#fde047', trim: '#fb7185', hasAura: true, highAura: true },
   GOD: { primary: '#fbbf24', trim: '#fef08a', hasAura: true, highAura: true },
   SEC: { primary: '#22d3ee', trim: '#818cf8', hasAura: true, highAura: true },
@@ -36,11 +38,14 @@ const RARITY_GUARD: Record<Rarity, { primary: string; trim: string; hasAura: boo
 
 export const SwordVisual: React.FC<SwordVisualProps> = ({
   weaponType = 'SWORD_SHIELD',
+  weaponName = '',
   element = 'NONE',
   rarity = 'N',
   size = 'md',
   className = '',
 }) => {
+  const [tempestImgErr, setTempestImgErr] = useState(false);
+  const isTempest = weaponName.includes('テンペスト');
   const pal = ELEMENT_PALETTE[element];
   const guard = RARITY_GUARD[rarity];
   const uid = React.useId().replace(/:/g, '');
@@ -50,6 +55,24 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
     size === 'md' ? 'w-12 h-12' :
     size === 'lg' ? 'w-20 h-20' :
     'w-28 h-28';
+
+  // Sleek, grounded Monster Hunter inspired dual blades artwork for 魔の双剣・テンペスト
+  if (isTempest && !tempestImgErr) {
+    return (
+      <div
+        className={`${dims} relative rounded-lg overflow-hidden border border-slate-500/70 bg-[#181a1d] shadow-md shrink-0 ${className}`}
+      >
+        <img
+          src={tempestBladesArt}
+          alt={weaponName || '魔の双剣・テンペスト'}
+          referrerPolicy="no-referrer"
+          onError={() => setTempestImgErr(true)}
+          className="w-full h-full object-cover scale-105"
+        />
+        <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-lg" />
+      </div>
+    );
+  }
 
   const isDual = weaponType === 'DUAL_BLADES';
   const isDualMagic = weaponType === 'DUAL_MAGIC';
@@ -68,17 +91,16 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
   return (
     <svg
       viewBox="0 0 100 100"
-      className={`${dims} overflow-visible ${guard.isInf ? 'drop-shadow-[0_0_8px_rgba(34,211,238,0.85)]' : 'drop-shadow-md'} ${className}`}
+      className={`${dims} overflow-visible drop-shadow-md ${className}`}
       aria-hidden="true"
     >
       <defs>
         <linearGradient id={`blade_${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
           {guard.isInf ? (
             <>
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="28%" stopColor="#67e8f9" />
-              <stop offset="60%" stopColor="#e879f9" />
-              <stop offset="100%" stopColor="#fde047" />
+              <stop offset="0%" stopColor="#f1f5f9" />
+              <stop offset="45%" stopColor="#94a3b8" />
+              <stop offset="100%" stopColor="#1e293b" />
             </>
           ) : (
             <>
@@ -90,7 +112,7 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
           )}
         </linearGradient>
         <linearGradient id={`edgeDark_${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor={guard.isInf ? '#312e81' : '#0f172a'} stopOpacity="0.92" />
+          <stop offset="0%" stopColor="#0f172a" stopOpacity="0.92" />
           <stop offset="100%" stopColor={pal.edge} stopOpacity="0.6" />
         </linearGradient>
         <linearGradient id={`guard_${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -99,42 +121,32 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
           <stop offset="100%" stopColor={guard.trim} />
         </linearGradient>
         <radialGradient id={`aura_${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={guard.isInf ? '#c084fc' : pal.glow} stopOpacity={guard.isInf ? 0.72 : guard.highAura ? 0.55 : 0.32} />
-          <stop offset="60%" stopColor={guard.isInf ? '#22d3ee' : pal.glow} stopOpacity={guard.isInf ? 0.25 : 0.1} />
+          <stop offset="0%" stopColor={pal.glow} stopOpacity={guard.highAura ? 0.45 : 0.25} />
           <stop offset="100%" stopColor={pal.glow} stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {/* Energy aura */}
       {guard.hasAura && (
-        <circle cx="50" cy="50" r={guard.isInf ? 48 : guard.highAura ? 44 : 36} fill={`url(#aura_${uid})`} />
+        <circle cx="50" cy="50" r={guard.highAura ? 42 : 34} fill={`url(#aura_${uid})`} />
       )}
 
-      {/* High rarity sleek geometric circle / INFINITY infinity-loop sigil */}
-      {guard.isInf ? (
-        <g opacity="0.8">
-          <path
-            d="M24 50 C24 37 41 37 50 50 C59 63 76 63 76 50 C76 37 59 37 50 50 C41 63 24 63 24 50 Z"
-            fill="none"
-            stroke={`url(#guard_${uid})`}
-            strokeWidth="1.2"
-          />
-          <circle cx="50" cy="50" r="44" fill="none" stroke="#67e8f9" strokeWidth="0.7" strokeDasharray="3 5" />
-          <path d="M50 2 L52 10 L50 13 L48 10 Z" fill="#fef08a" />
-          <path d="M50 98 L52 90 L50 87 L48 90 Z" fill="#67e8f9" />
-          <path d="M2 50 L10 52 L13 50 L10 48 Z" fill="#e879f9" />
-          <path d="M98 50 L90 52 L87 50 L90 48 Z" fill="#67e8f9" />
+      {isTempest ? (
+        /* Clean Monster Hunter inspired forged-steel curved dual blades fallback */
+        <g>
+          <g transform="translate(-10, 2) rotate(-32 50 50)">
+            <path d="M51 6 Q60 22 55 46 L52 66 L46 66 L44 38 Q42 20 51 6 Z" fill="#334155" stroke="#cbd5e1" strokeWidth="1" />
+            <path d="M51 6 Q58 22 53 48 L51 65" fill="none" stroke="#99f6e4" strokeWidth="1.2" opacity="0.9" />
+            <path d="M39 64 Q50 68 61 64 L57 70 L43 70 Z" fill="#1e293b" stroke="#94a3b8" strokeWidth="0.9" />
+            <rect x="47.8" y="70" width="4.4" height="20" rx="1.2" fill="#3f2d21" stroke="#78716c" strokeWidth="0.7" />
+          </g>
+          <g transform="translate(10, 2) rotate(32 50 50)">
+            <path d="M49 6 Q40 22 45 46 L48 66 L54 66 L56 38 Q58 20 49 6 Z" fill="#334155" stroke="#cbd5e1" strokeWidth="1" />
+            <path d="M49 6 Q42 22 47 48 L49 65" fill="none" stroke="#99f6e4" strokeWidth="1.2" opacity="0.9" />
+            <path d="M39 64 Q50 68 61 64 L57 70 L43 70 Z" fill="#1e293b" stroke="#94a3b8" strokeWidth="0.9" />
+            <rect x="47.8" y="70" width="4.4" height="20" rx="1.2" fill="#3f2d21" stroke="#78716c" strokeWidth="0.7" />
+          </g>
         </g>
-      ) : guard.highAura ? (
-        <g opacity="0.55">
-          <circle cx="50" cy="50" r="41" fill="none" stroke={guard.primary} strokeWidth="0.9" strokeDasharray="4 4" />
-          <path d="M50 4 L52 11 L50 14 L48 11 Z" fill={guard.trim} />
-          <path d="M96 50 L89 52 L86 50 L89 48 Z" fill={guard.trim} />
-        </g>
-      ) : null}
-
-      {/* Razor-thin sleek weapon silhouettes */}
-      {isDualMagic ? (
+      ) : isDualMagic ? (
         /* Crossed Ultra-Slim Twin Magic Blades (双剣の魔剣) */
         <g>
           {/* Left Magic Blade */}
