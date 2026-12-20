@@ -47,7 +47,7 @@
       try {
         var msg = JSON.parse(raw);
         if (msg && msg.type === "CHAT_MESSAGE") {
-          callGas("POST", "/api/chat", msg.payload || {}, "").then(function(res) {
+          callGas("POST", "/api/chat", msg.payload || msg, "").then(function(res) {
             if (res && res.body && res.body.message && self.onmessage) {
               self.onmessage({ data: JSON.stringify({ type: "NEW_CHAT_MESSAGE", payload: res.body.message }) });
             }
@@ -14478,6 +14478,7 @@ var SwordVisual = ({ weaponType = "SWORD_SHIELD", weaponName = "", element = "NO
 	const guard = RARITY_GUARD[rarity];
 	const uid = import_react.useId().replace(/:/g, "");
 	const dims = size === "sm" ? "w-8 h-8" : size === "md" ? "w-12 h-12" : size === "lg" ? "w-20 h-20" : "w-28 h-28";
+	const isSixChan = weaponName.includes("6ちゃんソード");
 	const isDual = weaponType === "DUAL_BLADES";
 	const isDualMagic = weaponType === "DUAL_MAGIC";
 	const isMagicSword = weaponType === "MAGIC_SWORD";
@@ -14491,6 +14492,300 @@ var SwordVisual = ({ weaponType = "SWORD_SHIELD", weaponName = "", element = "NO
 	const isBow = weaponType === "BOW";
 	const isHorn = weaponType === "HUNTING_HORN";
 	const isStick = weaponType === "STICK";
+	if (isSixChan) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		viewBox: "0 0 100 100",
+		className: `${dims} overflow-visible drop-shadow-[0_0_12px_rgba(244,63,94,0.65)] ${className}`,
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("defs", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("radialGradient", {
+					id: `six_aura_${uid}`,
+					cx: "50%",
+					cy: "48%",
+					r: "50%",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "0%",
+							stopColor: "#f43f5e",
+							stopOpacity: "0.65"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "50%",
+							stopColor: "#7c3aed",
+							stopOpacity: "0.28"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "100%",
+							stopColor: "#0f172a",
+							stopOpacity: "0"
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+					id: `six_blade_${uid}`,
+					x1: "0%",
+					y1: "0%",
+					x2: "100%",
+					y2: "100%",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "0%",
+							stopColor: "#ffffff"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "22%",
+							stopColor: "#fecdd3"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "52%",
+							stopColor: "#1e1b4b"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "82%",
+							stopColor: "#09090b"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "100%",
+							stopColor: "#e11d48"
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+					id: `six_edge_l_${uid}`,
+					x1: "0%",
+					y1: "0%",
+					x2: "0%",
+					y2: "100%",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "0%",
+							stopColor: "#fef08a"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "45%",
+							stopColor: "#f43f5e"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "100%",
+							stopColor: "#be123c"
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+					id: `six_edge_r_${uid}`,
+					x1: "0%",
+					y1: "0%",
+					x2: "0%",
+					y2: "100%",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "0%",
+							stopColor: "#e0f2fe"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "50%",
+							stopColor: "#22d3ee"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "100%",
+							stopColor: "#7e22ce"
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+					id: `six_gold_${uid}`,
+					x1: "0%",
+					y1: "0%",
+					x2: "100%",
+					y2: "0%",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "0%",
+							stopColor: "#fde047"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "50%",
+							stopColor: "#fb7185"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+							offset: "100%",
+							stopColor: "#f59e0b"
+						})
+					]
+				})
+			] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "50",
+				cy: "50",
+				r: "46",
+				fill: `url(#six_aura_${uid})`
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "50",
+				cy: "50",
+				r: "37",
+				fill: "none",
+				stroke: "#f43f5e",
+				strokeWidth: "0.7",
+				strokeDasharray: "4 4",
+				opacity: "0.55"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "50",
+				cy: "50",
+				r: "31",
+				fill: "none",
+				stroke: "#38bdf8",
+				strokeWidth: "0.6",
+				strokeDasharray: "2 5",
+				opacity: "0.5"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+				d: "M18 32 Q42 8 76 16",
+				fill: "none",
+				stroke: "#fb7185",
+				strokeWidth: "1.2",
+				opacity: "0.75",
+				strokeLinecap: "round"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+				d: "M84 68 Q58 90 26 80",
+				fill: "none",
+				stroke: "#22d3ee",
+				strokeWidth: "1.1",
+				opacity: "0.7",
+				strokeLinecap: "round"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+				transform: "rotate(42 50 50)",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M40 44 L34 26 L43 34 L45 58 Z",
+						fill: "#f43f5e",
+						opacity: "0.88"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M60 44 L66 26 L57 34 L55 58 Z",
+						fill: "#22d3ee",
+						opacity: "0.88"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M50 0 L59.5 19 L56.8 61 L43.2 61 L40.5 19 Z",
+						fill: `url(#six_blade_${uid})`,
+						stroke: "#020617",
+						strokeWidth: "1"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M50 0 L40.5 19 L43.2 61 L46.2 61 L44 21 Z",
+						fill: `url(#six_edge_l_${uid})`
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M50 0 L59.5 19 L56.8 61 L53.8 61 L56 21 Z",
+						fill: `url(#six_edge_r_${uid})`
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M50 2 L50 58",
+						stroke: "#ffffff",
+						strokeWidth: "1.4",
+						opacity: "0.95"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M50 12 L52.2 20 L48.5 29 L51.5 39 L49 48",
+						fill: "none",
+						stroke: "#fef08a",
+						strokeWidth: "1.2",
+						opacity: "0.9"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M21 54 L34 61 L43 58 L57 58 L66 61 L79 54 L71 68 L58 66 L50 74 L42 66 L29 68 Z",
+						fill: `url(#six_gold_${uid})`,
+						stroke: "#1e0b14",
+						strokeWidth: "1.1"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+						points: "34,58 31,47 40,56",
+						fill: "#fde047",
+						stroke: "#0f172a",
+						strokeWidth: "0.6"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+						points: "66,58 69,47 60,56",
+						fill: "#38bdf8",
+						stroke: "#0f172a",
+						strokeWidth: "0.6"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+						points: "50,53 59,62 50,72 41,62",
+						fill: "#09090b",
+						stroke: "#fde047",
+						strokeWidth: "1.5"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+						x: "50",
+						y: "66.2",
+						textAnchor: "middle",
+						fill: "#fef08a",
+						fontSize: "11.5",
+						fontWeight: "900",
+						fontFamily: "monospace",
+						transform: "rotate(-42 50 62.5)",
+						children: "6"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+						x: "47.2",
+						y: "72",
+						width: "5.6",
+						height: "20",
+						rx: "1.4",
+						fill: "#09090b",
+						stroke: "#f43f5e",
+						strokeWidth: "0.9"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+						d: "M47.2 76 L52.8 79 M52.8 76 L47.2 79 M47.2 82 L52.8 85 M52.8 82 L47.2 85",
+						stroke: "#fde047",
+						strokeWidth: "0.8"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", {
+						points: "50,90 55.5,95.5 50,101 44.5,95.5",
+						fill: `url(#six_gold_${uid})`,
+						stroke: "#0f172a",
+						strokeWidth: "0.8"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+						cx: "50",
+						cy: "95.5",
+						r: "2",
+						fill: "#22d3ee"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "24",
+				cy: "24",
+				r: "1.6",
+				fill: "#fef08a"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "78",
+				cy: "22",
+				r: "1.5",
+				fill: "#67e8f9"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "19",
+				cy: "69",
+				r: "1.4",
+				fill: "#fb7185"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "80",
+				cy: "76",
+				r: "1.6",
+				fill: "#fef08a"
+			})
+		]
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
 		viewBox: "0 0 100 100",
 		className: `${dims} overflow-visible drop-shadow-md ${className}`,
@@ -24841,6 +25136,17 @@ function generate300Weapons() {
 	const weapons = [STARTER_WEAPON];
 	const SPECIAL_WEAPONS = [
 		{
+			name: "6ちゃんソード",
+			type: "LONGSWORD",
+			rarity: "INFINITY",
+			atk: 5e3,
+			spd: 666,
+			elem: "DRAGON",
+			isDungeonExclusive: true,
+			isCraftable: false,
+			description: "裏ダンジョン最深部「裏100F」を制した者のみが手にする究極の覇王剣。紅蓮と蒼雷の竜紋を宿し、一振りで次元ごと両断する絶対の刃（ATK 5000）。"
+		},
+		{
 			name: "魔の双剣・テンペスト",
 			type: "DUAL_MAGIC",
 			rarity: "INFINITY",
@@ -24928,7 +25234,7 @@ function generate300Weapons() {
 			spd: 165,
 			elem: "HOLY",
 			isGachaExclusive: true,
-			isCraftable: true,
+			isCraftable: false,
 			description: "退魔の光を宿す伝説の聖剣。邪悪な竜を討つたびに神聖な輝きを増す。"
 		},
 		{
@@ -25407,8 +25713,9 @@ function generate300Weapons() {
 			}] : [],
 			description: spec.description || "",
 			iconSymbol: wt.icon,
-			isCraftable: spec.isCraftable || false,
-			isGachaExclusive: spec.isGachaExclusive || false
+			isCraftable: Boolean(spec.isCraftable && !spec.isGachaExclusive && !spec.isDungeonExclusive),
+			isGachaExclusive: spec.isGachaExclusive || false,
+			isDungeonExclusive: spec.isDungeonExclusive || false
 		});
 	});
 	const PREFIXES = [
@@ -26156,18 +26463,19 @@ var ForgeView = ({ hunter, onUpdateHunter }) => {
 			inventory: updatedInv
 		});
 	};
+	const isTrulyCraftable = (item) => Boolean(item.isCraftable && !item.isGachaExclusive && !item.isDungeonExclusive);
 	const filteredWeapons = WEAPONS_DATABASE.filter((w) => {
-		if (onlyCraftable && !w.isCraftable) return false;
+		if (onlyCraftable && !isTrulyCraftable(w)) return false;
 		if (filterType !== "ALL" && w.type !== filterType) return false;
 		if (filterRarity !== "ALL" && w.rarity !== filterRarity) return false;
 		return true;
 	});
 	const filteredArmors = ARMORS_DATABASE.filter((a) => {
-		if (onlyCraftable && !a.isCraftable) return false;
+		if (onlyCraftable && !isTrulyCraftable(a)) return false;
 		if (filterRarity !== "ALL" && a.rarity !== filterRarity) return false;
 		return true;
 	});
-	const craftableWeaponsCount = WEAPONS_DATABASE.filter((w) => w.isCraftable).length;
+	const craftableWeaponsCount = WEAPONS_DATABASE.filter(isTrulyCraftable).length;
 	const hintSources = dropHintMat ? getMonstersDroppingMaterial(dropHintMat).slice(0, 6) : [];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "w-full max-w-6xl mx-auto px-4 py-6 space-y-6",
@@ -26437,7 +26745,9 @@ var ForgeView = ({ hunter, onUpdateHunter }) => {
 				className: "grid grid-rows-2 grid-flow-col gap-4 overflow-x-auto pb-3 auto-cols-[320px]",
 				children: [tab === "WEAPONS" && filteredWeapons.map((weapon) => {
 					const isEquipped = hunter.equippedWeapon.id === weapon.id;
-					const craftable = weapon.isCraftable && canCraft(weapon.requiredMaterials, weapon.cost);
+					const isOwned = hunter.ownedWeapons.some((w) => w.id === weapon.id);
+					const trulyCraftable = isTrulyCraftable(weapon);
+					const craftable = trulyCraftable && canCraft(weapon.requiredMaterials, weapon.cost);
 					const diff = getForgeDifficulty(weapon.rarity);
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: `bg-slate-900 border rounded-xl p-4 flex flex-col justify-between gap-4 transition-all ${isEquipped ? "border-amber-400 ring-1 ring-amber-400" : "border-slate-800 hover:border-slate-700"}`,
@@ -26479,9 +26789,12 @@ var ForgeView = ({ hunter, onUpdateHunter }) => {
 											children: "生産素材・費用 (タップで入手先):"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "flex flex-wrap gap-1.5",
-											children: [!weapon.isCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											children: [weapon.isDungeonExclusive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "text-[10px] text-rose-400 font-bold",
+												children: "ダンジョン限定武器（生産不可）"
+											}) : !trulyCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "text-[10px] text-amber-400 font-bold",
-												children: "ガチャ限定召喚アイテム"
+												children: "ガチャ限定武器（生産不可）"
 											}) : weapon.requiredMaterials.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "text-[10px] text-slate-500 font-mono",
 												children: "初期装備"
@@ -26511,23 +26824,25 @@ var ForgeView = ({ hunter, onUpdateHunter }) => {
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: isEquipped ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "w-full py-2 bg-emerald-950/80 border border-emerald-700 text-emerald-300 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "現在装備中" })]
-						}) : weapon.isCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						}) : trulyCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							disabled: !craftable,
 							onClick: () => handleCraftWeapon(weapon),
 							className: "w-full py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg transition-colors shadow",
 							children: "生産して装備する"
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							onClick: () => onUpdateHunter({
-								equippedWeapon: weapon,
-								ownedWeapons: hunter.ownedWeapons.some((w) => w.id === weapon.id) ? hunter.ownedWeapons : [...hunter.ownedWeapons, weapon]
-							}),
+						}) : isOwned ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							onClick: () => onUpdateHunter({ equippedWeapon: weapon }),
 							className: "w-full py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition-colors shadow",
 							children: "所持武器として装備する"
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "w-full py-2 bg-slate-950 border border-slate-800 text-slate-500 font-bold text-xs rounded-lg text-center",
+							children: weapon.isDungeonExclusive ? "未所持（ダンジョン限定）" : "未所持（ガチャ限定）"
 						}) })]
 					}, weapon.id);
 				}), tab === "ARMOR" && filteredArmors.map((armor) => {
 					const isEquipped = hunter.equippedArmor.id === armor.id;
-					const craftable = armor.isCraftable && canCraft(armor.requiredMaterials, armor.cost);
+					const isOwned = hunter.ownedArmors.some((a) => a.id === armor.id);
+					const trulyCraftable = isTrulyCraftable(armor);
+					const craftable = trulyCraftable && canCraft(armor.requiredMaterials, armor.cost);
 					const diff = getForgeDifficulty(armor.rarity);
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: `bg-slate-900 border rounded-xl p-4 flex flex-col justify-between gap-4 transition-all ${isEquipped ? "border-amber-400 ring-1 ring-amber-400" : "border-slate-800 hover:border-slate-700"}`,
@@ -26566,9 +26881,9 @@ var ForgeView = ({ hunter, onUpdateHunter }) => {
 											children: "生産素材・費用 (タップで入手先):"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "flex flex-wrap gap-1.5",
-											children: [!armor.isCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											children: [!trulyCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "text-[10px] text-amber-400 font-bold",
-												children: "ガチャ限定防具"
+												children: "ガチャ限定防具（生産不可）"
 											}) : armor.requiredMaterials.map((req, idx) => {
 												const playerHas = hunter.inventory.find((i) => i.name === req.name)?.count || 0;
 												const hasEnough = playerHas >= req.count;
@@ -26595,18 +26910,18 @@ var ForgeView = ({ hunter, onUpdateHunter }) => {
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: isEquipped ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "w-full py-2 bg-emerald-950/80 border border-emerald-700 text-emerald-300 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "現在装備中" })]
-						}) : armor.isCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						}) : trulyCraftable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							disabled: !craftable,
 							onClick: () => handleCraftArmor(armor),
 							className: "w-full py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg transition-colors shadow",
 							children: "生産して装備する"
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							onClick: () => onUpdateHunter({
-								equippedArmor: armor,
-								ownedArmors: hunter.ownedArmors.some((a) => a.id === armor.id) ? hunter.ownedArmors : [...hunter.ownedArmors, armor]
-							}),
+						}) : isOwned ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							onClick: () => onUpdateHunter({ equippedArmor: armor }),
 							className: "w-full py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition-colors shadow",
 							children: "所持防具として装備する"
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "w-full py-2 bg-slate-950 border border-slate-800 text-slate-500 font-bold text-xs rounded-lg text-center",
+							children: "未所持（ガチャ限定）"
 						}) })]
 					}, armor.id);
 				})]
@@ -26643,7 +26958,7 @@ var GachaView = ({ hunter, onUpdateHunter, onObtainWeapon, onObtainArmor, onObta
 			UC: 9,
 			N: 10
 		};
-		if (activeBanner === "WEAPON") return WEAPONS_DATABASE.filter((w) => JACKPOT_RARITIES.includes(w.rarity)).sort((a, b) => rankOrder[a.rarity] - rankOrder[b.rarity] || b.atk - a.atk).slice(0, 8).map((w) => ({
+		if (activeBanner === "WEAPON") return WEAPONS_DATABASE.filter((w) => !w.isDungeonExclusive && JACKPOT_RARITIES.includes(w.rarity)).sort((a, b) => rankOrder[a.rarity] - rankOrder[b.rarity] || b.atk - a.atk).slice(0, 8).map((w) => ({
 			id: w.id,
 			name: w.name,
 			type: "WEAPON",
@@ -26703,8 +27018,8 @@ var GachaView = ({ hunter, onUpdateHunter, onObtainWeapon, onObtainArmor, onObta
 				const rarity = rollRarity(count === 10 && i === 9);
 				if (rarity === "GOD" || rarity === "GOD+" || rarity === "INFINITY") hasGod = true;
 				if (activeBanner === "WEAPON") {
-					const pool = WEAPONS_DATABASE.filter((w) => w.rarity === rarity);
-					const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE[0];
+					const pool = WEAPONS_DATABASE.filter((w) => !w.isDungeonExclusive && w.rarity === rarity);
+					const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE.find((w) => !w.isDungeonExclusive) || WEAPONS_DATABASE[0];
 					results.push({
 						id: `res_${Date.now()}_${i}`,
 						name: chosen.name,
@@ -26844,7 +27159,7 @@ var GachaView = ({ hunter, onUpdateHunter, onObtainWeapon, onObtainArmor, onObta
 						className: `flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${activeBanner === "WEAPON" ? "bg-amber-400 text-slate-950 shadow-md" : "bg-slate-900 text-slate-400 hover:text-slate-200"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sword, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 							"武器召喚 (全",
-							WEAPONS_DATABASE.length,
+							WEAPONS_DATABASE.filter((w) => !w.isDungeonExclusive).length,
 							"種)"
 						] })]
 					}),
@@ -29290,6 +29605,18 @@ var ZONE_NAMES = [
 	"混沌の神魔回廊",
 	"終焉蝕日の玉座"
 ];
+var URA_ZONE_NAMES = [
+	"裏・漆黒の石廊",
+	"裏・絶望の地下水脈",
+	"裏・煉獄の熔岩回廊",
+	"裏・絶対零度の氷晶窟",
+	"裏・天罰の嵐塔",
+	"裏・禁忌の古龍廟",
+	"裏・虚無の黒霧層",
+	"裏・星滅の天界橋",
+	"裏・創壊の神魔回廊",
+	"裏・終焉極日の玉座"
+];
 var NORMAL_NAMES = [
 	"魔塔スライム",
 	"地下ゴブリン兵",
@@ -29377,7 +29704,15 @@ var ELEMENTS = [
 	"HOLY",
 	"DRAGON"
 ];
-function floorToRarity(floor, isBoss) {
+function floorToRarity(floor, isBoss, mode) {
+	if (mode === "URA") {
+		if (floor >= 80 || isBoss && floor >= 60) return "INFINITY";
+		if (floor >= 60) return "GOD+";
+		if (floor >= 40) return "GOD";
+		if (floor >= 25) return "SEC";
+		if (floor >= 10) return "LR";
+		return "UR";
+	}
 	if (floor >= 100) return "INFINITY";
 	if (floor >= 90 || isBoss && floor >= 80) return "GOD+";
 	if (floor >= 75 || isBoss && floor >= 60) return "GOD";
@@ -29390,87 +29725,102 @@ function floorToRarity(floor, isBoss) {
 	if (floor >= 3) return "UC";
 	return "N";
 }
-function getDungeonFloorInfo(floor) {
+function getDungeonFloorInfo(floor, mode = "NORMAL") {
 	const clamped = Math.max(1, Math.min(100, Math.floor(floor)));
 	const zoneIdx = Math.floor((clamped - 1) / 10);
 	const isBossFloor = clamped % 10 === 0;
 	const isFinalBoss = clamped === 100;
-	const rarity = floorToRarity(clamped, isBossFloor);
+	const rarity = floorToRarity(clamped, isBossFloor, mode);
 	const bossMeta = BOSS_NAMES[clamped];
-	const rewardGold = isFinalBoss ? 2e5 : isBossFloor ? 1200 * clamped : 120 + clamped * 110;
-	const rewardGems = isFinalBoss ? 5e3 : isBossFloor ? 80 + clamped * 6 : 20 + Math.floor(clamped / 2) * 3;
+	const isUra = mode === "URA";
+	const rewardMult = isUra ? 3 : 1;
+	const rewardGold = (isFinalBoss ? 2e5 : isBossFloor ? 1200 * clamped : 120 + clamped * 110) * rewardMult;
+	const rewardGems = (isFinalBoss ? 5e3 : isBossFloor ? 80 + clamped * 6 : 20 + Math.floor(clamped / 2) * 3) * rewardMult;
+	const baseName = isFinalBoss ? OMEGA_CHRONICLE_BOSS.name : bossMeta ? bossMeta.name : `${clamped}層・${NORMAL_NAMES[(clamped - 1) % NORMAL_NAMES.length]}`;
 	return {
 		floor: clamped,
-		zoneName: ZONE_NAMES[zoneIdx] || "試練の迷宮",
+		mode,
+		zoneName: (isUra ? URA_ZONE_NAMES[zoneIdx] : ZONE_NAMES[zoneIdx]) || "試練の迷宮",
 		isBossFloor,
 		isFinalBoss,
 		rewardGold,
 		rewardGems,
-		enemyName: isFinalBoss ? OMEGA_CHRONICLE_BOSS.name : bossMeta ? bossMeta.name : `${clamped}層・${NORMAL_NAMES[(clamped - 1) % NORMAL_NAMES.length]}`,
+		rewardWeaponName: isFinalBoss ? isUra ? "6ちゃんソード" : "魔の双剣・テンペスト" : void 0,
+		enemyName: isUra ? `【裏】${baseName}` : baseName,
 		enemyRarity: rarity,
 		element: isFinalBoss ? "DRAGON" : bossMeta ? bossMeta.element : ELEMENTS[clamped % ELEMENTS.length]
 	};
 }
-function generateDungeonFloorMonster(floor) {
+function generateDungeonFloorMonster(floor, mode = "NORMAL") {
 	const clamped = Math.max(1, Math.min(100, Math.floor(floor)));
+	const isUra = mode === "URA";
+	const mult = isUra ? 5 : 1;
 	if (clamped === 100) return {
 		...OMEGA_CHRONICLE_BOSS,
-		hp: OMEGA_CHRONICLE_BOSS.maxHp,
+		id: isUra ? "ura_dungeon_f100" : OMEGA_CHRONICLE_BOSS.id,
+		name: isUra ? `【裏】${OMEGA_CHRONICLE_BOSS.name}` : OMEGA_CHRONICLE_BOSS.name,
+		title: isUra ? "裏ダンジョン 裏100F 最凶覇竜（通常5倍）" : "深淵百層迷宮 100F 終焉覇竜",
+		maxHp: OMEGA_CHRONICLE_BOSS.maxHp * mult,
+		hp: OMEGA_CHRONICLE_BOSS.maxHp * mult,
+		atk: OMEGA_CHRONICLE_BOSS.atk * mult,
+		def: OMEGA_CHRONICLE_BOSS.def * mult,
+		spd: OMEGA_CHRONICLE_BOSS.spd * mult,
 		parts: OMEGA_CHRONICLE_BOSS.parts?.map((p) => ({
 			...p,
-			hp: p.maxHp,
+			maxHp: p.maxHp * mult,
+			hp: p.maxHp * mult,
 			broken: false
 		}))
 	};
-	const info = getDungeonFloorInfo(clamped);
+	const info = getDungeonFloorInfo(clamped, mode);
 	const bossMeta = BOSS_NAMES[clamped];
 	const isBoss = info.isBossFloor;
 	const scale = Math.pow(1.072, clamped);
 	const bossMult = isBoss ? 2.6 : 1;
-	const hp = Math.max(35, Math.floor((45 + clamped * 68) * (scale * .48 + .6) * bossMult));
-	const atk = Math.max(6, Math.floor((6 + clamped * 7.5) * Math.pow(1.032, clamped) * (isBoss ? 1.45 : 1)));
-	const def = Math.max(2, Math.floor((4 + clamped * 4.8) * Math.pow(1.028, clamped) * (isBoss ? 1.35 : 1)));
-	const spd = Math.max(4, Math.floor((6 + clamped * 4.2) * (isBoss ? 1.2 : 1)));
+	const hp = Math.max(35, Math.floor((45 + clamped * 68) * (scale * .48 + .6) * bossMult)) * mult;
+	const atk = Math.max(6, Math.floor((6 + clamped * 7.5) * Math.pow(1.032, clamped) * (isBoss ? 1.45 : 1))) * mult;
+	const def = Math.max(2, Math.floor((4 + clamped * 4.8) * Math.pow(1.028, clamped) * (isBoss ? 1.35 : 1))) * mult;
+	const spd = Math.max(4, Math.floor((6 + clamped * 4.2) * (isBoss ? 1.2 : 1))) * mult;
 	return {
-		id: `dungeon_f${clamped}`,
+		id: isUra ? `ura_dungeon_f${clamped}` : `dungeon_f${clamped}`,
 		name: info.enemyName,
-		title: isBoss ? `深淵百層迷宮 ${clamped}F 階層ボス` : `深淵百層迷宮 ${clamped}F · ${info.zoneName}`,
+		title: isUra ? `裏ダンジョン 裏${clamped}F（敵5倍） · ${info.zoneName}` : isBoss ? `深淵百層迷宮 ${clamped}F 階層ボス` : `深淵百層迷宮 ${clamped}F · ${info.zoneName}`,
 		species: bossMeta ? bossMeta.species : "迷宮魔種",
 		element: info.element,
 		rarity: info.enemyRarity,
-		level: clamped,
+		level: isUra ? clamped + 100 : clamped,
 		exp: 0,
-		maxExp: 100 * clamped,
+		maxExp: 100 * clamped * (isUra ? 3 : 1),
 		hp,
 		maxHp: hp,
-		mp: 30 + clamped * 12,
-		maxMp: 30 + clamped * 12,
+		mp: (30 + clamped * 12) * (isUra ? 3 : 1),
+		maxMp: (30 + clamped * 12) * (isUra ? 3 : 1),
 		atk,
 		def,
 		spd,
 		friendship: 0,
 		iconSymbol: bossMeta ? bossMeta.icon : "swords",
-		scoutRate: isBoss ? 8 : Math.max(5, 45 - Math.floor(clamped / 3)),
+		scoutRate: isUra ? Math.max(2, 15 - Math.floor(clamped / 10)) : isBoss ? 8 : Math.max(5, 45 - Math.floor(clamped / 3)),
 		skills: getMonsterSkills(bossMeta ? bossMeta.species : "ドラゴン系", info.element, info.enemyRarity),
 		parts: [{
-			id: `p_dg_${clamped}_1`,
-			name: isBoss ? "階層主の王角" : "魔核",
+			id: `p_${isUra ? "udg" : "dg"}_${clamped}_1`,
+			name: isUra ? "裏迷宮の覇核" : isBoss ? "階層主の王角" : "魔核",
 			hp: Math.floor(hp * .3),
 			maxHp: Math.floor(hp * .3),
 			broken: false,
 			dropReward: {
-				name: isBoss ? `${clamped}層の覇証` : `迷宮の魔石`,
+				name: isUra ? `裏${clamped}層の禁忌証` : isBoss ? `${clamped}層の覇証` : "迷宮の魔石",
 				count: 1
 			}
 		}],
 		carveRewards: [{
-			name: isBoss ? `${clamped}層の神核` : "迷宮の鱗片",
+			name: isUra ? `裏${clamped}層の絶核` : isBoss ? `${clamped}層の神核` : "迷宮の鱗片",
 			chance: .85,
 			count: isBoss ? 2 : 1
 		}, {
 			name: "竜晶のかけら",
-			chance: .55,
-			count: 1
+			chance: isUra ? .9 : .55,
+			count: isUra ? 3 : 1
 		}]
 	};
 }
@@ -29539,82 +29889,170 @@ var ZONE_RANGES = [
 	}
 ];
 var DungeonView = ({ hunter, onStartFloor }) => {
-	const reached = Math.max(1, Math.min(100, hunter.dungeonFloorReached || 1));
-	const initialZone = Math.min(9, Math.floor((reached - 1) / 10));
-	const [selectedZone, setSelectedZone] = (0, import_react.useState)(initialZone);
+	const [mode, setMode] = (0, import_react.useState)("NORMAL");
+	const isUra = mode === "URA";
+	const normalReached = Math.max(1, Math.min(100, hunter.dungeonFloorReached || 1));
+	const uraReached = Math.max(1, Math.min(100, hunter.uraDungeonFloorReached || 1));
+	const reached = isUra ? uraReached : normalReached;
+	const [selectedZone, setSelectedZone] = (0, import_react.useState)(Math.min(9, Math.floor((normalReached - 1) / 10)));
+	const handleSwitchMode = (nextMode) => {
+		sound.playClick();
+		setMode(nextMode);
+		setSelectedZone(Math.min(9, Math.floor(((nextMode === "URA" ? uraReached : normalReached) - 1) / 10)));
+	};
 	const range = ZONE_RANGES[selectedZone];
-	const floors = Array.from({ length: range.end - range.start + 1 }, (_, i) => getDungeonFloorInfo(range.start + i));
+	const floors = Array.from({ length: range.end - range.start + 1 }, (_, i) => getDungeonFloorInfo(range.start + i, mode));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "w-full max-w-6xl mx-auto px-4 py-6 space-y-6",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "royal-surface rounded-2xl p-6 sm:p-7 space-y-4",
+				className: "grid grid-cols-2 gap-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: () => handleSwitchMode("NORMAL"),
+					className: `p-3.5 rounded-xl border text-left transition-all ${!isUra ? "bg-gradient-to-r from-[#2c220f] to-[#1a1409] border-[#d4af57] shadow-lg" : "bg-slate-900 border-slate-800 hover:border-slate-700"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "font-black text-sm text-[#f5df9e] flex items-center gap-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Castle, { className: "w-4 h-4" }), " 表ダンジョン（通常）"]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "text-[11px] font-mono text-amber-300",
+							children: [normalReached, "/100F"]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "text-[10px] text-stone-300 mt-1",
+						children: ["100F制覇報酬: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+							className: "text-cyan-300",
+							children: "魔の双剣・テンペスト"
+						})]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: () => handleSwitchMode("URA"),
+					className: `p-3.5 rounded-xl border text-left transition-all ${isUra ? "bg-gradient-to-r from-[#340712] via-[#1b0624] to-[#0a0410] border-rose-500 shadow-lg shadow-rose-950/60" : "bg-slate-900 border-slate-800 hover:border-rose-500/40"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "font-black text-sm text-rose-300 flex items-center gap-1.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flame, { className: "w-4 h-4" }), " 裏ダンジョン（敵5倍）"]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "text-[11px] font-mono text-rose-300",
+							children: [
+								"裏",
+								uraReached,
+								"/100F"
+							]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "text-[10px] text-rose-200/80 mt-1",
+						children: ["裏100F制覇報酬: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+							className: "text-yellow-300",
+							children: "6ちゃんソード (ATK 5000)"
+						})]
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `rounded-2xl p-6 sm:p-7 space-y-4 border ${isUra ? "bg-gradient-to-br from-[#23050d] via-[#12041c] to-black border-rose-500/70 shadow-2xl shadow-rose-950/40" : "royal-surface"}`,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex flex-col md:flex-row md:items-center justify-between gap-4",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "space-y-2",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-2 text-xs font-bold tracking-[0.2em] text-[#dfbc67]",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Castle, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ENDLESS TOWER · 100 FLOORS" })]
+								className: `flex items-center gap-2 text-xs font-bold tracking-[0.2em] ${isUra ? "text-rose-400" : "text-[#dfbc67]"}`,
+								children: [isUra ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flame, { className: "w-4 h-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Castle, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isUra ? "ABYSS URA DUNGEON · ENEMY ×5" : "ENDLESS TOWER · 100 FLOORS" })]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
-								className: "text-2xl sm:text-3xl font-black font-serif royal-text-gold",
-								children: "深淵百層ダンジョン"
+								className: `text-2xl sm:text-3xl font-black font-serif ${isUra ? "text-rose-200" : "royal-text-gold"}`,
+								children: isUra ? "裏・深淵百層ダンジョン" : "深淵百層ダンジョン"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 								className: "text-xs sm:text-sm text-stone-300 leading-relaxed max-w-2xl",
-								children: "1階から最深部100階まで敵がどんどん強くなる試練の迷宮。10階層ごとに強力な階層ボスが出現し、最上層100階では「終焉覇竜・オメガクロニクル」が待ち受けます。"
+								children: isUra ? "通常ダンジョンの5倍の強さを誇る禁忌の迷宮。報酬は3倍となり、最深部「裏100F」を制した者にはダンジョン限定武器「6ちゃんソード（ATK 5000 / INF）」が授けられます！" : "1階から最深部100階まで敵がどんどん強くなる試練の迷宮。最上層100階を制覇すると限定武器「魔の双剣・テンペスト（INF）」を入手できます！"
 							})
 						]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "bg-black/70 border border-[#c9a44c]/45 rounded-xl px-5 py-3 text-center shrink-0",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "text-[10px] tracking-widest text-[#d4af57]",
-							children: "現在の到達階層"
+						className: "flex items-center gap-3 shrink-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: `rounded-xl px-3.5 py-2.5 border flex items-center gap-2.5 ${isUra ? "bg-black/75 border-rose-500/60" : "bg-black/70 border-[#c9a44c]/45"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SwordVisual, {
+								weaponName: isUra ? "6ちゃんソード" : "魔の双剣・テンペスト",
+								weaponType: isUra ? "LONGSWORD" : "DUAL_MAGIC",
+								element: isUra ? "DRAGON" : "THUNDER",
+								rarity: "INFINITY",
+								size: "md"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "text-left",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "text-[10px] font-bold text-amber-300 flex items-center gap-1",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3 h-3" }),
+											" ",
+											isUra ? "裏100F限定報酬" : "100F制覇報酬"
+										]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "text-xs font-black text-white",
+										children: isUra ? "6ちゃんソード" : "魔の双剣・テンペスト"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "text-[10px] font-mono text-rose-300 font-bold",
+										children: isUra ? "ATK 5,000 / INF" : "ATK 1,950 / INF"
+									})
+								]
+							})]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "text-3xl font-black font-mono royal-text-gold tabular-nums",
-							children: [reached, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "text-sm text-stone-400 ml-1",
-								children: "/ 100F"
+							className: `rounded-xl px-4 py-3 text-center border ${isUra ? "bg-black/75 border-rose-500/50" : "bg-black/70 border-[#c9a44c]/45"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: `text-[10px] tracking-widest ${isUra ? "text-rose-300" : "text-[#d4af57]"}`,
+								children: "到達階層"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: `text-2xl font-black font-mono tabular-nums ${isUra ? "text-rose-200" : "royal-text-gold"}`,
+								children: [isUra ? `裏${reached}` : reached, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-xs text-stone-400 ml-1",
+									children: "/100F"
+								})]
 							})]
 						})]
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "space-y-1",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "w-full h-2.5 rounded-full bg-stone-950 border border-[#c9a44c]/30 overflow-hidden",
+						className: `w-full h-2.5 rounded-full bg-stone-950 border overflow-hidden ${isUra ? "border-rose-500/40" : "border-[#c9a44c]/30"}`,
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "h-full bg-gradient-to-r from-amber-600 via-[#d4af57] to-rose-500 transition-all duration-500",
+							className: `h-full transition-all duration-500 ${isUra ? "bg-gradient-to-r from-purple-700 via-rose-500 to-yellow-400" : "bg-gradient-to-r from-amber-600 via-[#d4af57] to-rose-500"}`,
 							style: { width: `${reached / 100 * 100}%` }
 						})
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex justify-between text-[10px] font-mono text-stone-400",
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "1F 試練の石廊" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isUra ? "裏1F 漆黒の石廊" : "1F 試練の石廊" }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: () => {
 									sound.playClick();
-									onStartFloor(reached);
+									onStartFloor(reached, mode);
 								},
-								className: "text-[#f5df9e] font-bold hover:underline",
+								className: `font-bold hover:underline ${isUra ? "text-rose-300" : "text-[#f5df9e]"}`,
 								children: [
 									"最新階層 ",
-									reached,
-									"F へすぐ挑戦 →"
+									isUra ? `裏${reached}F` : `${reached}F`,
+									" へすぐ挑戦 →"
 								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "text-rose-400 font-bold",
-								children: "100F 終焉覇竜"
+								children: isUra ? "裏100F 6ちゃんソード" : "100F テンペスト"
 							})
 						]
 					})]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "flex items-center gap-2 overflow-x-auto pb-2",
+				className: "flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar",
 				children: ZONE_RANGES.map((z) => {
 					const isUnlockedZone = reached >= z.start;
 					const active = selectedZone === z.id;
@@ -29624,8 +30062,8 @@ var DungeonView = ({ hunter, onStartFloor }) => {
 							sound.playClick();
 							setSelectedZone(z.id);
 						},
-						className: `px-3.5 py-2 rounded-lg text-xs font-mono font-bold whitespace-nowrap border transition-all flex items-center gap-1.5 ${active ? "bg-[#c9a44c] text-stone-950 border-[#f5e3b0]" : isUnlockedZone ? "bg-stone-900 text-stone-200 border-stone-800 hover:border-[#c9a44c]/50" : "bg-stone-950 text-stone-500 border-stone-900"}`,
-						children: [!isUnlockedZone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: z.label })]
+						className: `px-3.5 py-2 rounded-lg text-xs font-mono font-bold whitespace-nowrap border transition-all flex items-center gap-1.5 shrink-0 ${active ? isUra ? "bg-rose-600 text-white border-rose-300" : "bg-[#c9a44c] text-stone-950 border-[#f5e3b0]" : isUnlockedZone ? "bg-stone-900 text-stone-200 border-stone-800 hover:border-[#c9a44c]/50" : "bg-stone-950 text-stone-500 border-stone-900"}`,
+						children: [!isUnlockedZone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isUra ? `裏${z.label}` : z.label })]
 					}, z.id);
 				})
 			}),
@@ -29636,7 +30074,7 @@ var DungeonView = ({ hunter, onStartFloor }) => {
 					const isCleared = info.floor < reached;
 					const isCurrent = info.floor === reached;
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: `rounded-xl p-4 border transition-all flex flex-col justify-between gap-3 ${info.isFinalBoss ? "bg-gradient-to-br from-[#2a0710] via-[#130618] to-black border-rose-500 shadow-lg shadow-rose-950/60" : info.isBossFloor ? "bg-gradient-to-br from-[#1f160d] via-[#110d0a] to-black border-[#d4af57]/80" : isCurrent ? "bg-slate-900 border-amber-400/70" : isUnlocked ? "bg-slate-900/80 border-slate-800" : "bg-slate-950/70 border-slate-900 opacity-65"}`,
+						className: `rounded-xl p-4 border transition-all flex flex-col justify-between gap-3 ${info.isFinalBoss ? "bg-gradient-to-br from-[#2a0710] via-[#130618] to-black border-rose-500 shadow-lg shadow-rose-950/60" : info.isBossFloor ? isUra ? "bg-gradient-to-br from-[#240717] via-[#120412] to-black border-rose-400/75" : "bg-gradient-to-br from-[#1f160d] via-[#110d0a] to-black border-[#d4af57]/80" : isCurrent ? isUra ? "bg-rose-950/25 border-rose-400/70" : "bg-slate-900 border-amber-400/70" : isUnlocked ? "bg-slate-900/80 border-slate-800" : "bg-slate-950/70 border-slate-900 opacity-65"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex items-start justify-between gap-3",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -29645,17 +30083,21 @@ var DungeonView = ({ hunter, onStartFloor }) => {
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "flex items-center gap-2 flex-wrap",
 										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-												className: `text-sm font-mono font-black px-2 py-0.5 rounded ${info.isFinalBoss ? "bg-rose-600 text-white" : info.isBossFloor ? "bg-[#c9a44c] text-stone-950" : "bg-slate-800 text-amber-300"}`,
-												children: [info.floor, "F"]
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: `text-sm font-mono font-black px-2 py-0.5 rounded ${info.isFinalBoss ? "bg-rose-600 text-white" : info.isBossFloor ? isUra ? "bg-purple-600 text-white" : "bg-[#c9a44c] text-stone-950" : isUra ? "bg-rose-950 text-rose-200 border border-rose-700/50" : "bg-slate-800 text-amber-300"}`,
+												children: isUra ? `裏${info.floor}F` : `${info.floor}F`
 											}),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 border border-slate-700 text-slate-300",
 												children: info.enemyRarity === "INFINITY" ? "INF" : info.enemyRarity
 											}),
 											info.isFinalBoss && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-												className: "text-[10px] font-black text-rose-300 flex items-center gap-1",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flame, { className: "w-3 h-3" }), " 専用UI・最凶覇竜"]
+												className: "text-[10px] font-black text-yellow-300 flex items-center gap-1",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-3 h-3" }),
+													" 限定武器: ",
+													info.rewardWeaponName
+												]
 											}),
 											info.isBossFloor && !info.isFinalBoss && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 												className: "text-[10px] font-bold text-[#f0d896] flex items-center gap-1",
@@ -29681,9 +30123,9 @@ var DungeonView = ({ hunter, onStartFloor }) => {
 								disabled: !isUnlocked,
 								onClick: () => {
 									sound.playClick();
-									onStartFloor(info.floor);
+									onStartFloor(info.floor, mode);
 								},
-								className: `px-4 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition-all ${!isUnlocked ? "bg-slate-900 text-slate-600 border border-slate-800 cursor-not-allowed" : info.isFinalBoss ? "bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white shadow-lg" : "bg-amber-400 hover:bg-amber-300 text-slate-950 shadow"}`,
+								className: `px-4 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 shrink-0 transition-all ${!isUnlocked ? "bg-slate-900 text-slate-600 border border-slate-800 cursor-not-allowed" : info.isFinalBoss || isUra ? "bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white shadow-lg" : "bg-amber-400 hover:bg-amber-300 text-slate-950 shadow"}`,
 								children: [isUnlocked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Swords, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isUnlocked ? "挑戦" : "未解放" })]
 							})]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -29704,7 +30146,7 @@ var DungeonView = ({ hunter, onStartFloor }) => {
 								]
 							})]
 						})]
-					}, info.floor);
+					}, `${mode}_${info.floor}`);
 				})
 			})
 		]
@@ -33591,7 +34033,8 @@ function createInitialHunter() {
 		claimedRankKey: null,
 		claimedRank1WeekKey: null,
 		releaseBonusClaimed: false,
-		dungeonFloorReached: 1
+		dungeonFloorReached: 1,
+		uraDungeonFloorReached: 1
 	};
 }
 function loadGuestSave() {
@@ -33626,6 +34069,7 @@ function App() {
 	const [battleMonster, setBattleMonster] = (0, import_react.useState)(null);
 	const [activeQuest, setActiveQuest] = (0, import_react.useState)(null);
 	const [activeDungeonFloor, setActiveDungeonFloor] = (0, import_react.useState)(null);
+	const [activeDungeonMode, setActiveDungeonMode] = (0, import_react.useState)("NORMAL");
 	const [isMuted, setIsMuted] = (0, import_react.useState)(false);
 	const [showLoginBonusModal, setShowLoginBonusModal] = (0, import_react.useState)(false);
 	const [showReleaseBonusModal, setShowReleaseBonusModal] = (0, import_react.useState)(false);
@@ -33897,19 +34341,21 @@ function App() {
 		setCurrentTab("battle");
 		showToast(`クエスト出発: ${quest.title}！`);
 	};
-	const handleStartDungeonFloor = (floor) => {
-		const monster = generateDungeonFloorMonster(floor);
+	const handleStartDungeonFloor = (floor, mode = "NORMAL") => {
+		const monster = generateDungeonFloorMonster(floor, mode);
 		sound.playFanfare();
 		setActiveQuest(null);
 		setActiveDungeonFloor(floor);
+		setActiveDungeonMode(mode);
 		setBattleMonster(monster);
 		setCurrentTab("battle");
-		showToast(`深淵百層ダンジョン ${floor}F へ突入！`);
+		showToast(mode === "URA" ? `裏ダンジョン 裏${floor}F（敵5倍）へ突入！` : `深淵百層ダンジョン ${floor}F へ突入！`);
 	};
 	const handleBattleEnd = (result, carvedMaterials, newMonster) => {
 		const completedFloor = activeDungeonFloor;
+		const completedMode = activeDungeonMode;
 		if (result === "VICTORY" || result === "SCOUTED") {
-			const floorInfo = completedFloor ? getDungeonFloorInfo(completedFloor) : null;
+			const floorInfo = completedFloor ? getDungeonFloorInfo(completedFloor, completedMode) : null;
 			const rarity = battleMonster?.rarity || "N";
 			const rewardGold = floorInfo ? floorInfo.rewardGold : rarity === "N" ? 35 : rarity === "UC" ? 80 : rarity === "R" ? 180 : rarity === "SR" ? 400 : rarity === "INFINITY" ? 15e4 : 900;
 			const rewardGems = floorInfo ? floorInfo.rewardGems : rarity === "N" ? 15 : rarity === "UC" ? 30 : rarity === "R" ? 50 : rarity === "INFINITY" ? 5e3 : 100;
@@ -33930,7 +34376,24 @@ function App() {
 			});
 			const updatedRecruited = [...hunter.recruitedMonsters];
 			const updatedPartyIds = [...hunter.activePartyIds];
-			if (result === "SCOUTED" && newMonster) {
+			const updatedOwnedWeapons = [...hunter.ownedWeapons];
+			let unlockedExclusiveName = null;
+			if (completedFloor === 100) {
+				const rewardName = completedMode === "URA" ? "6ちゃんソード" : "魔の双剣・テンペスト";
+				const template = WEAPONS_DATABASE.find((w) => w.name === rewardName);
+				if (template) {
+					const uniqueReward = {
+						...template,
+						id: `${template.id}_dg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+					};
+					updatedOwnedWeapons.push(uniqueReward);
+					unlockedExclusiveName = rewardName;
+				}
+			}
+			if (unlockedExclusiveName) {
+				sound.playFanfare();
+				showToast(completedMode === "URA" ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 5000)」を入手！` : `100F完全制覇！限定武器「${unlockedExclusiveName}」を入手！`);
+			} else if (result === "SCOUTED" && newMonster) {
 				const uniquePet = {
 					...newMonster,
 					id: `${newMonster.id}_${Date.now()}`
@@ -33938,21 +34401,27 @@ function App() {
 				updatedRecruited.push(uniquePet);
 				if (updatedPartyIds.length < 3) updatedPartyIds.push(uniquePet.id);
 				showToast(`✨ ${uniquePet.name} をスカウト！ 魔物編成で武器・防具をD&D装備できます！`);
-			} else if (completedFloor) showToast(`🏰 ${completedFloor}F 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
-			else showToast(`クリア！ 報酬 ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} と自動剥ぎ取り素材を獲得！`);
+			} else if (completedFloor) {
+				const prefix = completedMode === "URA" ? `裏${completedFloor}F` : `${completedFloor}F`;
+				showToast(`🏰 ${prefix} 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
+			} else showToast(`クリア！ 報酬 ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} と自動剥ぎ取り素材を獲得！`);
 			const newClearedIds = activeQuest && !hunter.clearedQuestIds.includes(activeQuest.id) ? [...hunter.clearedQuestIds, activeQuest.id] : hunter.clearedQuestIds;
 			const currentReached = hunter.dungeonFloorReached || 1;
-			const nextFloorReached = completedFloor ? Math.min(100, Math.max(currentReached, completedFloor + 1)) : currentReached;
+			const currentUraReached = hunter.uraDungeonFloorReached || 1;
+			const nextFloorReached = completedFloor && completedMode === "NORMAL" ? Math.min(100, Math.max(currentReached, completedFloor + 1)) : currentReached;
+			const nextUraReached = completedFloor && completedMode === "URA" ? Math.min(100, Math.max(currentUraReached, completedFloor + 1)) : currentUraReached;
 			setHunter((prev) => ({
 				...prev,
 				gold: prev.gold + rewardGold,
 				gems: prev.gems + rewardGems,
 				tension: 0,
+				ownedWeapons: updatedOwnedWeapons,
 				activePartyIds: updatedPartyIds,
 				recruitedMonsters: updatedRecruited,
 				inventory: updatedInv,
 				clearedQuestIds: newClearedIds,
-				dungeonFloorReached: nextFloorReached
+				dungeonFloorReached: nextFloorReached,
+				uraDungeonFloorReached: nextUraReached
 			}));
 		} else {
 			showToast("力尽きてしまった……キャンプで態勢を整えました。");
@@ -37220,6 +37689,26 @@ function App() {
     }
   }
 
+  .border-rose-400\/70 {
+    border-color: #ff667fb3;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-rose-400\/70 {
+      border-color: color-mix(in oklab, var(--color-rose-400) 70%, transparent);
+    }
+  }
+
+  .border-rose-400\/75 {
+    border-color: #ff667fbf;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-rose-400\/75 {
+      border-color: color-mix(in oklab, var(--color-rose-400) 75%, transparent);
+    }
+  }
+
   .border-rose-400\/80 {
     border-color: #ff667fcc;
   }
@@ -37254,6 +37743,16 @@ function App() {
     }
   }
 
+  .border-rose-500\/50 {
+    border-color: #ff235780;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-rose-500\/50 {
+      border-color: color-mix(in oklab, var(--color-rose-500) 50%, transparent);
+    }
+  }
+
   .border-rose-500\/60 {
     border-color: #ff235799;
   }
@@ -37261,6 +37760,16 @@ function App() {
   @supports (color: color-mix(in lab, red, red)) {
     .border-rose-500\/60 {
       border-color: color-mix(in oklab, var(--color-rose-500) 60%, transparent);
+    }
+  }
+
+  .border-rose-500\/70 {
+    border-color: #ff2357b3;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-rose-500\/70 {
+      border-color: color-mix(in oklab, var(--color-rose-500) 70%, transparent);
     }
   }
 
@@ -38672,6 +39181,16 @@ function App() {
     background-color: var(--color-rose-950);
   }
 
+  .bg-rose-950\/25 {
+    background-color: #4d021840;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-rose-950\/25 {
+      background-color: color-mix(in oklab, var(--color-rose-950) 25%, transparent);
+    }
+  }
+
   .bg-rose-950\/35 {
     background-color: #4d021859;
   }
@@ -39092,6 +39611,11 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .from-\[\#23050d\] {
+    --tw-gradient-from: #23050d;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .from-\[\#080706\]\/80 {
     --tw-gradient-from: oklab(12.9534% .00121512 .00330848 / .8);
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -39099,6 +39623,16 @@ function App() {
 
   .from-\[\#231015\] {
     --tw-gradient-from: #231015;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .from-\[\#240717\] {
+    --tw-gradient-from: #240717;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .from-\[\#340712\] {
+    --tw-gradient-from: #340712;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -39996,6 +40530,12 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .via-\[\#1b0624\] {
+    --tw-gradient-via: #1b0624;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
   .via-\[\#3a2c12\] {
     --tw-gradient-via: #3a2c12;
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
@@ -40008,8 +40548,20 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
 
+  .via-\[\#12041c\] {
+    --tw-gradient-via: #12041c;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
   .via-\[\#080706\]\/55 {
     --tw-gradient-via: oklab(12.9534% .00121512 .00330848 / .55);
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#120412\] {
+    --tw-gradient-via: #120412;
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
@@ -40287,6 +40839,12 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
 
+  .via-rose-500 {
+    --tw-gradient-via: var(--color-rose-500);
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
   .via-rose-700 {
     --tw-gradient-via: var(--color-rose-700);
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
@@ -40434,6 +40992,11 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
 
+  .to-\[\#0a0410\] {
+    --tw-gradient-to: #0a0410;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .to-\[\#0e0c07\] {
     --tw-gradient-to: #0e0c07;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -40441,6 +41004,11 @@ function App() {
 
   .to-\[\#0f080b\] {
     --tw-gradient-to: #0f080b;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .to-\[\#1a1409\] {
+    --tw-gradient-to: #1a1409;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -41717,6 +42285,16 @@ function App() {
     color: var(--color-rose-200);
   }
 
+  .text-rose-200\/80 {
+    color: #ffccd3cc;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .text-rose-200\/80 {
+      color: color-mix(in oklab, var(--color-rose-200) 80%, transparent);
+    }
+  }
+
   .text-rose-300 {
     color: var(--color-rose-300);
   }
@@ -42196,6 +42774,16 @@ function App() {
     }
   }
 
+  .shadow-rose-950\/40 {
+    --tw-shadow-color: #4d021866;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .shadow-rose-950\/40 {
+      --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-rose-950) 40%, transparent) var(--tw-shadow-alpha), transparent);
+    }
+  }
+
   .shadow-rose-950\/60 {
     --tw-shadow-color: #4d021899;
   }
@@ -42421,6 +43009,12 @@ function App() {
 
   .drop-shadow-\[0_0_8px_rgba\(34\,211\,238\,0\.85\)\] {
     --tw-drop-shadow-size: drop-shadow(0 0 8px var(--tw-drop-shadow-color, #22d3eed9));
+    --tw-drop-shadow: var(--tw-drop-shadow-size);
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
+  }
+
+  .drop-shadow-\[0_0_12px_rgba\(244\,63\,94\,0\.65\)\] {
+    --tw-drop-shadow-size: drop-shadow(0 0 12px var(--tw-drop-shadow-color, #f43f5ea6));
     --tw-drop-shadow: var(--tw-drop-shadow-size);
     filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
@@ -42750,6 +43344,16 @@ function App() {
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:border-purple-500\/70:hover {
         border-color: color-mix(in oklab, var(--color-purple-500) 70%, transparent);
+      }
+    }
+
+    .hover\:border-rose-500\/40:hover {
+      border-color: #ff235766;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:border-rose-500\/40:hover {
+        border-color: color-mix(in oklab, var(--color-rose-500) 40%, transparent);
       }
     }
 

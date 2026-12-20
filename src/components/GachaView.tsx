@@ -52,7 +52,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
     if (activeBanner === 'WEAPON') {
       return WEAPONS_DATABASE
-        .filter(w => JACKPOT_RARITIES.includes(w.rarity))
+        .filter(w => !w.isDungeonExclusive && JACKPOT_RARITIES.includes(w.rarity))
         .sort((a, b) => rankOrder[a.rarity] - rankOrder[b.rarity] || b.atk - a.atk)
         .slice(0, 8)
         .map(w => ({ id: w.id, name: w.name, type: 'WEAPON', rarity: w.rarity, itemData: w }));
@@ -120,8 +120,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
         if (rarity === 'GOD' || rarity === 'GOD+' || rarity === 'INFINITY') hasGod = true;
 
         if (activeBanner === 'WEAPON') {
-          const pool = WEAPONS_DATABASE.filter(w => w.rarity === rarity);
-          const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE[0];
+          const pool = WEAPONS_DATABASE.filter(w => !w.isDungeonExclusive && w.rarity === rarity);
+          const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE.find(w => !w.isDungeonExclusive) || WEAPONS_DATABASE[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'WEAPON', rarity, itemData: chosen });
           onObtainWeapon(chosen);
           if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
@@ -197,7 +197,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           }`}
         >
           <Sword className="w-4 h-4" />
-          <span>武器召喚 (全{WEAPONS_DATABASE.length}種)</span>
+          <span>武器召喚 (全{WEAPONS_DATABASE.filter(w => !w.isDungeonExclusive).length}種)</span>
         </button>
 
         <button

@@ -27,11 +27,12 @@ import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, 
 import {
   MONSTERS_DATABASE,
   QUESTS_DATABASE,
+  WEAPONS_DATABASE,
   INITIAL_STARTER_WEAPON,
   INITIAL_STARTER_ARMOR,
   INITIAL_INVENTORY,
 } from './data/gameData';
-import { generateDungeonFloorMonster, getDungeonFloorInfo, DUNGEON_MAX_FLOOR } from './data/dungeonData';
+import { generateDungeonFloorMonster, getDungeonFloorInfo, DUNGEON_MAX_FLOOR, DungeonMode } from './data/dungeonData';
 import { useOnlineSync } from './utils/useOnlineSync';
 import { sound } from './utils/audio';
 
@@ -88,6 +89,7 @@ function createInitialHunter(): HunterState {
     claimedRank1WeekKey: null,
     releaseBonusClaimed: false,
     dungeonFloorReached: 1,
+    uraDungeonFloorReached: 1,
   };
 }
 
@@ -155,6 +157,7 @@ export default function App() {
   const [battleMonster, setBattleMonster] = useState<Monster | null>(null);
   const [activeQuest, setActiveQuest] = useState<Quest | null>(null);
   const [activeDungeonFloor, setActiveDungeonFloor] = useState<number | null>(null);
+  const [activeDungeonMode, setActiveDungeonMode] = useState<DungeonMode>('NORMAL');
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [showLoginBonusModal, setShowLoginBonusModal] = useState<boolean>(false);
   const [showReleaseBonusModal, setShowReleaseBonusModal] = useState<boolean>(false);
@@ -460,14 +463,19 @@ export default function App() {
     showToast(`クエスト出発: ${quest.title}！`);
   };
 
-  const handleStartDungeonFloor = (floor: number) => {
-    const monster = generateDungeonFloorMonster(floor);
+  const handleStartDungeonFloor = (floor: number, mode: DungeonMode = 'NORMAL') => {
+    const monster = generateDungeonFloorMonster(floor, mode);
     sound.playFanfare();
     setActiveQuest(null);
     setActiveDungeonFloor(floor);
+    setActiveDungeonMode(mode);
     setBattleMonster(monster);
     setCurrentTab('battle');
-    showToast(`深淵百層ダンジョン ${floor}F へ突入！`);
+    showToast(
+      mode === 'URA'
+        ? `裏ダンジョン 裏${floor}F（敵5倍）へ突入！`
+        : `深淵百層ダンジョン ${floor}F へ突入！`
+    );
   };
 
   const handleBattleEnd = (
@@ -476,9 +484,10 @@ export default function App() {
     newMonster?: Monster
   ) => {
     const completedFloor = activeDungeonFloor;
+    const completedMode = activeDungeonMode;
 
     if (result === 'VICTORY' || result === 'SCOUTED') {
-      const floorInfo = completedFloor ? getDungeonFloorInfo(completedFloor) : null;
+      const floorInfo = completedFloor ? getDungeonFloorInfo(completedFloor, completedMode) : null;
       const rarity = battleMonster?.rarity || 'N';
       const rewardGold = floorInfo
         ? floorInfo.rewardGold
@@ -509,7 +518,29 @@ export default function App() {
       const updatedRecruited = [...hunter.recruitedMonsters];
       const updatedPartyIds = [...hunter.activePartyIds];
 
-      if (result === 'SCOUTED' && newMonster) {
+      const updatedOwnedWeapons = [...hunter.ownedWeapons];
+      let unlockedExclusiveName: string | null = null;
+      if (completedFloor === DUNGEON_MAX_FLOOR) {
+        const rewardName = completedMode === 'URA' ? '6ちゃんソード' : '魔の双剣・テンペスト';
+        const template = WEAPONS_DATABASE.find(w => w.name === rewardName);
+        if (template) {
+          const uniqueReward: Weapon = {
+            ...template,
+            id: `${template.id}_dg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          };
+          updatedOwnedWeapons.push(uniqueReward);
+          unlockedExclusiveName = rewardName;
+        }
+      }
+
+      if (unlockedExclusiveName) {
+        sound.playFanfare();
+        showToast(
+          completedMode === 'URA'
+            ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 5000)」を入手！`
+            : `100F完全制覇！限定武器「${unlockedExclusiveName}」を入手！`
+        );
+      } else if (result === 'SCOUTED' && newMonster) {
         const uniquePet: Monster = {
           ...newMonster,
           id: `${newMonster.id}_${Date.now()}`,
@@ -520,7 +551,8 @@ export default function App() {
         }
         showToast(`✨ ${uniquePet.name} をスカウト！ 魔物編成で武器・防具をD&D装備できます！`);
       } else if (completedFloor) {
-        showToast(`🏰 ${completedFloor}F 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
+        const prefix = completedMode === 'URA' ? `裏${completedFloor}F` : `${completedFloor}F`;
+        showToast(`🏰 ${prefix} 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
       } else {
         showToast(`クリア！ 報酬 ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} と自動剥ぎ取り素材を獲得！`);
       }
@@ -530,20 +562,26 @@ export default function App() {
         : hunter.clearedQuestIds;
 
       const currentReached = hunter.dungeonFloorReached || 1;
-      const nextFloorReached = completedFloor
+      const currentUraReached = hunter.uraDungeonFloorReached || 1;
+      const nextFloorReached = completedFloor && completedMode === 'NORMAL'
         ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentReached, completedFloor + 1))
         : currentReached;
+      const nextUraReached = completedFloor && completedMode === 'URA'
+        ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentUraReached, completedFloor + 1))
+        : currentUraReached;
 
       setHunter(prev => ({
         ...prev,
         gold: prev.gold + rewardGold,
         gems: prev.gems + rewardGems,
         tension: 0,
+        ownedWeapons: updatedOwnedWeapons,
         activePartyIds: updatedPartyIds,
         recruitedMonsters: updatedRecruited,
         inventory: updatedInv,
         clearedQuestIds: newClearedIds,
         dungeonFloorReached: nextFloorReached,
+        uraDungeonFloorReached: nextUraReached,
       }));
     } else {
       showToast('力尽きてしまった……キャンプで態勢を整えました。');

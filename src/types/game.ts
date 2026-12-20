@@ -76,6 +76,7 @@ export interface Weapon {
   iconSymbol: string;
   isCraftable: boolean;
   isGachaExclusive?: boolean;
+  isDungeonExclusive?: boolean;
   isSynthesized?: boolean;
 }
 
@@ -304,6 +305,7 @@ export interface HunterState {
   claimedRank1WeekKey?: string | null;
   releaseBonusClaimed?: boolean;
   dungeonFloorReached?: number;
+  uraDungeonFloorReached?: number;
 }
 
 export type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK' | 'BLESSING';

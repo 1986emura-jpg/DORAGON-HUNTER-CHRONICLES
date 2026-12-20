@@ -1,0 +1,219 @@
+{
+  "accounts": {
+    "あか": {
+      "name": "あか",
+      "nameKey": "あか",
+      "passwordHash": "14f8cb6976178211275b55478efaf8b687dc49ae2f99b005f684f719acb6cf441891f50701b6916086cf0d1f0df2a7009492d231d6b08a353843112b823d6ad4",
+      "salt": "75bc49d679e18d8f094fc87a6c888591",
+      "hunterState": {
+        "name": "あか",
+        "hr": 1,
+        "level": 1,
+        "exp": 0,
+        "maxExp": 40,
+        "hp": 45,
+        "maxHp": 45,
+        "mp": 15,
+        "maxMp": 15,
+        "baseAtk": 5,
+        "baseDef": 3,
+        "baseSpd": 4,
+        "tension": 0,
+        "gold": 10030,
+        "gems": 1600,
+        "equippedWeapon": {
+          "id": "w_starter_stick",
+          "name": "木の棒",
+          "type": "STICK",
+          "typeName": "棒",
+          "rarity": "N",
+          "level": 1,
+          "maxLevel": 10,
+          "limitBreak": 0,
+          "atk": 3,
+          "spd": 1,
+          "element": "NONE",
+          "elementPower": 0,
+          "requiredMaterials": [],
+          "cost": 0,
+          "description": "道端で拾ったただの木の棒。弱小モンスターを叩く程度なら使える。",
+          "iconSymbol": "hardware",
+          "isCraftable": false
+        },
+        "equippedArmor": {
+          "id": "a_starter_cloth",
+          "name": "ボロの布服",
+          "rarity": "N",
+          "level": 1,
+          "maxLevel": 10,
+          "limitBreak": 0,
+          "def": 2,
+          "spd": 0,
+          "resistances": {},
+          "setSkill": "なし（初期装備）",
+          "requiredMaterials": [],
+          "cost": 0,
+          "description": "着古した破れかけの布服。防御力は微々たるものだが、裸よりはマシ。",
+          "isCraftable": false
+        },
+        "equippedSkills": [],
+        "ownedWeapons": [
+          {
+            "id": "w_starter_stick",
+            "name": "木の棒",
+            "type": "STICK",
+            "typeName": "棒",
+            "rarity": "N",
+            "level": 1,
+            "maxLevel": 10,
+            "limitBreak": 0,
+            "atk": 3,
+            "spd": 1,
+            "element": "NONE",
+            "elementPower": 0,
+            "requiredMaterials": [],
+            "cost": 0,
+            "description": "道端で拾ったただの木の棒。弱小モンスターを叩く程度なら使える。",
+            "iconSymbol": "hardware",
+            "isCraftable": false
+          }
+        ],
+        "ownedArmors": [
+          {
+            "id": "a_starter_cloth",
+            "name": "ボロの布服",
+            "rarity": "N",
+            "level": 1,
+            "maxLevel": 10,
+            "limitBreak": 0,
+            "def": 2,
+            "spd": 0,
+            "resistances": {},
+            "setSkill": "なし（初期装備）",
+            "requiredMaterials": [],
+            "cost": 0,
+            "description": "着古した破れかけの布服。防御力は微々たるものだが、裸よりはマシ。",
+            "isCraftable": false
+          }
+        ],
+        "ownedSkills": [],
+        "ownedUniqueSkills": [
+          {
+            "id": "usk_own_1797767697499_50024f",
+            "name": "氷の平静",
+            "rarity": "UC",
+            "element": "ICE",
+            "category": "SUPPORT",
+            "atkBonus": 7,
+            "defBonus": 12,
+            "spdBonus": 4,
+            "hpBonus": 52,
+            "critBonus": 2,
+            "dropBonus": 2,
+            "expBonus": 3,
+            "damageMult": 1.05,
+            "description": "動じない心が防御と会心を支える。",
+            "isUniqueSkill": true
+          }
+        ],
+        "equippedUniqueSkill": {
+          "id": "usk_own_1797767697499_50024f",
+          "name": "氷の平静",
+          "rarity": "UC",
+          "element": "ICE",
+          "category": "SUPPORT",
+          "atkBonus": 7,
+          "defBonus": 12,
+          "spdBonus": 4,
+          "hpBonus": 52,
+          "critBonus": 2,
+          "dropBonus": 2,
+          "expBonus": 3,
+          "damageMult": 1.05,
+          "description": "動じない心が防御と会心を支える。",
+          "isUniqueSkill": true
+        },
+        "activePartyIds": [],
+        "recruitedMonsters": [],
+        "inventory": [
+          {
+            "id": "item_herb",
+            "name": "やくそう",
+            "count": 3,
+            "type": "HEAL",
+            "effectPower": 50,
+            "description": "HPを50回復する基本の野草。",
+            "sellPrice": 5
+          },
+          {
+            "id": "item_scout_orb",
+            "name": "スカウトオーブ",
+            "count": 3,
+            "type": "BALL",
+            "effectPower": 30,
+            "description": "モンスターを仲間に引き寄せる魔導球。",
+            "sellPrice": 20
+          },
+          {
+            "id": "item_steak",
+            "name": "こんがり肉",
+            "count": 1,
+            "type": "BUFF",
+            "effectPower": 20,
+            "description": "テンションを1段階引き上げる。",
+            "sellPrice": 25
+          }
+        ],
+        "tactic": "AGGRESSIVE",
+        "clearedQuestIds": [],
+        "currentJobId": "WARRIOR",
+        "jobHrs": {
+          "WARRIOR": 1
+        },
+        "subWeapon": null,
+        "claimedRankKey": null,
+        "claimedRank1WeekKey": null,
+        "releaseBonusClaimed": true,
+        "dungeonFloorReached": 1
+      },
+      "pendingGold": 0,
+      "pendingGems": 0,
+      "createdAt": 1797767697499,
+      "updatedAt": 1797767706209,
+      "pvpPoints": 1000,
+      "pvpWins": 0,
+      "pvpLosses": 0
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_welcome_1797768524621",
+      "senderName": "ギルドマスター",
+      "senderHr": 99,
+      "text": "データを初期化しました（登録済みアカウントは保持されています）。アカウント登録で「リリース特典(10,000G+1,500竜晶石)」と「ランダム固有スキル(200種)」を受け取れます！",
+      "timestamp": 1797768524621,
+      "isSystem": true,
+      "source": "CHAT",
+      "room": "ALL"
+    }
+  ],
+  "market": [],
+  "friends": {},
+  "friendRequests": [],
+  "pvpLogs": [],
+  "rankingSeason": {
+    "seasonId": "S1_2026-12-20",
+    "startedAt": 1797768524621,
+    "endsAt": 1798373324621,
+    "settledWinner": null
+  },
+  "pvpSeason": {
+    "seasonId": "PVP1_2026-12-20",
+    "startedAt": 1797768524621,
+    "endsAt": 1798373324621,
+    "settledWinners": [],
+    "settledAt": null
+  },
+  "guilds": [],
+  "guildBattleLogs": []
+}

@@ -84,21 +84,25 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
     });
   };
 
+  // Strictly exclude limited/exclusive items from craftable filtering
+  const isTrulyCraftable = (item: { isCraftable: boolean; isGachaExclusive?: boolean; isDungeonExclusive?: boolean }) =>
+    Boolean(item.isCraftable && !item.isGachaExclusive && !item.isDungeonExclusive);
+
   // Filtered lists
   const filteredWeapons = WEAPONS_DATABASE.filter(w => {
-    if (onlyCraftable && !w.isCraftable) return false;
+    if (onlyCraftable && !isTrulyCraftable(w)) return false;
     if (filterType !== 'ALL' && w.type !== filterType) return false;
     if (filterRarity !== 'ALL' && w.rarity !== filterRarity) return false;
     return true;
   });
 
   const filteredArmors = ARMORS_DATABASE.filter(a => {
-    if (onlyCraftable && !a.isCraftable) return false;
+    if (onlyCraftable && !isTrulyCraftable(a)) return false;
     if (filterRarity !== 'ALL' && a.rarity !== filterRarity) return false;
     return true;
   });
 
-  const craftableWeaponsCount = WEAPONS_DATABASE.filter(w => w.isCraftable).length;
+  const craftableWeaponsCount = WEAPONS_DATABASE.filter(isTrulyCraftable).length;
   const hintSources = dropHintMat ? getMonstersDroppingMaterial(dropHintMat).slice(0, 6) : [];
 
   return (
@@ -260,7 +264,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
         {tab === 'WEAPONS' &&
           filteredWeapons.map(weapon => {
             const isEquipped = hunter.equippedWeapon.id === weapon.id;
-            const craftable = weapon.isCraftable && canCraft(weapon.requiredMaterials, weapon.cost);
+            const isOwned = hunter.ownedWeapons.some(w => w.id === weapon.id);
+            const trulyCraftable = isTrulyCraftable(weapon);
+            const craftable = trulyCraftable && canCraft(weapon.requiredMaterials, weapon.cost);
             const diff = getForgeDifficulty(weapon.rarity);
 
             return (
@@ -300,8 +306,10 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                     <div className="mt-2.5 pt-2 border-t border-slate-800/80 space-y-1">
                       <div className="text-[10px] font-bold text-slate-400">生産素材・費用 (タップで入手先):</div>
                       <div className="flex flex-wrap gap-1.5">
-                        {!weapon.isCraftable ? (
-                          <span className="text-[10px] text-amber-400 font-bold">ガチャ限定召喚アイテム</span>
+                        {weapon.isDungeonExclusive ? (
+                          <span className="text-[10px] text-rose-400 font-bold">ダンジョン限定武器（生産不可）</span>
+                        ) : !trulyCraftable ? (
+                          <span className="text-[10px] text-amber-400 font-bold">ガチャ限定武器（生産不可）</span>
                         ) : weapon.requiredMaterials.length === 0 ? (
                           <span className="text-[10px] text-slate-500 font-mono">初期装備</span>
                         ) : (
@@ -338,7 +346,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                       <Check className="w-4 h-4" />
                       <span>現在装備中</span>
                     </div>
-                  ) : weapon.isCraftable ? (
+                  ) : trulyCraftable ? (
                     <button
                       disabled={!craftable}
                       onClick={() => handleCraftWeapon(weapon)}
@@ -346,16 +354,19 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                     >
                       生産して装備する
                     </button>
-                  ) : (
+                  ) : isOwned ? (
                     <button
                       onClick={() => onUpdateHunter({
                         equippedWeapon: weapon,
-                        ownedWeapons: hunter.ownedWeapons.some(w => w.id === weapon.id) ? hunter.ownedWeapons : [...hunter.ownedWeapons, weapon],
                       })}
                       className="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition-colors shadow"
                     >
                       所持武器として装備する
                     </button>
+                  ) : (
+                    <div className="w-full py-2 bg-slate-950 border border-slate-800 text-slate-500 font-bold text-xs rounded-lg text-center">
+                      {weapon.isDungeonExclusive ? '未所持（ダンジョン限定）' : '未所持（ガチャ限定）'}
+                    </div>
                   )}
                 </div>
               </div>
@@ -365,7 +376,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
         {tab === 'ARMOR' &&
           filteredArmors.map(armor => {
             const isEquipped = hunter.equippedArmor.id === armor.id;
-            const craftable = armor.isCraftable && canCraft(armor.requiredMaterials, armor.cost);
+            const isOwned = hunter.ownedArmors.some(a => a.id === armor.id);
+            const trulyCraftable = isTrulyCraftable(armor);
+            const craftable = trulyCraftable && canCraft(armor.requiredMaterials, armor.cost);
             const diff = getForgeDifficulty(armor.rarity);
 
             return (
@@ -401,8 +414,8 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                     <div className="mt-2.5 pt-2 border-t border-slate-800/80 space-y-1">
                       <div className="text-[10px] font-bold text-slate-400">生産素材・費用 (タップで入手先):</div>
                       <div className="flex flex-wrap gap-1.5">
-                        {!armor.isCraftable ? (
-                          <span className="text-[10px] text-amber-400 font-bold">ガチャ限定防具</span>
+                        {!trulyCraftable ? (
+                          <span className="text-[10px] text-amber-400 font-bold">ガチャ限定防具（生産不可）</span>
                         ) : (
                           armor.requiredMaterials.map((req, idx) => {
                             const playerHas = hunter.inventory.find(i => i.name === req.name)?.count || 0;
@@ -437,7 +450,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                       <Check className="w-4 h-4" />
                       <span>現在装備中</span>
                     </div>
-                  ) : armor.isCraftable ? (
+                  ) : trulyCraftable ? (
                     <button
                       disabled={!craftable}
                       onClick={() => handleCraftArmor(armor)}
@@ -445,16 +458,19 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
                     >
                       生産して装備する
                     </button>
-                  ) : (
+                  ) : isOwned ? (
                     <button
                       onClick={() => onUpdateHunter({
                         equippedArmor: armor,
-                        ownedArmors: hunter.ownedArmors.some(a => a.id === armor.id) ? hunter.ownedArmors : [...hunter.ownedArmors, armor],
                       })}
                       className="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition-colors shadow"
                     >
                       所持防具として装備する
                     </button>
+                  ) : (
+                    <div className="w-full py-2 bg-slate-950 border border-slate-800 text-slate-500 font-bold text-xs rounded-lg text-center">
+                      未所持（ガチャ限定）
+                    </div>
                   )}
                 </div>
               </div>

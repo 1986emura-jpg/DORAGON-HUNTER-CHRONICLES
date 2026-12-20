@@ -43,6 +43,7 @@ export function generate300Weapons(): Weapon[] {
   // Flagship, INFINITY (INF), GOD+, GOD, SEC, LR & new weapon types (Pure Japanese names)
   const SPECIAL_WEAPONS: Array<Partial<Weapon> & { name: string; type: WeaponType; rarity: Rarity; atk: number; spd: number; elem: ElementType }> = [
     // INFINITY (INF) — Supreme pinnacle tier
+    { name: '6ちゃんソード', type: 'LONGSWORD', rarity: 'INFINITY', atk: 5000, spd: 666, elem: 'DRAGON', isDungeonExclusive: true, isCraftable: false, description: '裏ダンジョン最深部「裏100F」を制した者のみが手にする究極の覇王剣。紅蓮と蒼雷の竜紋を宿し、一振りで次元ごと両断する絶対の刃（ATK 5000）。' },
     { name: '魔の双剣・テンペスト', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 1950, spd: 350, elem: 'THUNDER', isGachaExclusive: true, description: '嵐と魔雷を自在に操る禁忌の双魔剣。通常の双剣とは隔絶した旋風の魔刃が、あらゆる敵を瞬時に斬り刻む。' },
     { name: '虚空神刀・無窮', type: 'KATANA', rarity: 'INFINITY', atk: 1888, spd: 260, elem: 'DARK', isGachaExclusive: true, description: '無限の次元を断ち切る極細の神刀。一閃で空間ごと斬り裂き、常時会心が極まる究極の一振り。' },
     { name: '創滅双魔剣・無限回廊', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 1777, spd: 320, elem: 'DRAGON', isGachaExclusive: true, description: '創世と終焉の魔力を宿した対の細身魔剣。双剣の魔剣として無限の連撃を叩き込む。' },
@@ -53,7 +54,7 @@ export function generate300Weapons(): Weapon[] {
     { name: '終焉破滅大剣 アポカリプス', type: 'GREATSWORD', rarity: 'GOD+', atk: 1050, spd: 80, elem: 'DRAGON', isGachaExclusive: true, description: '星を喰らう終焉古龍の角から削られた最大最強の大剣。一撃で山河を消滅させる。' },
     { name: '神断妖刀・天叢雲', type: 'KATANA', rarity: 'GOD+', atk: 1020, spd: 195, elem: 'THUNDER', isGachaExclusive: true, description: '神話の雷を纏う細身の霊刀。抜き打ちの一閃が光速で敵を貫く。' },
     { name: '深淵双魔剣・エクリプス', type: 'DUAL_MAGIC', rarity: 'GOD+', atk: 960, spd: 230, elem: 'DARK', isGachaExclusive: true, description: '闇と星光を宿す双剣の魔剣。魔力斬撃が絶え間なく敵を削る。' },
-    { name: 'マスターソード', type: 'LONGSWORD', rarity: 'GOD+', atk: 980, spd: 165, elem: 'HOLY', isGachaExclusive: true, isCraftable: true, description: '退魔の光を宿す伝説の聖剣。邪悪な竜を討つたびに神聖な輝きを増す。' },
+    { name: 'マスターソード', type: 'LONGSWORD', rarity: 'GOD+', atk: 980, spd: 165, elem: 'HOLY', isGachaExclusive: true, isCraftable: false, description: '退魔の光を宿す伝説の聖剣。邪悪な竜を討つたびに神聖な輝きを増す。' },
 
     // GOD
     { name: '聖剣 ロトの剣・真打', type: 'SWORD_SHIELD', rarity: 'GOD', atk: 680, spd: 90, elem: 'HOLY', isGachaExclusive: true, description: '天界の光を完全解放した伝説の大勇者の剣。' },
@@ -129,8 +130,9 @@ export function generate300Weapons(): Weapon[] {
         : [],
       description: spec.description || '',
       iconSymbol: wt.icon,
-      isCraftable: spec.isCraftable || false,
+      isCraftable: Boolean(spec.isCraftable && !spec.isGachaExclusive && !spec.isDungeonExclusive),
       isGachaExclusive: spec.isGachaExclusive || false,
+      isDungeonExclusive: spec.isDungeonExclusive || false,
     });
   });
 

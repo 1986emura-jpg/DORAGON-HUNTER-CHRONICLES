@@ -53,6 +53,7 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
     size === 'lg' ? 'w-20 h-20' :
     'w-28 h-28';
 
+  const isSixChan = weaponName.includes('6ちゃんソード');
   const isDual = weaponType === 'DUAL_BLADES';
   const isDualMagic = weaponType === 'DUAL_MAGIC';
   const isMagicSword = weaponType === 'MAGIC_SWORD';
@@ -66,6 +67,121 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
   const isBow = weaponType === 'BOW';
   const isHorn = weaponType === 'HUNTING_HORN';
   const isStick = weaponType === 'STICK';
+
+  if (isSixChan) {
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        className={`${dims} overflow-visible drop-shadow-[0_0_12px_rgba(244,63,94,0.65)] ${className}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id={`six_aura_${uid}`} cx="50%" cy="48%" r="50%">
+            <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.65" />
+            <stop offset="50%" stopColor="#7c3aed" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`six_blade_${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="22%" stopColor="#fecdd3" />
+            <stop offset="52%" stopColor="#1e1b4b" />
+            <stop offset="82%" stopColor="#09090b" />
+            <stop offset="100%" stopColor="#e11d48" />
+          </linearGradient>
+          <linearGradient id={`six_edge_l_${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="45%" stopColor="#f43f5e" />
+            <stop offset="100%" stopColor="#be123c" />
+          </linearGradient>
+          <linearGradient id={`six_edge_r_${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#e0f2fe" />
+            <stop offset="50%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#7e22ce" />
+          </linearGradient>
+          <linearGradient id={`six_gold_${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#fde047" />
+            <stop offset="50%" stopColor="#fb7185" />
+            <stop offset="100%" stopColor="#f59e0b" />
+          </linearGradient>
+        </defs>
+
+        {/* Imperial radiating aura + rune ring */}
+        <circle cx="50" cy="50" r="46" fill={`url(#six_aura_${uid})`} />
+        <circle cx="50" cy="50" r="37" fill="none" stroke="#f43f5e" strokeWidth="0.7" strokeDasharray="4 4" opacity="0.55" />
+        <circle cx="50" cy="50" r="31" fill="none" stroke="#38bdf8" strokeWidth="0.6" strokeDasharray="2 5" opacity="0.5" />
+
+        {/* Twin energy arcs */}
+        <path d="M18 32 Q42 8 76 16" fill="none" stroke="#fb7185" strokeWidth="1.2" opacity="0.75" strokeLinecap="round" />
+        <path d="M84 68 Q58 90 26 80" fill="none" stroke="#22d3ee" strokeWidth="1.1" opacity="0.7" strokeLinecap="round" />
+
+        <g transform="rotate(42 50 50)">
+          {/* Jagged outer plasma wings near blade base */}
+          <path d="M40 44 L34 26 L43 34 L45 58 Z" fill="#f43f5e" opacity="0.88" />
+          <path d="M60 44 L66 26 L57 34 L55 58 Z" fill="#22d3ee" opacity="0.88" />
+
+          {/* Main colossal razor obsidian blade */}
+          <path
+            d="M50 0 L59.5 19 L56.8 61 L43.2 61 L40.5 19 Z"
+            fill={`url(#six_blade_${uid})`}
+            stroke="#020617"
+            strokeWidth="1"
+          />
+          {/* Left crimson blazing edge */}
+          <path
+            d="M50 0 L40.5 19 L43.2 61 L46.2 61 L44 21 Z"
+            fill={`url(#six_edge_l_${uid})`}
+          />
+          {/* Right cyber-cyan lightning edge */}
+          <path
+            d="M50 0 L59.5 19 L56.8 61 L53.8 61 L56 21 Z"
+            fill={`url(#six_edge_r_${uid})`}
+          />
+          {/* Center lightning spine */}
+          <path d="M50 2 L50 58" stroke="#ffffff" strokeWidth="1.4" opacity="0.95" />
+          <path d="M50 12 L52.2 20 L48.5 29 L51.5 39 L49 48" fill="none" stroke="#fef08a" strokeWidth="1.2" opacity="0.9" />
+
+          {/* Glowing imperial winged crown crossguard */}
+          <path
+            d="M21 54 L34 61 L43 58 L57 58 L66 61 L79 54 L71 68 L58 66 L50 74 L42 66 L29 68 Z"
+            fill={`url(#six_gold_${uid})`}
+            stroke="#1e0b14"
+            strokeWidth="1.1"
+          />
+          {/* Horned crown spikes on guard */}
+          <polygon points="34,58 31,47 40,56" fill="#fde047" stroke="#0f172a" strokeWidth="0.6" />
+          <polygon points="66,58 69,47 60,56" fill="#38bdf8" stroke="#0f172a" strokeWidth="0.6" />
+
+          {/* Center blazing emblem jewel with "6" */}
+          <polygon points="50,53 59,62 50,72 41,62" fill="#09090b" stroke="#fde047" strokeWidth="1.5" />
+          <text
+            x="50"
+            y="66.2"
+            textAnchor="middle"
+            fill="#fef08a"
+            fontSize="11.5"
+            fontWeight="900"
+            fontFamily="monospace"
+            transform="rotate(-42 50 62.5)"
+          >
+            6
+          </text>
+
+          {/* Wrapped dragon-scale grip */}
+          <rect x="47.2" y="72" width="5.6" height="20" rx="1.4" fill="#09090b" stroke="#f43f5e" strokeWidth="0.9" />
+          <path d="M47.2 76 L52.8 79 M52.8 76 L47.2 79 M47.2 82 L52.8 85 M52.8 82 L47.2 85" stroke="#fde047" strokeWidth="0.8" />
+          {/* Spiked royal pommel */}
+          <polygon points="50,90 55.5,95.5 50,101 44.5,95.5" fill={`url(#six_gold_${uid})`} stroke="#0f172a" strokeWidth="0.8" />
+          <circle cx="50" cy="95.5" r="2" fill="#22d3ee" />
+        </g>
+
+        {/* Sparkling energy motes */}
+        <circle cx="24" cy="24" r="1.6" fill="#fef08a" />
+        <circle cx="78" cy="22" r="1.5" fill="#67e8f9" />
+        <circle cx="19" cy="69" r="1.4" fill="#fb7185" />
+        <circle cx="80" cy="76" r="1.6" fill="#fef08a" />
+      </svg>
+    );
+  }
 
   return (
     <svg
