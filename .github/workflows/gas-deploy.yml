@@ -1,0 +1,67 @@
+name: Deploy GAS Files
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'gas/**'
+      - '.github/workflows/gas-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gas-deploy
+  cancel-in-progress: false
+
+jobs:
+  push-to-gas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate required GitHub Secrets
+        env:
+          CLASP_RC_JSON: ${{ secrets.CLASP_RC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASP_RC_JSON" ]; then
+            echo "::error::GitHub Secret CLASP_RC_JSON is not set."
+            exit 1
+          fi
+          if [ -z "$GAS_SCRIPT_ID" ]; then
+            echo "::error::GitHub Secret GAS_SCRIPT_ID is not set."
+            exit 1
+          fi
+
+      - name: Install clasp
+        run: npm install -g @google/clasp
+
+      - name: Write clasp credentials and project config
+        env:
+          CLASP_RC_JSON: ${{ secrets.CLASP_RC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+        run: |
+          umask 077
+          printf '%s' "$CLASP_RC_JSON" > "$HOME/.clasprc.json"
+          node -e '
+            const fs = require("fs");
+            const scriptId = (process.env.GAS_SCRIPT_ID || "").trim();
+            fs.writeFileSync("gas/.clasp.json", JSON.stringify({ scriptId, rootDir: "." }, null, 2));
+          '
+
+      - name: Push gas/ files to Google Apps Script
+        working-directory: gas
+        run: clasp push --force
+
+      - name: Cleanup clasp credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" "gas/.clasp.json"

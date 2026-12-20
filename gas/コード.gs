@@ -86,10 +86,54 @@ function doGet(e) {
     return jsonOut_({ ok: true, ranking: buildTop50Ranking_(readAccountsMap_()) });
   }
 
-  return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('DORAGON HUNTER CHRONICLES')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
+  // 1. GASエディタ内に index.html がある場合はそれをそのまま配信
+  try {
+    return HtmlService.createHtmlOutputFromFile('index')
+      .setTitle('DORAGON HUNTER CHRONICLES')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
+  } catch (_) {
+    // ローカルに index.html が無い場合は GitHub Raw URL から直接読み込む（スマホ完結対応）
+  }
+
+  // 2. スクリプト プロパティ GITHUB_INDEX_URL から index.html を直接読み込む
+  const props = PropertiesService.getScriptProperties();
+  const githubIndexUrl = (props.getProperty('GITHUB_INDEX_URL') || '').trim();
+  if (githubIndexUrl) {
+    if (!/^https:\/\/raw\.githubusercontent\.com\/[^\s]+$/i.test(githubIndexUrl)) {
+      return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px;">GITHUB_INDEX_URL は https://raw.githubusercontent.com/ で始まるURLを指定してください。</p>')
+        .setTitle('設定エラー');
+    }
+    try {
+      const ghToken = (props.getProperty('GITHUB_TOKEN') || '').trim();
+      const fetchOpts = { muteHttpExceptions: true };
+      if (ghToken) {
+        fetchOpts.headers = { Authorization: 'Bearer ' + ghToken };
+      }
+      const res = UrlFetchApp.fetch(githubIndexUrl, fetchOpts);
+      if (res.getResponseCode() >= 200 && res.getResponseCode() < 300) {
+        return HtmlService.createHtmlOutput(res.getContentText('UTF-8'))
+          .setTitle('DORAGON HUNTER CHRONICLES')
+          .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+          .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
+      }
+      return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px;">GitHubからindex.htmlを取得できませんでした (HTTP ' + res.getResponseCode() + ')。</p>')
+        .setTitle('読み込みエラー');
+    } catch (err) {
+      return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px;">GitHub読み込みに失敗しました。URLと公開設定（非公開の場合は GITHUB_TOKEN）を確認してください。</p>')
+        .setTitle('読み込みエラー');
+    }
+  }
+
+  return HtmlService.createHtmlOutput(
+    '<div style="font-family:sans-serif;padding:24px;line-height:1.7;">' +
+    '<h2>DORAGON HUNTER CHRONICLES 初期設定</h2>' +
+    '<p>GASの「プロジェクトの設定」→「スクリプト プロパティ」に、次を登録してください：</p>' +
+    '<ul><li>キー: <b>GITHUB_INDEX_URL</b></li>' +
+    '<li>値: GitHub上の <code>gas/index.html</code> の Raw URL（<code>https://raw.githubusercontent.com/.../gas/index.html</code>）</li></ul>' +
+    '<p>※非公開リポジトリの場合は <b>GITHUB_TOKEN</b> も登録してください。</p>' +
+    '</div>'
+  ).setTitle('DORAGON HUNTER CHRONICLES 初期設定');
 }
 
 function doPost(e) {
