@@ -1,0 +1,928 @@
+import React, { useState } from 'react';
+import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine } from 'lucide-react';
+import { HunterState, Weapon, Armor, Skill, Monster, TacticMode } from '../types/game';
+import { VisualBadge } from './VisualBadge';
+import { SwordVisual } from './SwordVisual';
+import { ExpBar } from './ExpBar';
+import { SynthesisView } from './SynthesisView';
+import { MonsterEquipModal } from './MonsterEquipModal';
+import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
+import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
+import { sound } from '../utils/audio';
+
+interface LoadoutViewProps {
+  hunter: HunterState;
+  onUpdateHunter: (updated: Partial<HunterState>) => void;
+}
+
+type DragPayload = { kind: 'WEAPON'; id: string } | { kind: 'ARMOR'; id: string };
+
+export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter }) => {
+  const [activeTab, setActiveTab] = useState<'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL'>('EQUIP');
+  const [selectedWeaponId, setSelectedWeaponId] = useState<string>(hunter.equippedWeapon.id);
+  const [selectedArmorId, setSelectedArmorId] = useState<string>(hunter.equippedArmor.id);
+  const [selectedSkillId, setSelectedSkillId] = useState<string>(hunter.equippedSkills[0]?.id || hunter.ownedSkills[0]?.id || '');
+  const [notification, setNotification] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const [overSlot, setOverSlot] = useState<'WEAPON' | 'SUB_WEAPON' | 'ARMOR' | null>(null);
+  const [equipModalMonster, setEquipModalMonster] = useState<Monster | null>(null);
+
+  const selectedWeapon = hunter.ownedWeapons.find(w => w.id === selectedWeaponId) || hunter.equippedWeapon;
+  const selectedArmor = hunter.ownedArmors.find(a => a.id === selectedArmorId) || hunter.equippedArmor;
+  const selectedSkill = hunter.ownedSkills.find(s => s.id === selectedSkillId) || hunter.equippedSkills[0] || hunter.ownedSkills[0] || null;
+
+  const notify = (msg: string) => {
+    setNotification(msg);
+    setTimeout(() => setNotification(prev => (prev === msg ? null : prev)), 3500);
+  };
+
+  const activeJob = getJobById(hunter.currentJobId);
+  const eff = getEffectiveHunterStats(hunter);
+  const totalAtk = eff.atk;
+  const totalDef = eff.def;
+  const totalSpd = eff.spd;
+
+  const handleEquipWeapon = (weapon: Weapon) => {
+    // If a companion monster holds this weapon, move it safely to the hunter
+    const nextMonsters = hunter.recruitedMonsters.map(m =>
+      m.equippedWeapon?.id === weapon.id ? { ...m, equippedWeapon: null } : m
+    );
+    const clearSub = hunter.subWeapon?.id === weapon.id ? { subWeapon: null } : {};
+    sound.playSlash(false);
+    onUpdateHunter({ equippedWeapon: weapon, recruitedMonsters: nextMonsters, ...clearSub });
+    setSelectedWeaponId(weapon.id);
+    notify(`「${weapon.name}」をドロップして装備しました！ (ATK+${weapon.atk})`);
+  };
+
+  const handleEquipSubWeapon = (weapon: Weapon) => {
+    if (!activeJob.dualWield) {
+      notify('二刀流は特級職「魔人」でのみ可能です！');
+      return;
+    }
+    if (weapon.id === hunter.equippedWeapon.id) {
+      notify('メイン武器と同じ1本はサブに装備できません！');
+      return;
+    }
+    const nextMonsters = hunter.recruitedMonsters.map(m =>
+      m.equippedWeapon?.id === weapon.id ? { ...m, equippedWeapon: null } : m
+    );
+    sound.playSlash(true);
+    onUpdateHunter({ subWeapon: weapon, recruitedMonsters: nextMonsters });
+    notify(`二刀流サブ武器に「${weapon.name}」を装備しました！ (ATK+${weapon.atk})`);
+  };
+
+  const handleEquipArmor = (armor: Armor) => {
+    const nextMonsters = hunter.recruitedMonsters.map(m =>
+      m.equippedArmor?.id === armor.id ? { ...m, equippedArmor: null } : m
+    );
+    sound.playMagic('heal');
+    onUpdateHunter({ equippedArmor: armor, recruitedMonsters: nextMonsters });
+    setSelectedArmorId(armor.id);
+    notify(`「${armor.name}」をドロップして装備しました！ (DEF+${armor.def})`);
+  };
+
+  const handleDropOnSlot = (slot: 'WEAPON' | 'SUB_WEAPON' | 'ARMOR', e: React.DragEvent) => {
+    e.preventDefault();
+    setOverSlot(null);
+    let payload: DragPayload | null = dragging;
+    if (!payload) {
+      try {
+        payload = JSON.parse(e.dataTransfer.getData('application/json'));
+      } catch {
+        payload = null;
+      }
+    }
+    setDragging(null);
+    if (!payload) return;
+
+    if (slot === 'WEAPON') {
+      if (payload.kind !== 'WEAPON') {
+        notify('武器スロットには武器のみドラッグ＆ドロップできます！');
+        return;
+      }
+      const w = hunter.ownedWeapons.find(x => x.id === payload!.id);
+      if (w) handleEquipWeapon(w);
+    } else if (slot === 'SUB_WEAPON') {
+      if (payload.kind !== 'WEAPON') {
+        notify('サブ武器スロットには武器のみドラッグ＆ドロップできます！');
+        return;
+      }
+      const w = hunter.ownedWeapons.find(x => x.id === payload!.id);
+      if (w) handleEquipSubWeapon(w);
+    } else {
+      if (payload.kind !== 'ARMOR') {
+        notify('防具スロットには防具のみドラッグ＆ドロップできます！');
+        return;
+      }
+      const a = hunter.ownedArmors.find(x => x.id === payload!.id);
+      if (a) handleEquipArmor(a);
+    }
+  };
+
+  const handleToggleSkill = (skill: Skill) => {
+    sound.playClick();
+    const isEquipped = hunter.equippedSkills.some(s => s.id === skill.id);
+    let newSkills = [...hunter.equippedSkills];
+    if (isEquipped) {
+      newSkills = newSkills.filter(s => s.id !== skill.id);
+      notify(`「${skill.name}」をスロットから外しました。`);
+    } else {
+      if (newSkills.length >= 4) newSkills.shift();
+      newSkills.push(skill);
+      notify(`「${skill.name}」を技スロットにセットしました！ (${newSkills.length}/4)`);
+    }
+    onUpdateHunter({ equippedSkills: newSkills });
+  };
+
+  const handleTogglePartyMonster = (monsterId: string) => {
+    sound.playClick();
+    const isActive = hunter.activePartyIds.includes(monsterId);
+    let newParty = [...hunter.activePartyIds];
+    if (isActive) {
+      newParty = newParty.filter(id => id !== monsterId);
+      notify(`オトモ魔物を待機させました。(${newParty.length}/3)`);
+    } else {
+      if (newParty.length >= 3) newParty[2] = monsterId;
+      else newParty.push(monsterId);
+      notify(`オトモ魔物を出撃枠に編成しました！ (${newParty.length}/3)`);
+    }
+    onUpdateHunter({ activePartyIds: newParty });
+  };
+
+  const handleChangeTactic = (tactic: TacticMode) => {
+    sound.playClick();
+    onUpdateHunter({ tactic });
+  };
+
+  const handleLevelUpWeapon = (weapon: Weapon) => {
+    const cost = weapon.level * 100;
+    const upgradeOre = hunter.inventory.find(i => i.type === 'UPGRADE_MAT' && i.count > 0);
+    if (hunter.gold < cost) return notify('所持金（ゴールド）が不足しています！');
+    if (!upgradeOre) return notify('強化素材（強化鉄鉱石または鎧玉）がありません！');
+
+    sound.playSlash(true);
+    const updatedInv = hunter.inventory.map(i =>
+      i.id === upgradeOre.id ? { ...i, count: i.count - 1 } : i
+    );
+    const newAtk = weapon.atk + Math.max(3, Math.floor(weapon.atk * 0.1));
+    const updatedWeapon = { ...weapon, level: weapon.level + 1, atk: newAtk };
+    const updatedOwned = hunter.ownedWeapons.map(w => w.id === weapon.id ? updatedWeapon : w);
+    onUpdateHunter({
+      gold: hunter.gold - cost,
+      inventory: updatedInv,
+      ownedWeapons: updatedOwned,
+      equippedWeapon: hunter.equippedWeapon.id === weapon.id ? updatedWeapon : hunter.equippedWeapon,
+    });
+    notify(`「${weapon.name}」が Lv.${updatedWeapon.level} に強化！（ATK ${newAtk}）`);
+  };
+
+  const handleLimitBreakWeapon = (weapon: Weapon) => {
+    if (weapon.limitBreak >= 5) return notify('すでに最大5凸（完凸）です！');
+    const limitCrystal = hunter.inventory.find(i => i.type === 'LIMIT_MAT' && i.count > 0);
+    const cost = (weapon.limitBreak + 1) * 500;
+    if (hunter.gold < cost || !limitCrystal) return notify('所持金または限界突破素材が不足しています！');
+
+    sound.playFanfare();
+    const updatedInv = hunter.inventory.map(i =>
+      i.id === limitCrystal.id ? { ...i, count: i.count - 1 } : i
+    );
+    const updatedWeapon = {
+      ...weapon,
+      limitBreak: weapon.limitBreak + 1,
+      atk: Math.floor(weapon.atk * 1.25),
+      spd: weapon.spd + 3,
+    };
+    const updatedOwned = hunter.ownedWeapons.map(w => w.id === weapon.id ? updatedWeapon : w);
+    onUpdateHunter({
+      gold: hunter.gold - cost,
+      inventory: updatedInv,
+      ownedWeapons: updatedOwned,
+      equippedWeapon: hunter.equippedWeapon.id === weapon.id ? updatedWeapon : hunter.equippedWeapon,
+    });
+    notify(`大成功！「${weapon.name}」が ${updatedWeapon.limitBreak}凸 に限界突破！`);
+  };
+
+  const handleLevelUpArmor = (armor: Armor) => {
+    const cost = armor.level * 100;
+    const upgradeOre = hunter.inventory.find(i => i.type === 'UPGRADE_MAT' && i.count > 0);
+    if (hunter.gold < cost || !upgradeOre) return notify('所持金または強化素材（鎧玉）が不足しています！');
+
+    sound.playMagic('heal');
+    const updatedInv = hunter.inventory.map(i =>
+      i.id === upgradeOre.id ? { ...i, count: i.count - 1 } : i
+    );
+    const updatedArmor = {
+      ...armor,
+      level: armor.level + 1,
+      def: armor.def + Math.max(3, Math.floor(armor.def * 0.1)),
+    };
+    const updatedOwned = hunter.ownedArmors.map(a => a.id === armor.id ? updatedArmor : a);
+    onUpdateHunter({
+      gold: hunter.gold - cost,
+      inventory: updatedInv,
+      ownedArmors: updatedOwned,
+      equippedArmor: hunter.equippedArmor.id === armor.id ? updatedArmor : hunter.equippedArmor,
+    });
+    notify(`「${armor.name}」が Lv.${updatedArmor.level} に強化！（DEF ${updatedArmor.def}）`);
+  };
+
+  const handleLimitBreakArmor = (armor: Armor) => {
+    if (armor.limitBreak >= 5) return notify('すでに最大5凸（完凸）です！');
+    const limitCrystal = hunter.inventory.find(i => i.type === 'LIMIT_MAT' && i.count > 0);
+    const cost = (armor.limitBreak + 1) * 500;
+    if (hunter.gold < cost || !limitCrystal) return notify('所持金または限界突破素材が不足しています！');
+
+    sound.playFanfare();
+    const updatedInv = hunter.inventory.map(i =>
+      i.id === limitCrystal.id ? { ...i, count: i.count - 1 } : i
+    );
+    const updatedArmor = {
+      ...armor,
+      limitBreak: armor.limitBreak + 1,
+      def: Math.floor(armor.def * 1.25),
+      spd: armor.spd + 2,
+    };
+    const updatedOwned = hunter.ownedArmors.map(a => a.id === armor.id ? updatedArmor : a);
+    onUpdateHunter({
+      gold: hunter.gold - cost,
+      inventory: updatedInv,
+      ownedArmors: updatedOwned,
+      equippedArmor: hunter.equippedArmor.id === armor.id ? updatedArmor : hunter.equippedArmor,
+    });
+    notify(`大成功！「${armor.name}」が ${updatedArmor.limitBreak}凸 に限界突破！`);
+  };
+
+  const handleLimitBreakSkill = (skill: Skill) => {
+    if (skill.limitBreak >= 5) return notify('すでに最大5凸（完凸）です！');
+    const limitCrystal = hunter.inventory.find(i => i.type === 'LIMIT_MAT' && i.count > 0);
+    const cost = (skill.limitBreak + 1) * 600;
+    if (hunter.gold < cost || !limitCrystal) return notify('所持金または限界突破素材が不足しています！');
+
+    sound.playFanfare();
+    const updatedInv = hunter.inventory.map(i =>
+      i.id === limitCrystal.id ? { ...i, count: i.count - 1 } : i
+    );
+    const updatedSkill = {
+      ...skill,
+      limitBreak: skill.limitBreak + 1,
+      power: Math.floor(skill.power * 1.2),
+      mpCost: Math.max(1, skill.mpCost - ((skill.limitBreak + 1) % 2 === 0 ? 1 : 0)),
+    };
+    onUpdateHunter({
+      gold: hunter.gold - cost,
+      inventory: updatedInv,
+      ownedSkills: hunter.ownedSkills.map(s => s.id === skill.id ? updatedSkill : s),
+      equippedSkills: hunter.equippedSkills.map(s => s.id === skill.id ? updatedSkill : s),
+    });
+    notify(`神技覚醒！「${skill.name}」が ${updatedSkill.limitBreak}凸 に到達！`);
+  };
+
+  return (
+    <div className="w-full max-w-6xl mx-auto px-4 py-6 space-y-6">
+      {notification && (
+        <div className="p-3 bg-amber-500/20 border border-amber-400 text-amber-200 text-xs rounded-xl shadow-lg flex items-center justify-between">
+          <span>{notification}</span>
+          <button onClick={() => setNotification(null)} className="text-amber-300 font-bold ml-2">✕</button>
+        </div>
+      )}
+
+      {/* Header & Stats Summary */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2 font-serif">
+              <Layers className="w-5 h-5 text-amber-400" />
+              <span>装備編成（D&D）＆ 同種合成・強化</span>
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              武器・防具は右の一覧から装備スロットへ<strong className="text-amber-300">ドラッグ＆ドロップ</strong>して着脱します。
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 text-xs font-mono">
+            <div className="px-3 py-1.5 bg-slate-950 border border-amber-500/40 rounded-lg text-amber-300 font-bold flex items-center gap-1.5">
+              <GoldCoinIcon className="w-4 h-4" />
+              <span>{hunter.gold.toLocaleString()} G</span>
+            </div>
+            <div className="px-3 py-1.5 bg-slate-950 border border-cyan-500/40 rounded-lg text-cyan-300 font-bold flex items-center gap-1.5">
+              <DragonGemIcon className="w-4 h-4" />
+              <span>{hunter.gems.toLocaleString()}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+          <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold flex items-center gap-1">
+            <span className="material-symbols-outlined text-sm">{activeJob.iconSymbol}</span>
+            <span>{activeJob.name} ({activeJob.tierLabel}) · 職業HR{hunter.jobHrs?.[activeJob.id] || 1}</span>
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-indigo-950/60 border border-indigo-500/40 text-indigo-200 font-bold">
+            個体値 {eff.hidden.ivGrade} · 会心 {eff.hidden.critRate}% · 回避 {eff.hidden.evasion}% · 2回行動 {eff.hidden.doubleAction}%
+          </span>
+          {activeJob.dualWield && (
+            <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black">
+              二刀流解放中
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-row gap-3 overflow-x-auto pb-1 text-xs font-mono">
+          <div className="min-w-[110px] flex-1 p-3 bg-slate-950 border border-slate-800 rounded-xl">
+            <div className="text-slate-400 text-[10px]">HP</div>
+            <div className="text-emerald-400 text-base font-bold tabular-nums">{hunter.hp}/{eff.maxHp}</div>
+          </div>
+          <div className="min-w-[110px] flex-1 p-3 bg-slate-950 border border-slate-800 rounded-xl">
+            <div className="text-slate-400 text-[10px]">MP</div>
+            <div className="text-blue-400 text-base font-bold tabular-nums">{hunter.mp}/{eff.maxMp}</div>
+          </div>
+          <div className="min-w-[120px] flex-1 p-3 bg-slate-950 border border-amber-900/50 rounded-xl">
+            <div className="text-amber-400 text-[10px] font-bold">ATK</div>
+            <div className="text-slate-100 text-base font-bold tabular-nums">{totalAtk}</div>
+            <div className="text-[10px] text-slate-400">{hunter.baseAtk} + {hunter.equippedWeapon.atk}{hunter.subWeapon ? ` + ${hunter.subWeapon.atk}` : ''}</div>
+          </div>
+          <div className="min-w-[110px] flex-1 p-3 bg-slate-950 border border-cyan-900/50 rounded-xl">
+            <div className="text-cyan-400 text-[10px] font-bold">DEF</div>
+            <div className="text-slate-100 text-base font-bold tabular-nums">{totalDef}</div>
+            <div className="text-[10px] text-slate-400">{hunter.baseDef} + {hunter.equippedArmor.def}</div>
+          </div>
+          <div className="min-w-[110px] flex-1 p-3 bg-slate-950 border border-purple-900/50 rounded-xl">
+            <div className="text-purple-400 text-[10px] font-bold">SPD</div>
+            <div className="text-slate-100 text-base font-bold tabular-nums">{totalSpd}</div>
+            <div className="text-[10px] text-slate-400">職業補正込</div>
+          </div>
+        </div>
+
+        <ExpBar level={hunter.level} exp={hunter.exp} maxExp={hunter.maxExp} />
+
+        {/* Sub Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-slate-800 text-xs">
+          {[
+            { id: 'EQUIP', label: '装備変更 (D&D)' },
+            { id: 'SYNTHESIS', label: '同種合成 (×0.8)', icon: true },
+            { id: 'SKILLS', label: `技編成 (${hunter.equippedSkills.length}/4)` },
+            { id: 'PARTY', label: `オトモ (${hunter.activePartyIds.length}/3)` },
+            { id: 'UPGRADE_WEAPON', label: '武器強化・凸' },
+            { id: 'UPGRADE_ARMOR', label: '防具強化・凸' },
+            { id: 'UPGRADE_SKILL', label: '技凸' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => { sound.playClick(); setActiveTab(tab.id as any); }}
+              className={`px-3.5 py-2 rounded-lg font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                activeTab === tab.id ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-400 hover:bg-slate-800'
+              }`}
+            >
+              {tab.icon && <Combine className="w-3.5 h-3.5" />}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* TAB 1: DRAG & DROP EQUIP */}
+      {activeTab === 'EQUIP' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Drop Zones + Hero Sword Showcase (Left 5 cols) */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Weapon Drop Zone */}
+            <div
+              onDragOver={e => { e.preventDefault(); setOverSlot('WEAPON'); }}
+              onDragLeave={() => setOverSlot(null)}
+              onDrop={e => handleDropOnSlot('WEAPON', e)}
+              className={`rounded-2xl p-5 border-2 border-dashed transition-all space-y-3 ${
+                overSlot === 'WEAPON'
+                  ? 'border-amber-400 bg-amber-500/15 scale-[1.01] shadow-xl shadow-amber-500/20'
+                  : dragging?.kind === 'WEAPON'
+                  ? 'border-amber-400/70 bg-amber-950/20'
+                  : 'border-amber-900/60 bg-slate-900'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-amber-400 flex items-center gap-1.5">
+                  <Sword className="w-4 h-4" />
+                  <span>装備中の武器スロット</span>
+                </span>
+                <span className="text-[10px] text-amber-300/90 font-mono">ここにドロップで変更</span>
+              </div>
+
+              <div className="flex items-center gap-4 bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                <div className="shrink-0">
+                  <SwordVisual
+                    weaponType={hunter.equippedWeapon.type}
+                    element={hunter.equippedWeapon.element}
+                    rarity={hunter.equippedWeapon.rarity}
+                    size="lg"
+                  />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono font-bold">
+                      {hunter.equippedWeapon.rarity} · Lv.{hunter.equippedWeapon.level}
+                    </span>
+                    {hunter.equippedWeapon.limitBreak > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black font-mono">
+                        {hunter.equippedWeapon.limitBreak}凸
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-black text-slate-100 truncate">{hunter.equippedWeapon.name}</h3>
+                  <div className="text-xs text-amber-400 font-mono font-bold">
+                    ATK +{hunter.equippedWeapon.atk} · SPD {hunter.equippedWeapon.spd >= 0 ? `+${hunter.equippedWeapon.spd}` : hunter.equippedWeapon.spd}
+                  </div>
+                  <p className="text-[11px] text-slate-400 line-clamp-2">{hunter.equippedWeapon.description}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Dual Wield Sub Weapon Slot (特級職: 魔人) */}
+            {activeJob.dualWield && (
+              <div
+                onDragOver={e => { e.preventDefault(); setOverSlot('SUB_WEAPON'); }}
+                onDragLeave={() => setOverSlot(null)}
+                onDrop={e => handleDropOnSlot('SUB_WEAPON', e)}
+                className={`rounded-2xl p-5 border-2 border-dashed transition-all space-y-3 ${
+                  overSlot === 'SUB_WEAPON'
+                    ? 'border-fuchsia-400 bg-fuchsia-500/15 scale-[1.01] shadow-xl shadow-fuchsia-500/20'
+                    : dragging?.kind === 'WEAPON'
+                    ? 'border-fuchsia-400/70 bg-fuchsia-950/20'
+                    : 'border-fuchsia-900/60 bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-fuchsia-300 flex items-center gap-1.5">
+                    <Sword className="w-4 h-4" />
+                    <span>二刀流・サブ武器スロット (魔人専用)</span>
+                  </span>
+                  {hunter.subWeapon ? (
+                    <button
+                      onClick={() => onUpdateHunter({ subWeapon: null })}
+                      className="text-[10px] text-rose-300 hover:underline"
+                    >
+                      外す
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-fuchsia-300/90 font-mono">ここにドロップで二刀流</span>
+                  )}
+                </div>
+
+                {hunter.subWeapon ? (
+                  <div className="flex items-center gap-4 bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                    <div className="shrink-0">
+                      <SwordVisual
+                        weaponType={hunter.subWeapon.type}
+                        element={hunter.subWeapon.element}
+                        rarity={hunter.subWeapon.rarity}
+                        size="md"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-[10px] font-mono text-fuchsia-300 font-bold">
+                        {hunter.subWeapon.rarity === 'INFINITY' ? 'INF' : hunter.subWeapon.rarity} · Lv.{hunter.subWeapon.level}
+                      </div>
+                      <h3 className="text-sm font-black text-slate-100 truncate">{hunter.subWeapon.name}</h3>
+                      <div className="text-xs text-fuchsia-300 font-mono font-bold">
+                        ATK +{hunter.subWeapon.atk} · SPD {hunter.subWeapon.spd >= 0 ? `+${hunter.subWeapon.spd}` : hunter.subWeapon.spd}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 text-center text-xs text-slate-500 bg-slate-950/50 rounded-xl border border-slate-800">
+                    サブ武器未装備 — 別の武器をドラッグ＆ドロップで二刀流発動！
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Armor Drop Zone */}
+            <div
+              onDragOver={e => { e.preventDefault(); setOverSlot('ARMOR'); }}
+              onDragLeave={() => setOverSlot(null)}
+              onDrop={e => handleDropOnSlot('ARMOR', e)}
+              className={`rounded-2xl p-5 border-2 border-dashed transition-all space-y-3 ${
+                overSlot === 'ARMOR'
+                  ? 'border-cyan-400 bg-cyan-500/15 scale-[1.01] shadow-xl shadow-cyan-500/20'
+                  : dragging?.kind === 'ARMOR'
+                  ? 'border-cyan-400/70 bg-cyan-950/20'
+                  : 'border-cyan-900/60 bg-slate-900'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-cyan-400 flex items-center gap-1.5">
+                  <Shield className="w-4 h-4" />
+                  <span>装備中の防具スロット</span>
+                </span>
+                <span className="text-[10px] text-cyan-300/90 font-mono">ここにドロップで変更</span>
+              </div>
+
+              <div className="flex items-center gap-4 bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                <VisualBadge
+                  type="armor"
+                  name={hunter.equippedArmor.name}
+                  rarity={hunter.equippedArmor.rarity}
+                  limitBreak={hunter.equippedArmor.limitBreak}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono font-bold">
+                      {hunter.equippedArmor.rarity === 'INFINITY' ? 'INF' : hunter.equippedArmor.rarity} · Lv.{hunter.equippedArmor.level}
+                    </span>
+                    {hunter.equippedArmor.limitBreak > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black font-mono">
+                        {hunter.equippedArmor.limitBreak}凸
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-black text-slate-100 truncate">{hunter.equippedArmor.name}</h3>
+                  <div className="text-xs text-cyan-400 font-mono font-bold">
+                    DEF +{hunter.equippedArmor.def} · SPD {hunter.equippedArmor.spd >= 0 ? `+${hunter.equippedArmor.spd}` : hunter.equippedArmor.spd}
+                  </div>
+                  <p className="text-[11px] text-slate-400 line-clamp-2">{hunter.equippedArmor.setSkill}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Draggable Owned Equipment Pool (Right 7 cols) */}
+          <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-100">所持武具一覧（ドラッグして左のスロットへ）</h2>
+              <span className="text-[10px] text-slate-400">※タップは詳細表示のみ</span>
+            </div>
+
+            {/* Weapons */}
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-amber-400">所持武器 ({hunter.ownedWeapons.length}本 · ← 横スクロール)</div>
+              <div className="flex flex-row gap-2.5 overflow-x-auto pb-2">
+                {hunter.ownedWeapons.map(w => {
+                  const isCurrent = hunter.equippedWeapon.id === w.id || hunter.subWeapon?.id === w.id;
+                  const petOwner = hunter.recruitedMonsters.find(m => m.equippedWeapon?.id === w.id);
+                  return (
+                    <div
+                      key={w.id}
+                      draggable
+                      onDragStart={e => {
+                        const payload: DragPayload = { kind: 'WEAPON', id: w.id };
+                        setDragging(payload);
+                        e.dataTransfer.setData('application/json', JSON.stringify(payload));
+                      }}
+                      onDragEnd={() => { setDragging(null); setOverSlot(null); }}
+                      onClick={() => setSelectedWeaponId(w.id)}
+                      className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 select-none cursor-grab active:cursor-grabbing transition-all ${
+                        isCurrent
+                          ? 'bg-amber-950/40 border-amber-500'
+                          : 'bg-slate-950 border-slate-800 hover:border-amber-500/50'
+                      }`}
+                    >
+                      <GripVertical className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <VisualBadge
+                        type="weapon"
+                        name={w.name}
+                        rarity={w.rarity}
+                        element={w.element}
+                        weaponType={w.type}
+                        limitBreak={w.limitBreak}
+                        size="sm"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono text-amber-300">{w.rarity} · Lv.{w.level}</span>
+                          {w.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{w.limitBreak}凸</span>}
+                        </div>
+                        <div className="text-xs font-bold text-slate-200 truncate">{w.name}</div>
+                        <div className="text-[10px] text-amber-400 font-mono">
+                          ATK +{w.atk}{petOwner ? ` · ${petOwner.name}装備中` : ''}
+                        </div>
+                      </div>
+                      {isCurrent && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Armors */}
+            <div className="space-y-2 pt-3 border-t border-slate-800">
+              <div className="text-xs font-bold text-cyan-400">所持防具 ({hunter.ownedArmors.length}着 · ← 横スクロール)</div>
+              <div className="flex flex-row gap-2.5 overflow-x-auto pb-2">
+                {hunter.ownedArmors.map(a => {
+                  const isCurrent = hunter.equippedArmor.id === a.id;
+                  const petOwner = hunter.recruitedMonsters.find(m => m.equippedArmor?.id === a.id);
+                  return (
+                    <div
+                      key={a.id}
+                      draggable
+                      onDragStart={e => {
+                        const payload: DragPayload = { kind: 'ARMOR', id: a.id };
+                        setDragging(payload);
+                        e.dataTransfer.setData('application/json', JSON.stringify(payload));
+                      }}
+                      onDragEnd={() => { setDragging(null); setOverSlot(null); }}
+                      onClick={() => setSelectedArmorId(a.id)}
+                      className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 select-none cursor-grab active:cursor-grabbing transition-all ${
+                        isCurrent
+                          ? 'bg-cyan-950/40 border-cyan-500'
+                          : 'bg-slate-950 border-slate-800 hover:border-cyan-500/50'
+                      }`}
+                    >
+                      <GripVertical className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <VisualBadge type="armor" name={a.name} rarity={a.rarity} limitBreak={a.limitBreak} size="sm" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono text-cyan-300">{a.rarity} · Lv.{a.level}</span>
+                          {a.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{a.limitBreak}凸</span>}
+                        </div>
+                        <div className="text-xs font-bold text-slate-200 truncate">{a.name}</div>
+                        <div className="text-[10px] text-cyan-400 font-mono">
+                          DEF +{a.def}{petOwner ? ` · ${petOwner.name}装備中` : ''}
+                        </div>
+                      </div>
+                      {isCurrent && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: SAME-TYPE SYNTHESIS */}
+      {activeTab === 'SYNTHESIS' && (
+        <SynthesisView hunter={hunter} onUpdateHunter={onUpdateHunter} />
+      )}
+
+      {/* TAB 3: SKILLS DECK */}
+      {activeTab === 'SKILLS' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+          <div>
+            <h2 className="text-sm font-bold text-slate-100 font-serif">戦闘技スロットデッキ (最大4枠)</h2>
+            <p className="text-xs text-slate-400 mt-0.5">習得した技・呪文の中から戦闘で使用する4つを選択。</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            {[0, 1, 2, 3].map(slotIdx => {
+              const skill = hunter.equippedSkills[slotIdx];
+              return (
+                <div
+                  key={slotIdx}
+                  className={`p-3.5 rounded-xl border min-h-[110px] flex flex-col justify-between ${
+                    skill ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/40 border-dashed border-slate-800 text-slate-600'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-slate-500">スロット {slotIdx + 1}</span>
+                    {skill && <span className="text-blue-400">MP {skill.mpCost}</span>}
+                  </div>
+                  {skill ? (
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-100">{skill.name}</span>
+                        {skill.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{skill.limitBreak}凸</span>}
+                      </div>
+                      <p className="text-[10px] text-slate-400 line-clamp-2 mt-1">{skill.description}</p>
+                    </div>
+                  ) : (
+                    <div className="text-center py-4 text-xs text-slate-600">空きスロット</div>
+                  )}
+                  {skill && (
+                    <button onClick={() => handleToggleSkill(skill)} className="text-[10px] text-rose-400 hover:text-rose-300 text-right mt-1">
+                      外す
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="border-t border-slate-800 pt-4 space-y-3">
+            <h3 className="text-xs font-bold text-slate-300">所持技一覧 ({hunter.ownedSkills.length}種)</h3>
+            {hunter.ownedSkills.length === 0 ? (
+              <div className="text-center py-10 text-slate-500 text-xs">所持している技がありません。ガチャで技を獲得しましょう！</div>
+            ) : (
+              <div className="flex flex-row gap-3 overflow-x-auto pb-2">
+                {hunter.ownedSkills.map(sk => {
+                  const isEquipped = hunter.equippedSkills.some(s => s.id === sk.id);
+                  return (
+                    <div
+                      key={sk.id}
+                      onClick={() => handleToggleSkill(sk)}
+                      className={`min-w-[210px] shrink-0 p-3 rounded-xl border cursor-pointer transition-all ${
+                        isEquipped ? 'bg-amber-950/30 border-amber-500' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-slate-100 truncate">{sk.name}</span>
+                        <span className="text-blue-400 font-mono text-[10px] ml-2 shrink-0">MP {sk.mpCost}</span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-slate-400">
+                        <span className="text-amber-400">威力 {sk.power}</span>
+                        <span>·</span>
+                        <span>{sk.element}</span>
+                        {sk.limitBreak > 0 && <span className="text-amber-300 font-bold">{sk.limitBreak}凸</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PARTY MONSTERS (tap to open D&D gear modal) */}
+      {activeTab === 'PARTY' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-100 font-serif">出撃オトモ魔物編成 (最大3体)</h2>
+              <p className="text-xs text-slate-400 mt-0.5">仲間モンスターをタップして装備詳細を開き、武器・防具をD&D装着できます。</p>
+            </div>
+            <div className="flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-lg text-xs">
+              {(['AGGRESSIVE', 'DEFENSIVE', 'BALANCED'] as TacticMode[]).map(t => (
+                <button
+                  key={t}
+                  onClick={() => handleChangeTactic(t)}
+                  className={`px-2.5 py-1 rounded font-bold transition-colors ${
+                    hunter.tactic === t ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  {t === 'AGGRESSIVE' ? 'ガンガン' : t === 'DEFENSIVE' ? 'いのちだいじ' : 'バランス'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[0, 1, 2].map(idx => {
+              const mId = hunter.activePartyIds[idx];
+              const monster = hunter.recruitedMonsters.find(m => m.id === mId);
+              return (
+                <div
+                  key={idx}
+                  onClick={() => monster && setEquipModalMonster(monster)}
+                  className={`p-3.5 rounded-xl border min-h-[120px] flex flex-col justify-between ${
+                    monster ? 'bg-slate-950 border-emerald-500/60 cursor-pointer hover:border-amber-400' : 'bg-slate-950/40 border-dashed border-slate-800 text-slate-600'
+                  }`}
+                >
+                  <div className="text-[10px] font-mono text-slate-500">出撃枠 {idx + 1}</div>
+                  {monster ? (
+                    <div className="flex items-center gap-3">
+                      <VisualBadge type="monster" name={monster.name} element={monster.element} rarity={monster.rarity} iconSymbol={monster.iconSymbol} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-slate-100 truncate">{monster.name}</div>
+                        <div className="text-[10px] text-emerald-400 font-mono">
+                          ATK {monster.atk + (monster.equippedWeapon?.atk || 0)} / DEF {monster.def + (monster.equippedArmor?.def || 0)}
+                        </div>
+                        <div className="text-[10px] text-amber-300">タップで装備変更</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-4 text-xs text-slate-600">空き枠</div>
+                  )}
+                  {monster && (
+                    <button
+                      onClick={e => { e.stopPropagation(); handleTogglePartyMonster(monster.id); }}
+                      className="text-[10px] text-rose-400 hover:text-rose-300 text-right mt-1"
+                    >
+                      待機させる
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: WEAPON UPGRADE */}
+      {activeTab === 'UPGRADE_WEAPON' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+          <h2 className="text-sm font-bold text-slate-100 font-serif">武器強化＆限界突破 (0〜5凸)</h2>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div className="md:col-span-5 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+              <div className="flex items-center gap-3">
+                <SwordVisual weaponType={selectedWeapon.type} element={selectedWeapon.element} rarity={selectedWeapon.rarity} size="lg" />
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-100 truncate">{selectedWeapon.name}</div>
+                  <div className="text-xs text-amber-400 font-mono">Lv.{selectedWeapon.level} · {selectedWeapon.limitBreak}凸</div>
+                </div>
+              </div>
+              <div className="p-3 bg-slate-900/80 rounded-lg text-xs font-mono space-y-1">
+                <div className="flex justify-between"><span>ATK</span><span className="text-amber-400 font-bold">{selectedWeapon.atk}</span></div>
+                <div className="flex justify-between"><span>SPD</span><span className="text-purple-400 font-bold">{selectedWeapon.spd}</span></div>
+              </div>
+              <button onClick={() => handleLevelUpWeapon(selectedWeapon)} className="w-full py-2.5 px-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2">
+                <ArrowUpCircle className="w-4 h-4" />
+                <span>レベルアップ ({selectedWeapon.level * 100} G + 強化鉱石)</span>
+              </button>
+              <button disabled={selectedWeapon.limitBreak >= 5} onClick={() => handleLimitBreakWeapon(selectedWeapon)} className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-500 to-rose-500 disabled:opacity-40 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-2">
+                <Sparkles className="w-4 h-4" />
+                <span>{selectedWeapon.limitBreak >= 5 ? '完凸達成済' : `限界突破 (+25% ATK) · ${selectedWeapon.limitBreak + 1}凸へ`}</span>
+              </button>
+            </div>
+            <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
+              {hunter.ownedWeapons.map(w => (
+                <div key={w.id} onClick={() => setSelectedWeaponId(w.id)} className={`p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer ${selectedWeapon.id === w.id ? 'bg-amber-950/40 border-amber-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}>
+                  <VisualBadge type="weapon" name={w.name} rarity={w.rarity} element={w.element} weaponType={w.type} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-200 truncate">{w.name}</div>
+                    <div className="text-[10px] text-amber-400 font-mono">Lv.{w.level} · {w.limitBreak}凸 · ATK {w.atk}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: ARMOR UPGRADE */}
+      {activeTab === 'UPGRADE_ARMOR' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+          <h2 className="text-sm font-bold text-slate-100 font-serif">防具強化＆限界突破 (0〜5凸)</h2>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div className="md:col-span-5 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+              <div className="flex items-center gap-3">
+                <VisualBadge type="armor" name={selectedArmor.name} rarity={selectedArmor.rarity} limitBreak={selectedArmor.limitBreak} size="md" />
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-100 truncate">{selectedArmor.name}</div>
+                  <div className="text-xs text-cyan-400 font-mono">Lv.{selectedArmor.level} · {selectedArmor.limitBreak}凸</div>
+                </div>
+              </div>
+              <div className="p-3 bg-slate-900/80 rounded-lg text-xs font-mono space-y-1">
+                <div className="flex justify-between"><span>DEF</span><span className="text-cyan-400 font-bold">{selectedArmor.def}</span></div>
+                <div className="flex justify-between"><span>SPD</span><span className="text-purple-400 font-bold">{selectedArmor.spd}</span></div>
+              </div>
+              <button onClick={() => handleLevelUpArmor(selectedArmor)} className="w-full py-2.5 px-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2">
+                <ArrowUpCircle className="w-4 h-4" />
+                <span>レベルアップ ({selectedArmor.level * 100} G + 鎧玉)</span>
+              </button>
+              <button disabled={selectedArmor.limitBreak >= 5} onClick={() => handleLimitBreakArmor(selectedArmor)} className="w-full py-2.5 px-3 bg-gradient-to-r from-cyan-400 to-purple-500 disabled:opacity-40 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-2">
+                <Sparkles className="w-4 h-4" />
+                <span>{selectedArmor.limitBreak >= 5 ? '完凸達成済' : `限界突破 (+25% DEF) · ${selectedArmor.limitBreak + 1}凸へ`}</span>
+              </button>
+            </div>
+            <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
+              {hunter.ownedArmors.map(a => (
+                <div key={a.id} onClick={() => setSelectedArmorId(a.id)} className={`p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer ${selectedArmor.id === a.id ? 'bg-cyan-950/40 border-cyan-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}`}>
+                  <VisualBadge type="armor" name={a.name} rarity={a.rarity} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-200 truncate">{a.name}</div>
+                    <div className="text-[10px] text-cyan-400 font-mono">Lv.{a.level} · {a.limitBreak}凸 · DEF {a.def}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 7: SKILL LIMIT BREAK */}
+      {activeTab === 'UPGRADE_SKILL' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
+          <h2 className="text-sm font-bold text-slate-100 font-serif">技・呪文の限界突破 (0〜5凸)</h2>
+          {hunter.ownedSkills.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 text-xs">所持している技がありません。</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+              {selectedSkill && (
+                <div className="md:col-span-5 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-100">{selectedSkill.name}</span>
+                    <span className="text-blue-400 font-mono text-xs">MP {selectedSkill.mpCost}</span>
+                  </div>
+                  <div className="p-3 bg-slate-900/80 rounded-lg text-xs font-mono space-y-1">
+                    <div className="flex justify-between"><span>威力</span><span className="text-amber-400 font-bold">{selectedSkill.power}</span></div>
+                    <div className="flex justify-between"><span>凸段階</span><span className="text-amber-300 font-bold">{selectedSkill.limitBreak}/5凸</span></div>
+                  </div>
+                  <button disabled={selectedSkill.limitBreak >= 5} onClick={() => handleLimitBreakSkill(selectedSkill)} className="w-full py-2.5 px-3 bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg">
+                    {selectedSkill.limitBreak >= 5 ? '完凸達成済' : `技限界突破 · ${selectedSkill.limitBreak + 1}凸へ`}
+                  </button>
+                </div>
+              )}
+              <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
+                {hunter.ownedSkills.map(sk => (
+                  <div key={sk.id} onClick={() => setSelectedSkillId(sk.id)} className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer ${selectedSkill?.id === sk.id ? 'bg-amber-950/40 border-amber-400' : 'bg-slate-950 border-slate-800'}`}>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-200 truncate">{sk.name}</div>
+                      <div className="text-[10px] text-amber-400 font-mono">威力 {sk.power} · {sk.limitBreak}凸</div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-600" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {equipModalMonster && (
+        <MonsterEquipModal
+          monster={equipModalMonster}
+          hunter={hunter}
+          onClose={() => setEquipModalMonster(null)}
+          onUpdateHunter={onUpdateHunter}
+        />
+      )}
+    </div>
+  );
+};

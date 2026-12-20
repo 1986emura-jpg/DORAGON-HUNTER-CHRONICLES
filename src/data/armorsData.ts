@@ -1,0 +1,147 @@
+import { Armor, ElementType, Rarity } from '../types/game';
+
+export const STARTER_ARMOR: Armor = {
+  id: 'a_starter_cloth',
+  name: 'ボロの布服',
+  rarity: 'N',
+  level: 1,
+  maxLevel: 10,
+  limitBreak: 0,
+  def: 2,
+  spd: 0,
+  resistances: {},
+  setSkill: 'なし（初期装備）',
+  requiredMaterials: [],
+  cost: 0,
+  description: '着古した破れかけの布服。防御力は微々たるものだが、裸よりはマシ。',
+  isCraftable: false,
+};
+
+export function generate300Armors(): Armor[] {
+  const armors: Armor[] = [STARTER_ARMOR];
+
+  const SPECIAL_ARMORS: Array<Partial<Armor> & { name: string; rarity: Rarity; def: number; spd: number; skill: string }> = [
+    // INFINITY (INF)
+    { name: '虚空神衣・インフィニティゼロ', rarity: 'INFINITY', def: 1550, spd: 210, skill: '無限障壁（全被ダメージ90%軽減・毎ターンHP500回復）' },
+    { name: '創滅竜甲・無窮の覇衣', rarity: 'INFINITY', def: 1620, spd: 185, skill: '無限覚醒（攻撃力+400・会心率+40%・状態異常完全無効）' },
+
+    // GOD+
+    { name: '創世神衣 エターナル・オリハルコン', rarity: 'GOD+', def: 850, spd: 120, skill: '全知全能の福音（全被ダメージ80%軽減・毎ターンHP200回復）' },
+    { name: '終焉黒龍神甲 アポカリプス', rarity: 'GOD+', def: 880, spd: 70, skill: '超越神力（攻撃力+200・会心率+60%・根性発動）' },
+
+    // GOD
+    { name: 'ロトの神鎧・真打', rarity: 'GOD', def: 520, spd: 50, skill: '大勇者の神加護（全属性耐性+40・毎ターンHP120回復）' },
+    { name: '天空の神鎧', rarity: 'GOD', def: 500, spd: 55, skill: '天空の福音（受ける全ダメージ半減・テンション上昇速度2倍）' },
+    { name: '黒龍重甲 ミラアンセス【神威】', rarity: 'GOD', def: 540, spd: 30, skill: '真・超越（全スキル上限解放・攻撃力+120）' },
+    { name: 'メタルキングの神聖鎧', rarity: 'GOD', def: 600, spd: 80, skill: '真・メタルボディ（全属性ダメージを70%軽減・すばやさ+50）' },
+
+    // SEC & LR
+    { name: '竜王の漆黒覇衣', rarity: 'SEC', def: 430, spd: 65, skill: '闇の覇気（闇耐性+50・攻撃力+80）' },
+    { name: '星界古龍の聖甲', rarity: 'LR', def: 380, spd: 45, skill: '古龍の護り（全属性耐性+25・防御強化極）' },
+
+    // Early craftable UC armors
+    { name: 'ハンターレザー', rarity: 'UC', def: 8, spd: 2, skill: '剥ぎ取り小名人（素材ドロップ率+10%）', isCraftable: true },
+    { name: 'アイアンアーマー', rarity: 'UC', def: 14, spd: -1, skill: '防御強化 Lv1（しゅび力+5）', isCraftable: true },
+    { name: 'ボーンメイル', rarity: 'UC', def: 12, spd: 1, skill: '体力増強 Lv1（最大HP+20）', isCraftable: true },
+  ];
+
+  SPECIAL_ARMORS.forEach((spec, idx) => {
+    armors.push({
+      id: `a_spec_${idx + 1}`,
+      name: spec.name,
+      rarity: spec.rarity,
+      level: 1,
+      maxLevel: spec.rarity === 'INFINITY' ? 50 : spec.rarity.includes('GOD') ? 30 : 20,
+      limitBreak: 0,
+      def: spec.def,
+      spd: spec.spd,
+      resistances: { FIRE: 15, WATER: 15, THUNDER: 15, DRAGON: 15, HOLY: 30 },
+      setSkill: spec.skill,
+      cost: spec.isCraftable ? 200 + idx * 60 : 0,
+      requiredMaterials: spec.isCraftable ? [{ name: '小さな獣毛', count: 2 }] : [],
+      description: `至高の防具。${spec.skill}`,
+      isCraftable: spec.isCraftable || false,
+      isGachaExclusive: !spec.isCraftable,
+    });
+  });
+
+  const THEMES = [
+    'チェイン', 'アロイ', '火竜', '水竜', '雷狼', '氷牙', '迅竜', '轟竜',
+    '鋼龍', '炎王', '滅尽', 'スライム', 'ミスリル', 'アダマン', 'オリハルコン',
+    '神聖騎士', '冥府守護', '黒曜石', '白銀竜', '天魔', '紅蓮帝', '蒼雷神',
+    '翡翠竜', '暁光', '黄昏', '星屑', '月影', '夜桜', '虚空', '白虎',
+    '玄武', '朱雀', '青龍', '麒麟', '劫火', '氷結', '雷霆', '聖光',
+    '幻影', '無限',
+  ];
+
+  const STYLES = ['メイル', 'プレート', 'ローブ', 'グリーブ', 'クローク', 'マント', 'アーマー', 'キュイラス'];
+  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+  const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
+
+  const usedNames = new Set(armors.map(a => a.name));
+  let idx = 0;
+
+  while (armors.length < 300) {
+    const num = armors.length;
+    const theme = THEMES[idx % THEMES.length];
+    const style = STYLES[Math.floor(idx / THEMES.length) % STYLES.length];
+    let candidateName = `${theme}${style}`;
+    if (usedNames.has(candidateName)) {
+      candidateName = `${theme}${style}・${num + 1}型`;
+    }
+    usedNames.add(candidateName);
+
+    const rarityIdx = Math.min(RARITIES.length - 1, Math.floor((num / 299) * RARITIES.length));
+    const rarity = RARITIES[rarityIdx];
+    const isCraftable = num <= 200;
+
+    const tierBonus =
+      rarity === 'INFINITY' ? 920 :
+      rarity === 'GOD+' ? 520 :
+      rarity === 'GOD' ? 350 :
+      rarity === 'SEC' ? 260 :
+      rarity === 'LR' ? 195 :
+      rarity === 'UR' ? 130 :
+      rarity === 'SSR' ? 85 :
+      rarity === 'SR' ? 48 :
+      rarity === 'R' ? 24 :
+      rarity === 'UC' ? 10 : 3;
+
+    const def = Math.floor(num * 1.9) + tierBonus;
+    const spd = (idx % 10) - 2 + (style === 'ローブ' || style === 'クローク' ? 6 : style === 'プレート' ? -2 : 2);
+    const e1 = ELEMENTS[idx % ELEMENTS.length];
+    const e2 = ELEMENTS[(idx + 2) % ELEMENTS.length];
+
+    armors.push({
+      id: `a_gen_${num + 1}`,
+      name: candidateName,
+      rarity,
+      level: 1,
+      maxLevel: rarity === 'INFINITY' ? 50 : rarity.includes('GOD') ? 30 : 20,
+      limitBreak: 0,
+      def,
+      spd,
+      resistances: {
+        [e1]: 10 + (idx * 3) % 20,
+        [e2]: 5 + (idx * 2) % 15,
+      },
+      setSkill: `守護強化 Lv${(num % 5) + 1}（防御力+${Math.floor(def / 5)}）`,
+      cost: isCraftable ? 280 + num * 25 : 0,
+      requiredMaterials: isCraftable
+        ? [
+            { name: `${theme}の甲殻`, count: 2 + (num % 3) },
+            { name: `${theme}の皮`, count: 2 + (num % 2) },
+          ]
+        : [],
+      description: `${theme}の硬質素材で仕立てられた${style}。`,
+      isCraftable,
+      isGachaExclusive: !isCraftable,
+    });
+
+    idx++;
+  }
+
+  return armors;
+}
+
+export const ARMORS_DATABASE: Armor[] = generate300Armors();

@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'M PLUS Rounded 1c', 'Noto Color Emoji', sans-serif;
+    background-color: #020617;
+    color: #f8fafc;
+  }
+
+  h1, h2, h3, .font-serif {
+    font-family: 'Cinzel', 'M PLUS Rounded 1c', 'Noto Color Emoji', serif;
+  }
+}
+
+.google-emoji {
+  font-family: 'Noto Color Emoji', sans-serif;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes infinityShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.rarity-inf-bg {
+  background: linear-gradient(120deg, #f43f5e, #f59e0b, #10b981, #06b6d4, #8b5cf6, #ec4899, #f43f5e);
+  background-size: 300% 300%;
+  animation: infinityShimmer 4s ease infinite;
+}
+
+.rarity-inf-ring {
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.55), 0 0 32px rgba(6, 182, 212, 0.35);
+}
+
+@keyframes goldPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(251, 191, 36, 0.65);
+  }
+}
+
+.rank-gold-glow {
+  animation: goldPulse 2.6s ease-in-out infinite;
+}
+
+/* Dignified Royal Obsidian & Antique Gold Luxury Styles (no rainbow) */
+.royal-surface {
+  background:
+    radial-gradient(ellipse at top center, rgba(201, 164, 76, 0.14) 0%, rgba(16, 14, 11, 0) 62%),
+    linear-gradient(180deg, #16130f 0%, #0d0b09 100%);
+  border: 1px solid rgba(201, 164, 76, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 222, 166, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.royal-rank-1 {
+  background:
+    radial-gradient(ellipse at 18% 50%, rgba(217, 179, 89, 0.22) 0%, rgba(24, 19, 12, 0.96) 55%),
+    linear-gradient(135deg, #1c160c 0%, #110e0a 52%, #1a140b 100%);
+  border: 1.5px solid #d4af57;
+  box-shadow:
+    inset 0 1px 0 rgba(250, 232, 180, 0.38),
+    inset 0 0 24px rgba(201, 164, 76, 0.09),
+    0 18px 42px rgba(0, 0, 0, 0.6),
+    0 0 28px rgba(201, 164, 76, 0.18);
+}
+
+.royal-rank-2 {
+  background:
+    radial-gradient(ellipse at 16% 50%, rgba(203, 213, 225, 0.15) 0%, rgba(18, 20, 24, 0.96) 58%),
+    linear-gradient(135deg, #171a20 0%, #0f1115 60%, #15181e 100%);
+  border: 1px solid rgba(203, 213, 225, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(241, 245, 249, 0.24),
+    0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+.royal-rank-3 {
+  background:
+    radial-gradient(ellipse at 16% 50%, rgba(186, 122, 72, 0.18) 0%, rgba(20, 15, 12, 0.96) 58%),
+    linear-gradient(135deg, #1c140e 0%, #110d0a 60%, #19120d 100%);
+  border: 1px solid rgba(186, 122, 72, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 194, 156, 0.24),
+    0 14px 30px rgba(0, 0, 0, 0.5);
+}
+
+.royal-rank-row {
+  background: linear-gradient(90deg, rgba(22, 19, 15, 0.92) 0%, rgba(13, 12, 10, 0.95) 100%);
+  border: 1px solid rgba(201, 164, 76, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 214, 0.04);
+}
+
+.royal-rank-row-top10 {
+  background: linear-gradient(90deg, rgba(28, 23, 15, 0.95) 0%, rgba(15, 13, 10, 0.97) 100%);
+  border: 1px solid rgba(201, 164, 76, 0.36);
+  box-shadow: inset 0 1px 0 rgba(242, 222, 166, 0.1);
+}
+
+.royal-text-gold {
+  background: linear-gradient(180deg, #f8ecc4 0%, #dfbc67 52%, #b58d34 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.royal-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(201, 164, 76, 0.55) 50%, transparent 100%);
+}
+

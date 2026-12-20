@@ -1,0 +1,8 @@
+{
+  "name": "Remix ドラゴンハンター・クロニクル (Dragon Hunter Chronicles)",
+  "description": "ポケモン・モンハン・ドラクエが融合した王道コマンドRPG。魔物スカウト＆育成、巨大竜の部位破壊＆素材剥ぎ取り武具錬成、オンライン共闘ハクスラRPG。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
