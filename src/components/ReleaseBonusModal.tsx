@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { X, Gift, Sparkles, CheckCircle2 } from 'lucide-react';
-import { GoldCoinIcon } from './CurrencyHud';
-import dragonGemArt from '../assets/images/dragon_gem_crystal_1797742805467.jpg';
+import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 
 interface ReleaseBonusModalProps {
   onClose: () => void;
@@ -14,7 +13,6 @@ export const ReleaseBonusModal: React.FC<ReleaseBonusModalProps> = ({
   onClaim,
   claiming,
 }) => {
-  const [gemErr, setGemErr] = useState(false);
 
   return (
     <div className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
@@ -48,19 +46,9 @@ export const ReleaseBonusModal: React.FC<ReleaseBonusModalProps> = ({
               <div className="text-lg font-black font-mono text-amber-300">10,000 G</div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#0b1016] border border-sky-400/45 flex flex-col items-center gap-2">
-              <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#d4af57]/60 bg-[#0d1016]">
-                {!gemErr ? (
-                  <img
-                    src={dragonGemArt}
-                    alt="竜晶石"
-                    referrerPolicy="no-referrer"
-                    onError={() => setGemErr(true)}
-                    className="w-full h-full object-cover scale-110"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-sky-300 font-black">石</div>
-                )}
+            <div className="p-4 rounded-xl bg-[#0b1016] border border-cyan-500/45 flex flex-col items-center gap-2">
+              <div className="w-14 h-14 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center">
+                <DragonGemIcon className="w-9 h-9 drop-shadow-[0_0_8px_rgba(34,211,238,0.6)]" />
               </div>
               <div className="text-[11px] text-stone-400">竜晶石（10連1回分）</div>
               <div className="text-lg font-black font-mono text-sky-300">1,500</div>

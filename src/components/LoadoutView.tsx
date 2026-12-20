@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine } from 'lucide-react';
 import { HunterState, Weapon, Armor, Skill, Monster, TacticMode, UniqueSkill, Rarity } from '../types/game';
 import { VisualBadge } from './VisualBadge';
@@ -10,15 +10,21 @@ import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
 import { sound } from '../utils/audio';
 
+export type LoadoutTab = 'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
+
 interface LoadoutViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
+  initialTab?: LoadoutTab;
 }
 
 type DragPayload = { kind: 'WEAPON'; id: string } | { kind: 'ARMOR'; id: string };
 
-export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter }) => {
-  const [activeTab, setActiveTab] = useState<'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL'>('EQUIP');
+export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter, initialTab }) => {
+  const [activeTab, setActiveTab] = useState<LoadoutTab>(initialTab || 'EQUIP');
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [selectedWeaponId, setSelectedWeaponId] = useState<string>(hunter.equippedWeapon.id);
   const [selectedArmorId, setSelectedArmorId] = useState<string>(hunter.equippedArmor.id);
   const [selectedSkillId, setSelectedSkillId] = useState<string>(hunter.equippedSkills[0]?.id || hunter.ownedSkills[0]?.id || '');
@@ -323,6 +329,24 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
               二刀流解放中
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => { sound.playClick(); setActiveTab('UNIQUE_SKILLS'); }}
+            className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 border transition-colors ${
+              hunter.equippedUniqueSkill?.rarity === 'INFINITY'
+                ? 'rarity-inf-badge'
+                : hunter.equippedUniqueSkill
+                ? 'bg-fuchsia-950/60 border-fuchsia-400/50 text-fuchsia-200 hover:border-fuchsia-300'
+                : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>
+              {hunter.equippedUniqueSkill
+                ? `固有: ${hunter.equippedUniqueSkill.name} (${hunter.equippedUniqueSkill.rarity === 'INFINITY' ? 'INF' : hunter.equippedUniqueSkill.rarity})`
+                : '固有スキル未装備'}
+            </span>
+          </button>
         </div>
 
         <div className="flex flex-row gap-3 overflow-x-auto pb-1 text-xs font-mono">
@@ -924,7 +948,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
         const equippedUnique = hunter.equippedUniqueSkill || null;
         const rarityBadge = (r: Rarity) => {
           switch (r) {
-            case 'INFINITY': return 'bg-gradient-to-r from-fuchsia-500 via-cyan-400 to-amber-300 text-slate-950 border-white';
+            case 'INFINITY': return 'rarity-inf-badge tracking-widest';
             case 'GOD+': return 'bg-gradient-to-r from-amber-300 via-rose-400 to-yellow-200 text-slate-950 border-amber-200';
             case 'GOD': return 'bg-amber-400 text-slate-950 border-amber-200';
             case 'SEC': return 'bg-cyan-400 text-slate-950 border-cyan-200';
@@ -965,7 +989,13 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
             </div>
 
             {/* Active Unique Skill Slot */}
-            <div className={`p-4 rounded-xl border ${equippedUnique ? 'bg-slate-950 border-amber-500/60' : 'bg-slate-950/40 border-dashed border-slate-800'}`}>
+            <div className={`p-4 rounded-xl border ${
+              equippedUnique?.rarity === 'INFINITY'
+                ? 'rarity-inf-card'
+                : equippedUnique
+                ? 'bg-slate-950 border-amber-500/60'
+                : 'bg-slate-950/40 border-dashed border-slate-800'
+            }`}>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-amber-400">装備中の固有スキル</span>
                 {equippedUnique && (
@@ -1019,7 +1049,9 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                       <div
                         key={sk.id}
                         className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 transition-all ${
-                          isEquipped
+                          sk.rarity === 'INFINITY'
+                            ? `rarity-inf-card ${isEquipped ? 'ring-2 ring-cyan-300' : ''}`
+                            : isEquipped
                             ? 'bg-amber-950/25 border-amber-400'
                             : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                         }`}

@@ -18,6 +18,14 @@
   font-weight: 400;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -33,6 +41,33 @@
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes damageFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.75);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.18);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(-50%, -14px) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -32px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -48px) scale(0.92);
+  }
+}
+
+.animate-damage-float {
+  animation: damageFloatUp 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes infinityShimmer {
   0% {
     background-position: 0% 50%;
@@ -45,14 +80,51 @@
   }
 }
 
+/* Unified INF (INFINITY) Cosmic Astral Rarity System */
 .rarity-inf-bg {
-  background: linear-gradient(120deg, #f43f5e, #f59e0b, #10b981, #06b6d4, #8b5cf6, #ec4899, #f43f5e);
-  background-size: 300% 300%;
-  animation: infinityShimmer 4s ease infinite;
+  background: linear-gradient(125deg, #0b1026 0%, #38bdf8 22%, #a855f7 48%, #f0f9ff 62%, #ec4899 78%, #0b1026 100%);
+  background-size: 280% 280%;
+  animation: infinityShimmer 3.6s ease-in-out infinite;
+  color: #050814;
+  border: 1px solid rgba(224, 242, 254, 0.9);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.55), 0 0 22px rgba(168, 85, 247, 0.35);
+}
+
+.rarity-inf-badge {
+  background: linear-gradient(125deg, #0f172a 0%, #1e1b4b 30%, #0891b2 55%, #7c3aed 80%, #0f172a 100%);
+  background-size: 260% 260%;
+  animation: infinityShimmer 3.8s ease-in-out infinite;
+  color: #f0f9ff;
+  border: 1px solid rgba(165, 243, 252, 0.85);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  text-shadow: 0 1px 6px rgba(56, 189, 248, 0.85);
+}
+
+.rarity-inf-card {
+  background:
+    radial-gradient(ellipse at top left, rgba(56, 189, 248, 0.22) 0%, transparent 55%),
+    radial-gradient(ellipse at bottom right, rgba(168, 85, 247, 0.25) 0%, transparent 58%),
+    linear-gradient(160deg, #0b0920 0%, #060916 52%, #130824 100%);
+  border: 1.5px solid rgba(125, 211, 252, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.35),
+    inset 0 0 24px rgba(168, 85, 247, 0.16),
+    0 0 20px rgba(56, 189, 248, 0.28),
+    0 0 38px rgba(139, 92, 246, 0.22);
 }
 
 .rarity-inf-ring {
-  box-shadow: 0 0 18px rgba(139, 92, 246, 0.55), 0 0 32px rgba(6, 182, 212, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.5),
+    0 0 14px rgba(56, 189, 248, 0.55),
+    0 0 28px rgba(168, 85, 247, 0.4);
+}
+
+.rarity-inf-text {
+  background: linear-gradient(90deg, #e0f2fe 0%, #67e8f9 32%, #c4b5fd 68%, #f5d0fe 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 @keyframes goldPulse {

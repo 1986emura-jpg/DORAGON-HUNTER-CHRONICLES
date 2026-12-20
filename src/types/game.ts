@@ -35,6 +35,10 @@ export interface Skill {
   isSynthesized?: boolean;
   inflictsStatus?: StatusConditionType;
   statusChance?: number; // 0.0 - 1.0 (default 1.0 if not specified)
+  debuffAtkPct?: number; // e.g. 0.3 = -30% enemy ATK
+  debuffTurns?: number;  // duration of ATK debuff
+  sealEnemySkills?: boolean; // prevents enemy special/status skills
+  sealTurns?: number;    // duration of skill seal
 }
 
 export type WeaponType =
@@ -302,7 +306,7 @@ export interface HunterState {
   dungeonFloorReached?: number;
 }
 
-export type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK';
+export type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK' | 'BLESSING';
 
 export interface ChatMessage {
   id: string;
@@ -311,6 +315,7 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   isSystem?: boolean;
+  isBlessing?: boolean;
   source?: 'CHAT' | 'SHEETS';
   room?: ChatRoom;
 }
@@ -427,5 +432,204 @@ export interface PvpOverview {
   opponents: PvpOpponent[];
   ranking: PvpOpponent[];
   logs: PvpLogEntry[];
+}
+
+export interface RankingSeasonInfo {
+  seasonId: string;
+  startedAt: number;
+  endsAt: number;
+  remainingMs: number;
+  settledWinner: {
+    seasonId: string;
+    name: string;
+    nameKey: string;
+    powerScore: number;
+    rewardGold: number;
+    rewardGems: number;
+    claimed: boolean;
+    settledAt: number;
+  } | null;
+}
+
+export interface PvpSeasonWinnerEntry {
+  rank: number;
+  name: string;
+  nameKey: string;
+  pvpPoints: number;
+  rewardGems: number;
+  claimed: boolean;
+}
+
+export interface PvpSeasonInfo {
+  seasonId: string;
+  startedAt: number;
+  endsAt: number;
+  remainingMs: number;
+  settledWinners: PvpSeasonWinnerEntry[];
+  settledAt: number | null;
+}
+
+export interface GuildMember {
+  name: string;
+  nameKey: string;
+  avatarUrl?: string;
+  level: number;
+  hr: number;
+  jobName: string;
+  powerScore: number;
+  role: 'LEADER' | 'MEMBER';
+  joinedAt: number;
+}
+
+export interface GuildChatMessage {
+  id: string;
+  guildId: string;
+  senderName: string;
+  senderHr: number;
+  text: string;
+  timestamp: number;
+  isSystem?: boolean;
+}
+
+export interface GuildBattleLog {
+  id: string;
+  challengerGuildId: string;
+  challengerGuildName: string;
+  defenderGuildId: string;
+  defenderGuildName: string;
+  winnerGuildId: string;
+  winnerGuildName: string;
+  challengerPower: number;
+  defenderPower: number;
+  pointsTransferred: number;
+  rounds: Array<{ round: number; text: string }>;
+  timestamp: number;
+}
+
+export interface GuildSummary {
+  id: string;
+  name: string;
+  tag: string;
+  emblemColor: string;
+  description: string;
+  leaderName: string;
+  leaderKey: string;
+  memberCount: number;
+  maxMembers: number;
+  totalPower: number;
+  wins: number;
+  losses: number;
+  points: number;
+  createdAt: number;
+}
+
+export interface GuildDetail extends GuildSummary {
+  members: GuildMember[];
+  messages: GuildChatMessage[];
+  battleLogs: GuildBattleLog[];
+}
+
+export interface GuildOverview {
+  myGuild: GuildDetail | null;
+  guilds: GuildSummary[];
+  battleLogs: GuildBattleLog[];
+}
+
+// ==================== REAL-TIME WEBSOCKET PVP ====================
+
+export interface RtPvpSkillSnapshot {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  mpCost: number;
+  power: number;
+  type: 'ATTACK' | 'HEAL' | 'BUFF' | 'DEBUFF' | 'STATUS';
+  element: ElementType;
+  inflictsStatus?: StatusConditionType;
+  statusChance?: number;
+  debuffAtkPct?: number;
+  debuffTurns?: number;
+  sealEnemySkills?: boolean;
+  sealTurns?: number;
+}
+
+export interface RtPvpFighterState {
+  name: string;
+  nameKey: string;
+  avatarUrl: string;
+  level: number;
+  hr: number;
+  jobName: string;
+  weaponName: string;
+  pvpPoints: number;
+  hp: number;
+  maxHp: number;
+  mp: number;
+  maxMp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  guarding: boolean;
+  atkDebuffPct: number;
+  atkDebuffTurns: number;
+  sealTurns: number;
+  status: ActiveStatus | null;
+  skills: RtPvpSkillSnapshot[];
+}
+
+export interface RtPvpEventLog {
+  id: number;
+  turn: number;
+  actorSide: 'A' | 'B';
+  actorName: string;
+  targetSide: 'A' | 'B';
+  targetName: string;
+  actionType: 'ATTACK' | 'SKILL' | 'GUARD' | 'TIMEOUT' | 'SURRENDER' | 'STATUS_TICK' | 'SKIP';
+  actionName: string;
+  amount?: number;
+  isHeal?: boolean;
+  isCrit?: boolean;
+  isDouble?: boolean;
+  tag?: string;
+  text: string;
+  timestamp: number;
+}
+
+export interface RtPvpRoomState {
+  roomId: string;
+  roomCode?: string;
+  status: 'WAITING' | 'ACTIVE' | 'FINISHED';
+  turn: number;
+  activeSide: 'A' | 'B';
+  turnDeadline: number;
+  fighterA: RtPvpFighterState;
+  fighterB: RtPvpFighterState;
+  logs: RtPvpEventLog[];
+  lastEvent: RtPvpEventLog | null;
+  winnerSide?: 'A' | 'B';
+  pointsTransferred?: number;
+  finishReason?: string;
+}
+
+export interface RtPvpLobbyPlayer {
+  name: string;
+  nameKey: string;
+  avatarUrl: string;
+  level: number;
+  jobName: string;
+  pvpPoints: number;
+  powerScore: number;
+  state: 'IDLE' | 'QUEUE' | 'WAITING_ROOM' | 'IN_BATTLE';
+}
+
+export interface RtPvpInvite {
+  inviteId: string;
+  fromName: string;
+  fromKey: string;
+  fromAvatarUrl: string;
+  fromLevel: number;
+  fromPvpPoints: number;
+  fromPowerScore: number;
+  expiresAt: number;
 }
 

@@ -1,38 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { X, Gift, CheckCircle2, Sparkles, Calendar, Coins, Crown, Flame } from 'lucide-react';
 import { HunterState, InventoryItem } from '../types/game';
+import { DragonGemIcon } from './CurrencyHud';
 import { sound } from '../utils/audio';
-import dragonGemArt from '../assets/images/dragon_gem_crystal_1797742805467.jpg';
 
-const BonusDragonGemArt: React.FC<{ className?: string }> = ({ className = 'w-10 h-10' }) => {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-        <defs>
-          <linearGradient id="bgem_fb" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#cffafe" />
-            <stop offset="45%" stopColor="#0ea5e9" />
-            <stop offset="100%" stopColor="#1e3a8a" />
-          </linearGradient>
-        </defs>
-        <polygon points="24,3 38,16 32,45 16,45 10,16" fill="url(#bgem_fb)" stroke="#e5c670" strokeWidth="2.2" />
-        <polygon points="24,8 32,17 24,40 16,17" fill="#7dd3fc" opacity="0.45" />
-      </svg>
-    );
-  }
-  return (
-    <div className={`${className} rounded-xl overflow-hidden border border-[#d4af57]/60 bg-[#0d1016] shadow-md shadow-sky-900/40 shrink-0`}>
-      <img
-        src={dragonGemArt}
-        alt="竜晶石"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="w-full h-full object-cover scale-110"
-      />
-    </div>
-  );
-};
+const BonusDragonGemArt: React.FC<{ className?: string }> = ({ className = 'w-10 h-10' }) => (
+  <DragonGemIcon className={`${className} drop-shadow-[0_0_8px_rgba(34,211,238,0.55)] shrink-0`} />
+);
 
 export interface LoginReward {
   day: number;

@@ -42,6 +42,7 @@ export type NavTab =
   | 'forge'
   | 'market'
   | 'pvp'
+  | 'guild'
   | 'chat'
   | 'ranking'
   | 'friends'
@@ -103,7 +104,8 @@ export const Header: React.FC<HeaderProps> = ({
       ? [{ id: 'battle' as NavTab, label: '戦闘中', sub: 'クエストへ戻る', icon: <Sword className="w-4 h-4 text-rose-400" />, accent: 'text-rose-300' }]
       : []),
     { id: 'pvp', label: 'オンライン対戦', sub: 'PvP・ポイント争奪戦', icon: <Swords className="w-4 h-4 text-rose-400" />, accent: 'text-rose-200' },
-    { id: 'chat', label: '周回チャット', sub: '全体・募集・攻略ルーム', icon: <MessageSquare className="w-4 h-4 text-emerald-300" /> },
+    { id: 'guild', label: 'ギルド', sub: '設立・チャット・ギルド対決', icon: <Shield className="w-4 h-4 text-amber-300" />, accent: 'text-amber-200' },
+    { id: 'chat', label: '周回チャット', sub: '全体・祝福・募集ルーム', icon: <MessageSquare className="w-4 h-4 text-emerald-300" /> },
     { id: 'loadout', label: '装備・合成', sub: 'D&D編成・同種合成', icon: <Layers className="w-4 h-4 text-[#d6b66c]" /> },
     { id: 'jobs', label: '職業・裏ステ', sub: '基本・上級・特級職', icon: <Shield className="w-4 h-4 text-slate-300" /> },
     { id: 'party', label: '魔物編成', sub: 'オトモ育成・装備', icon: <PawPrint className="w-4 h-4 text-emerald-400" /> },

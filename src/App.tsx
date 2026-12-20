@@ -3,7 +3,7 @@ import { Gift } from 'lucide-react';
 import { Header, NavTab } from './components/Header';
 import { HubView } from './components/HubView';
 import { BattleView } from './components/BattleView';
-import { LoadoutView } from './components/LoadoutView';
+import { LoadoutView, LoadoutTab } from './components/LoadoutView';
 import { PartyView } from './components/PartyView';
 import { MaterialsView } from './components/MaterialsView';
 import { ShopView } from './components/ShopView';
@@ -16,12 +16,14 @@ import { FriendsView } from './components/FriendsView';
 import { DungeonView } from './components/DungeonView';
 import { ChatView } from './components/ChatView';
 import { PvpView } from './components/PvpView';
+import { GuildView } from './components/GuildView';
+import { FloatingMiniChat } from './components/FloatingMiniChat';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
 import { LoginBonusModal, LoginReward } from './components/LoginBonusModal';
 import { ReleaseBonusModal } from './components/ReleaseBonusModal';
 import { UniqueSkillRevealModal } from './components/UniqueSkillRevealModal';
-import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill, UniqueSkill } from './types/game';
+import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill, UniqueSkill, Rarity } from './types/game';
 import {
   MONSTERS_DATABASE,
   QUESTS_DATABASE,
@@ -33,16 +35,17 @@ import { generateDungeonFloorMonster, getDungeonFloorInfo, DUNGEON_MAX_FLOOR } f
 import { useOnlineSync } from './utils/useOnlineSync';
 import { sound } from './utils/audio';
 
-const GUEST_SAVE_KEY = 'dhc_guest_save_v3';
+const GUEST_SAVE_KEY = 'dhc_guest_save_v4';
 
-// One-time client reset migration for the major expansion launch
+// One-time client reset migration
 try {
-  if (!localStorage.getItem('dhc_reset_v3_done')) {
+  if (!localStorage.getItem('dhc_reset_v4_done')) {
+    localStorage.removeItem('dhc_guest_save_v3');
     localStorage.removeItem('dhc_guest_save_v2');
     localStorage.removeItem('dhc_guest_save_v1');
     localStorage.removeItem('dhc_last_login_date');
     localStorage.removeItem('dhc_login_streak');
-    localStorage.setItem('dhc_reset_v3_done', '1');
+    localStorage.setItem('dhc_reset_v4_done', '1');
   }
 } catch {
   // ignore storage errors
@@ -113,8 +116,23 @@ export default function App() {
     setRanking,
     friendUpdateTick,
     pvpUpdateTick,
+    guildUpdateTick,
     connected: wsConnected,
     sendChatMessage,
+    rtLobby,
+    rtQueueCount,
+    rtRoom,
+    rtRoomCode,
+    rtInvite,
+    rtError,
+    rtNotice,
+    sendRtEvent,
+    setRtAuthToken,
+    clearRtRoom,
+    clearRtRoomCode,
+    clearRtInvite,
+    clearRtError,
+    clearRtNotice,
   } = useOnlineSync();
 
   const [hunter, setHunter] = useState<HunterState>(() => loadGuestSave());
@@ -133,6 +151,7 @@ export default function App() {
 
   const [showTitle, setShowTitle] = useState<boolean>(true);
   const [currentTab, setCurrentTab] = useState<NavTab>('hub');
+  const [loadoutInitialTab, setLoadoutInitialTab] = useState<LoadoutTab>('EQUIP');
   const [battleMonster, setBattleMonster] = useState<Monster | null>(null);
   const [activeQuest, setActiveQuest] = useState<Quest | null>(null);
   const [activeDungeonFloor, setActiveDungeonFloor] = useState<number | null>(null);
@@ -191,6 +210,18 @@ export default function App() {
       setFriendsState({ friends: [], incoming: [], outgoing: [] });
     }
   }, [sessionToken, friendUpdateTick]);
+
+  // Keep WebSocket authenticated for real-time PvP presence and match resume
+  useEffect(() => {
+    setRtAuthToken(sessionToken);
+  }, [sessionToken, setRtAuthToken]);
+
+  // Jump straight to the live arena when a real-time PvP match starts
+  useEffect(() => {
+    if (rtRoom && rtRoom.status === 'ACTIVE' && currentTab !== 'pvp') {
+      setCurrentTab('pvp');
+    }
+  }, [rtRoom?.roomId, rtRoom?.status]);
 
   const handleSendFriendRequest = async (
     targetName: string
@@ -570,6 +601,23 @@ export default function App() {
     });
   };
 
+  const handleBlessingPull = async (item: { itemType: 'WEAPON' | 'ARMOR' | 'SKILL'; name: string; rarity: Rarity }) => {
+    try {
+      await fetch('/api/chat/blessing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          senderName: hunter.name,
+          itemType: item.itemType,
+          itemName: item.name,
+          rarity: item.rarity,
+        }),
+      });
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
   if (showTitle) {
     return (
       <>
@@ -613,6 +661,7 @@ export default function App() {
         currentTab={currentTab}
         onSelectTab={tab => {
           if (tab === 'battle' && !battleMonster) return;
+          if (tab === 'loadout') setLoadoutInitialTab('EQUIP');
           setCurrentTab(tab);
         }}
         onReturnTitle={() => setShowTitle(true)}
@@ -648,13 +697,46 @@ export default function App() {
         </div>
       )}
 
+      {rtInvite && currentTab !== 'pvp' && (
+        <div className="bg-gradient-to-r from-rose-950 via-amber-950 to-rose-950 border-b border-amber-400/70 px-4 py-2">
+          <div className="w-full max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-3 text-xs font-bold text-amber-100">
+            <span>⚔️ {rtInvite.fromName} からリアルタイム対戦の挑戦状が届いています！</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playTension();
+                  sendRtEvent('RTPVP_INVITE_ACCEPT', { inviteId: rtInvite.inviteId });
+                  clearRtInvite();
+                  setCurrentTab('pvp');
+                }}
+                className="px-3 py-1 rounded bg-gradient-to-r from-rose-500 to-amber-400 text-stone-950 font-black text-[11px]"
+              >
+                受けて立つ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  sendRtEvent('RTPVP_INVITE_DECLINE', { inviteId: rtInvite.inviteId });
+                  clearRtInvite();
+                }}
+                className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 text-[11px]"
+              >
+                辞退
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {notification && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-xs px-4 py-2 text-center font-medium animate-fadeIn google-emoji">
           {notification}
         </div>
       )}
 
-      <main className="flex-1 pb-16">
+      <main className="flex-1 pb-24 sm:pb-20">
         {currentTab === 'hub' && (
           <HubView
             hunter={hunter}
@@ -666,6 +748,10 @@ export default function App() {
             onOpenForge={() => setCurrentTab('forge')}
             onOpenMaterials={() => setCurrentTab('materials')}
             onOpenLoginBonus={() => setShowLoginBonusModal(true)}
+            onOpenUniqueSkills={() => {
+              setLoadoutInitialTab('UNIQUE_SKILLS');
+              setCurrentTab('loadout');
+            }}
           />
         )}
 
@@ -692,6 +778,29 @@ export default function App() {
             account={account}
             sessionToken={sessionToken}
             pvpUpdateTick={pvpUpdateTick}
+            connected={wsConnected}
+            onOpenAccount={() => setShowAccountModal(true)}
+            rtLobby={rtLobby}
+            rtQueueCount={rtQueueCount}
+            rtRoom={rtRoom}
+            rtRoomCode={rtRoomCode}
+            rtInvite={rtInvite}
+            rtError={rtError}
+            rtNotice={rtNotice}
+            sendRtEvent={sendRtEvent}
+            clearRtRoom={clearRtRoom}
+            clearRtRoomCode={clearRtRoomCode}
+            clearRtInvite={clearRtInvite}
+            clearRtError={clearRtError}
+            clearRtNotice={clearRtNotice}
+          />
+        )}
+
+        {currentTab === 'guild' && (
+          <GuildView
+            account={account}
+            sessionToken={sessionToken}
+            guildUpdateTick={guildUpdateTick}
             onOpenAccount={() => setShowAccountModal(true)}
           />
         )}
@@ -710,6 +819,7 @@ export default function App() {
           <LoadoutView
             hunter={hunter}
             onUpdateHunter={handleUpdateHunter}
+            initialTab={loadoutInitialTab}
           />
         )}
 
@@ -795,9 +905,22 @@ export default function App() {
             onObtainWeapon={handleObtainWeapon}
             onObtainArmor={handleObtainArmor}
             onObtainSkill={handleObtainSkill}
+            onBlessingPull={handleBlessingPull}
           />
         )}
       </main>
+
+      {currentTab !== 'chat' && (
+        <FloatingMiniChat
+          messages={onlineMessages}
+          onlineCount={onlineCount}
+          connected={wsConnected}
+          senderName={hunter.name}
+          senderHr={hunter.hr}
+          onSendMessage={(text, id, room) => sendChatMessage(hunter.name, hunter.hr, text, id, room)}
+          onOpenFullChat={() => setCurrentTab('chat')}
+        />
+      )}
 
       {showAccountModal && (
         <AccountModal

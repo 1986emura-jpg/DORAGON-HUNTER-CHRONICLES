@@ -16,7 +16,7 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
-type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK';
+type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK' | 'BLESSING';
 
 interface ChatMessage {
   id: string;
@@ -25,8 +25,89 @@ interface ChatMessage {
   text: string;
   timestamp: number;
   isSystem?: boolean;
+  isBlessing?: boolean;
   source?: 'CHAT' | 'SHEETS';
   room?: ChatRoom;
+}
+
+interface RankingSeasonRecord {
+  seasonId: string;
+  startedAt: number;
+  endsAt: number;
+  settledWinner: {
+    seasonId: string;
+    name: string;
+    nameKey: string;
+    powerScore: number;
+    rewardGold: number;
+    rewardGems: number;
+    claimed: boolean;
+    settledAt: number;
+  } | null;
+}
+
+interface PvpSeasonWinnerRecord {
+  rank: number;
+  name: string;
+  nameKey: string;
+  pvpPoints: number;
+  rewardGems: number;
+  claimed: boolean;
+}
+
+interface PvpSeasonRecord {
+  seasonId: string;
+  startedAt: number;
+  endsAt: number;
+  settledWinners: PvpSeasonWinnerRecord[];
+  settledAt: number | null;
+}
+
+interface GuildMemberRecord {
+  nameKey: string;
+  role: 'LEADER' | 'MEMBER';
+  joinedAt: number;
+}
+
+interface GuildChatMessageRecord {
+  id: string;
+  guildId: string;
+  senderName: string;
+  senderHr: number;
+  text: string;
+  timestamp: number;
+  isSystem?: boolean;
+}
+
+interface GuildBattleLogRecord {
+  id: string;
+  challengerGuildId: string;
+  challengerGuildName: string;
+  defenderGuildId: string;
+  defenderGuildName: string;
+  winnerGuildId: string;
+  winnerGuildName: string;
+  challengerPower: number;
+  defenderPower: number;
+  pointsTransferred: number;
+  rounds: Array<{ round: number; text: string }>;
+  timestamp: number;
+}
+
+interface GuildRecord {
+  id: string;
+  name: string;
+  nameKey: string;
+  tag: string;
+  emblemColor: string;
+  description: string;
+  leaderKey: string;
+  members: GuildMemberRecord[];
+  messages: GuildChatMessageRecord[];
+  wins: number;
+  losses: number;
+  points: number;
+  createdAt: number;
 }
 
 interface PvpLogEntry {
@@ -128,6 +209,8 @@ function getIsoWeekKey(date: Date = new Date()): string {
   return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 function getRankRewardServer(rank: number): { gold: number; gems: number } {
   const BASE_GOLD = 50000;
   const BASE_GEMS = 10000;
@@ -137,6 +220,16 @@ function getRankRewardServer(rank: number): { gold: number; gems: number } {
   if (rank <= 10) return { gold: Math.floor(BASE_GOLD / 10), gems: Math.floor(BASE_GEMS / 10) };
   if (rank <= 50) return { gold: Math.floor(BASE_GOLD / 20), gems: Math.floor(BASE_GEMS / 20) };
   return { gold: 0, gems: 0 };
+}
+
+function getPvpRankRewardServer(rank: number): number {
+  const BASE_GEMS = 30000;
+  if (rank === 1) return BASE_GEMS;
+  if (rank === 2) return Math.floor(BASE_GEMS / 2); // 15,000
+  if (rank === 3) return Math.floor(BASE_GEMS / 3); // 10,000
+  if (rank <= 10) return Math.floor(BASE_GEMS / 5); // 6,000
+  if (rank <= 50) return Math.floor(BASE_GEMS / 10); // 3,000
+  return 0;
 }
 
 function computeServerPowerScore(state: any): number {
@@ -195,6 +288,29 @@ interface PersistedStore {
   friends: Record<string, string[]>;
   friendRequests: FriendRequestRecord[];
   pvpLogs: PvpLogEntry[];
+  rankingSeason: RankingSeasonRecord;
+  pvpSeason: PvpSeasonRecord;
+  guilds: GuildRecord[];
+  guildBattleLogs: GuildBattleLogRecord[];
+}
+
+function createFreshRankingSeason(now = Date.now(), index = 1): RankingSeasonRecord {
+  return {
+    seasonId: `S${index}_${new Date(now).toISOString().slice(0, 10)}`,
+    startedAt: now,
+    endsAt: now + WEEK_MS,
+    settledWinner: null,
+  };
+}
+
+function createFreshPvpSeason(now = Date.now(), index = 1): PvpSeasonRecord {
+  return {
+    seasonId: `PVP${index}_${new Date(now).toISOString().slice(0, 10)}`,
+    startedAt: now,
+    endsAt: now + WEEK_MS,
+    settledWinners: [],
+    settledAt: null,
+  };
 }
 
 const DEFAULT_MESSAGES: ChatMessage[] = [
@@ -211,6 +327,7 @@ const DEFAULT_MESSAGES: ChatMessage[] = [
 ];
 
 function loadStore(): PersistedStore {
+  const now = Date.now();
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -225,6 +342,14 @@ function loadStore(): PersistedStore {
         friends: parsed.friends && typeof parsed.friends === 'object' ? parsed.friends : {},
         friendRequests: Array.isArray(parsed.friendRequests) ? parsed.friendRequests : [],
         pvpLogs: Array.isArray(parsed.pvpLogs) ? parsed.pvpLogs : [],
+        rankingSeason: parsed.rankingSeason && typeof parsed.rankingSeason.endsAt === 'number'
+          ? parsed.rankingSeason
+          : createFreshRankingSeason(now, 1),
+        pvpSeason: parsed.pvpSeason && typeof parsed.pvpSeason.endsAt === 'number'
+          ? parsed.pvpSeason
+          : createFreshPvpSeason(now, 1),
+        guilds: Array.isArray(parsed.guilds) ? parsed.guilds : [],
+        guildBattleLogs: Array.isArray(parsed.guildBattleLogs) ? parsed.guildBattleLogs : [],
       };
     }
   } catch (err) {
@@ -237,6 +362,10 @@ function loadStore(): PersistedStore {
     friends: {},
     friendRequests: [],
     pvpLogs: [],
+    rankingSeason: createFreshRankingSeason(now, 1),
+    pvpSeason: createFreshPvpSeason(now, 1),
+    guilds: [],
+    guildBattleLogs: [],
   };
 }
 
@@ -413,6 +542,134 @@ function broadcast(data: any) {
   }
 }
 
+function postBlessingMessage(text: string) {
+  const msg: ChatMessage = {
+    id: `bless_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    senderName: '祝福の報告',
+    senderHr: 999,
+    text,
+    timestamp: Date.now(),
+    isSystem: true,
+    isBlessing: true,
+    source: 'CHAT',
+    room: 'BLESSING',
+  };
+  store.messages.push(msg);
+  if (store.messages.length > 250) store.messages.shift();
+  saveStore();
+  broadcast({ type: 'NEW_CHAT_MESSAGE', payload: msg });
+  return msg;
+}
+
+function formatRemainingJa(ms: number): string {
+  const safe = Math.max(0, ms);
+  const totalSec = Math.floor(safe / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (days > 0) return `あと${days}日${hours}時間`;
+  if (hours > 0) return `あと${hours}時間${mins}分`;
+  return `あと${Math.max(1, mins)}分`;
+}
+
+function ensureSeasonsSettled(): boolean {
+  const now = Date.now();
+  let changed = false;
+
+  if (!store.rankingSeason || typeof store.rankingSeason.endsAt !== 'number') {
+    store.rankingSeason = createFreshRankingSeason(now, 1);
+    changed = true;
+  } else if (now >= store.rankingSeason.endsAt) {
+    const ranking = buildTop50Ranking();
+    const top1 = ranking[0];
+    const prevIdxMatch = store.rankingSeason.seasonId.match(/^S(\d+)_/);
+    const nextIdx = (prevIdxMatch ? parseInt(prevIdxMatch[1], 10) : 1) + 1;
+    const settledWinner = top1
+      ? {
+          seasonId: store.rankingSeason.seasonId,
+          name: top1.name,
+          nameKey: normalizeName(top1.name),
+          powerScore: top1.powerScore,
+          rewardGold: top1.rewardGold,
+          rewardGems: top1.rewardGems,
+          claimed: false,
+          settledAt: now,
+        }
+      : store.rankingSeason.settledWinner;
+    store.rankingSeason = {
+      ...createFreshRankingSeason(now, nextIdx),
+      settledWinner,
+    };
+    if (top1) {
+      postBlessingMessage(
+        `【総合ランキング週間決算】「${top1.name}」様が第1位に輝きました！週間王者報酬 ${top1.rewardGold.toLocaleString()}G ＆ 竜晶石${top1.rewardGems.toLocaleString()}個 が受取可能です！`
+      );
+    }
+    changed = true;
+  }
+
+  if (!store.pvpSeason || typeof store.pvpSeason.endsAt !== 'number') {
+    store.pvpSeason = createFreshPvpSeason(now, 1);
+    changed = true;
+  } else if (now >= store.pvpSeason.endsAt) {
+    const allPvp = Object.values(store.accounts)
+      .filter(a => a.hunterState)
+      .map(publicPvpProfile)
+      .sort((a, b) => b.pvpPoints - a.pvpPoints || b.pvpWins - a.pvpWins || b.powerScore - a.powerScore)
+      .slice(0, 50);
+
+    const prevIdxMatch = store.pvpSeason.seasonId.match(/^PVP(\d+)_/);
+    const nextIdx = (prevIdxMatch ? parseInt(prevIdxMatch[1], 10) : 1) + 1;
+    const winners: PvpSeasonWinnerRecord[] = allPvp.map((p, i) => ({
+      rank: i + 1,
+      name: p.name,
+      nameKey: p.nameKey,
+      pvpPoints: p.pvpPoints,
+      rewardGems: getPvpRankRewardServer(i + 1),
+      claimed: false,
+    }));
+    store.pvpSeason = {
+      ...createFreshPvpSeason(now, nextIdx),
+      settledWinners: winners,
+      settledAt: now,
+    };
+    if (allPvp[0]) {
+      postBlessingMessage(
+        `【PvP週間決算】「${allPvp[0].name}」様がPvP第1位に輝きました！竜晶石30,000個をはじめ、上位50名の報酬が受取可能です！`
+      );
+    }
+    changed = true;
+  }
+
+  if (changed) saveStore();
+  return changed;
+}
+
+function getRankingSeasonPayload() {
+  ensureSeasonsSettled();
+  const s = store.rankingSeason;
+  return {
+    seasonId: s.seasonId,
+    startedAt: s.startedAt,
+    endsAt: s.endsAt,
+    remainingMs: Math.max(0, s.endsAt - Date.now()),
+    settledWinner: s.settledWinner,
+  };
+}
+
+function getPvpSeasonPayload() {
+  ensureSeasonsSettled();
+  const s = store.pvpSeason;
+  return {
+    seasonId: s.seasonId,
+    startedAt: s.startedAt,
+    endsAt: s.endsAt,
+    remainingMs: Math.max(0, s.endsAt - Date.now()),
+    settledWinners: s.settledWinners,
+    settledAt: s.settledAt,
+  };
+}
+
 interface AuthedRequest extends Request {
   account?: AccountRecord;
   sessionToken?: string;
@@ -516,6 +773,14 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
 
     store.accounts[nameKey] = record;
     saveStore();
+
+    const highSkillRarities = new Set(['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY']);
+    if (highSkillRarities.has(rolledUniqueSkill.rarity)) {
+      const rLabel = rolledUniqueSkill.rarity === 'INFINITY' ? 'INF' : rolledUniqueSkill.rarity;
+      postBlessingMessage(
+        `「${rawName}」様がアカウント登録で【${rLabel}】固有スキル「${rolledUniqueSkill.name}」を授かりました！おめでとうございます！`
+      );
+    }
 
     broadcast({
       type: 'LEADERBOARD_UPDATE',
@@ -805,10 +1070,22 @@ app.put('/api/save', requireAuth, (req: AuthedRequest, res: Response) => {
   });
 });
 
-// ==================== RANKING (TOP 50) ROUTES ====================
+// ==================== RANKING (TOP 50) & PVP SEASON ROUTES ====================
 
 app.get('/api/ranking', (_req: Request, res: Response) => {
-  res.json({ ranking: buildTop50Ranking() });
+  ensureSeasonsSettled();
+  const allPvp = Object.values(store.accounts)
+    .filter(a => a.hunterState)
+    .map(publicPvpProfile)
+    .sort((a, b) => b.pvpPoints - a.pvpPoints || b.pvpWins - a.pvpWins || b.powerScore - a.powerScore)
+    .slice(0, 50);
+
+  res.json({
+    ranking: buildTop50Ranking(),
+    season: getRankingSeasonPayload(),
+    pvpRanking: allPvp,
+    pvpSeason: getPvpSeasonPayload(),
+  });
 });
 
 app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -816,30 +1093,40 @@ app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) 
   if (!account.hunterState) {
     return res.status(400).json({ error: '先にセーブデータを同期してください。' });
   }
+  ensureSeasonsSettled();
+
   const ranking = buildTop50Ranking();
   const mine = ranking.find(r => r.name === account.name);
-  if (!mine) {
-    return res.status(400).json({ error: '現在ランキング圏外（51位以下）のため受け取れません。' });
-  }
+  const settledWinner = store.rankingSeason.settledWinner;
 
-  // Rank 1 reward is strictly once per ISO week; Ranks 2-50 are daily.
-  if (mine.rank === 1) {
-    const weekKey = getIsoWeekKey();
-    if (account.hunterState.claimedRank1WeekKey === weekKey) {
-      return res.status(400).json({ error: '第1位の週間報酬は今週すでに受け取り済みです（毎週月曜リセット）。' });
-    }
-    account.hunterState.gold = (Number(account.hunterState.gold) || 0) + mine.rewardGold;
-    account.hunterState.gems = (Number(account.hunterState.gems) || 0) + mine.rewardGems;
-    account.hunterState.claimedRank1WeekKey = weekKey;
+  // Priority 1: if this player is the unclaimed settled #1 winner from the completed 1-week season, let them claim!
+  if (settledWinner && !settledWinner.claimed && settledWinner.nameKey === account.nameKey) {
+    account.hunterState.gold = (Number(account.hunterState.gold) || 0) + settledWinner.rewardGold;
+    account.hunterState.gems = (Number(account.hunterState.gems) || 0) + settledWinner.rewardGems;
+    account.hunterState.claimedRank1WeekKey = settledWinner.seasonId;
+    settledWinner.claimed = true;
     account.updatedAt = Date.now();
     saveStore();
     return res.json({
       ok: true,
-      rank: mine.rank,
+      rank: 1,
       claimType: 'WEEKLY',
-      rewardGold: mine.rewardGold,
-      rewardGems: mine.rewardGems,
+      rewardGold: settledWinner.rewardGold,
+      rewardGems: settledWinner.rewardGems,
       hunterState: account.hunterState,
+      season: getRankingSeasonPayload(),
+    });
+  }
+
+  if (!mine) {
+    return res.status(400).json({ error: '現在ランキング圏外（51位以下）のため受け取れません。' });
+  }
+
+  // Rank 1 reward STRICTLY requires waiting 1 full week until season settlement.
+  if (mine.rank === 1) {
+    const rem = Math.max(0, store.rankingSeason.endsAt - Date.now());
+    return res.status(400).json({
+      error: `第1位報酬は1週間経過後の決算時にその時点の1位のみ受け取れます（${formatRemainingJa(rem)}後に決算）。`,
     });
   }
 
@@ -860,6 +1147,39 @@ app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) 
     rewardGold: mine.rewardGold,
     rewardGems: mine.rewardGems,
     hunterState: account.hunterState,
+    season: getRankingSeasonPayload(),
+  });
+});
+
+app.post('/api/ranking/pvp/claim', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (!account.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを同期してください。' });
+  }
+  ensureSeasonsSettled();
+
+  const entry = store.pvpSeason.settledWinners.find(w => w.nameKey === account.nameKey);
+  if (!entry) {
+    const rem = Math.max(0, store.pvpSeason.endsAt - Date.now());
+    return res.status(400).json({
+      error: `PvP週間報酬は1週間経過後の決算時（1〜50位）のみ受け取れます（${formatRemainingJa(rem)}後に決算）。`,
+    });
+  }
+  if (entry.claimed) {
+    return res.status(400).json({ error: '前回のPvP週間報酬はすでに受け取り済みです。' });
+  }
+
+  account.hunterState.gems = (Number(account.hunterState.gems) || 0) + entry.rewardGems;
+  entry.claimed = true;
+  account.updatedAt = Date.now();
+  saveStore();
+
+  res.json({
+    ok: true,
+    rank: entry.rank,
+    rewardGems: entry.rewardGems,
+    hunterState: account.hunterState,
+    pvpSeason: getPvpSeasonPayload(),
   });
 });
 
@@ -1341,14 +1661,388 @@ app.delete('/api/market/:id', requireAuth, (req: AuthedRequest, res: Response) =
   });
 });
 
-// ==================== CHAT REST FALLBACK ====================
+// ==================== GUILD SYSTEM ROUTES ====================
+
+const GUILD_MAX_MEMBERS = 20;
+const ALLOWED_EMBLEM_COLORS = new Set(['amber', 'cyan', 'rose', 'emerald', 'violet', 'indigo']);
+
+function computeGuildTotalPower(g: GuildRecord): number {
+  return g.members.reduce((sum, m) => {
+    const acc = store.accounts[m.nameKey];
+    if (!acc || !acc.hunterState) return sum;
+    return sum + computeServerPowerScore(acc.hunterState);
+  }, 0);
+}
+
+function summarizeGuild(g: GuildRecord) {
+  const leader = store.accounts[g.leaderKey];
+  return {
+    id: g.id,
+    name: g.name,
+    tag: g.tag,
+    emblemColor: g.emblemColor,
+    description: g.description,
+    leaderName: leader?.name || '不明',
+    leaderKey: g.leaderKey,
+    memberCount: g.members.length,
+    maxMembers: GUILD_MAX_MEMBERS,
+    totalPower: computeGuildTotalPower(g),
+    wins: g.wins,
+    losses: g.losses,
+    points: g.points,
+    createdAt: g.createdAt,
+  };
+}
+
+function detailGuild(g: GuildRecord) {
+  const members = g.members
+    .map(m => {
+      const acc = store.accounts[m.nameKey];
+      if (!acc) return null;
+      const s = acc.hunterState || {};
+      return {
+        name: acc.name,
+        nameKey: acc.nameKey,
+        avatarUrl: acc.avatarUrl || '',
+        level: Math.max(1, Number(s.level) || 1),
+        hr: Math.max(1, Number(s.hr) || 1),
+        jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+        powerScore: computeServerPowerScore(s),
+        role: m.role,
+        joinedAt: m.joinedAt,
+      };
+    })
+    .filter(Boolean)
+    .sort((a: any, b: any) => (a.role === 'LEADER' ? -1 : b.role === 'LEADER' ? 1 : b.powerScore - a.powerScore));
+
+  const battleLogs = store.guildBattleLogs
+    .filter(l => l.challengerGuildId === g.id || l.defenderGuildId === g.id)
+    .slice(0, 20);
+
+  return {
+    ...summarizeGuild(g),
+    members,
+    messages: g.messages.slice(-100),
+    battleLogs,
+  };
+}
+
+function findGuildByMember(nameKey: string): GuildRecord | undefined {
+  return store.guilds.find(g => g.members.some(m => m.nameKey === nameKey));
+}
+
+function buildGuildOverview(meKey: string | null) {
+  const myGuildRec = meKey ? findGuildByMember(meKey) : undefined;
+  const guilds = [...store.guilds]
+    .map(summarizeGuild)
+    .sort((a, b) => b.points - a.points || b.totalPower - a.totalPower);
+  return {
+    myGuild: myGuildRec ? detailGuild(myGuildRec) : null,
+    guilds,
+    battleLogs: store.guildBattleLogs.slice(0, 25),
+  };
+}
+
+app.get('/api/guilds', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  let meKey: string | null = null;
+  if (match) {
+    const sess = sessions.get(match[1].trim());
+    if (sess && sess.expiresAt >= Date.now()) {
+      meKey = sess.nameKey;
+    }
+  }
+  res.json(buildGuildOverview(meKey));
+});
+
+app.post('/api/guilds/create', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (findGuildByMember(account.nameKey)) {
+    return res.status(400).json({ error: 'すでにギルドに所属しています。先に脱退してください。' });
+  }
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 18) : '';
+  const tag = typeof req.body?.tag === 'string' ? req.body.tag.trim().slice(0, 4).toUpperCase() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 80) : '';
+  const rawColor = String(req.body?.emblemColor || 'amber');
+  const emblemColor = ALLOWED_EMBLEM_COLORS.has(rawColor) ? rawColor : 'amber';
+
+  if (name.length < 2) {
+    return res.status(400).json({ error: 'ギルド名は2〜18文字で入力してください。' });
+  }
+  const nameKey = normalizeName(name);
+  if (store.guilds.some(g => g.nameKey === nameKey)) {
+    return res.status(409).json({ error: '同じ名前のギルドがすでに存在します。' });
+  }
+
+  const now = Date.now();
+  const newGuild: GuildRecord = {
+    id: `gld_${now}_${crypto.randomBytes(3).toString('hex')}`,
+    name,
+    nameKey,
+    tag: tag || name.slice(0, 2),
+    emblemColor,
+    description: description || '共に強敵を討つ冒険者ギルドです。',
+    leaderKey: account.nameKey,
+    members: [{ nameKey: account.nameKey, role: 'LEADER', joinedAt: now }],
+    messages: [
+      {
+        id: `gm_${now}_init`,
+        guildId: '',
+        senderName: 'システム',
+        senderHr: 99,
+        text: `ギルド「${name}」が創設されました！`,
+        timestamp: now,
+        isSystem: true,
+      },
+    ],
+    wins: 0,
+    losses: 0,
+    points: 1000,
+    createdAt: now,
+  };
+  newGuild.messages[0].guildId = newGuild.id;
+
+  store.guilds.push(newGuild);
+  saveStore();
+  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: newGuild.id, timestamp: now } });
+
+  res.status(201).json({
+    ok: true,
+    ...buildGuildOverview(account.nameKey),
+  });
+});
+
+app.post('/api/guilds/:id/join', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (findGuildByMember(account.nameKey)) {
+    return res.status(400).json({ error: 'すでに別のギルドに所属しています。' });
+  }
+  const guild = store.guilds.find(g => g.id === req.params.id);
+  if (!guild) {
+    return res.status(404).json({ error: 'ギルドが見つかりません。' });
+  }
+  if (guild.members.length >= GUILD_MAX_MEMBERS) {
+    return res.status(400).json({ error: 'このギルドは満員です。' });
+  }
+
+  const now = Date.now();
+  guild.members.push({ nameKey: account.nameKey, role: 'MEMBER', joinedAt: now });
+  guild.messages.push({
+    id: `gm_${now}_${crypto.randomBytes(2).toString('hex')}`,
+    guildId: guild.id,
+    senderName: 'システム',
+    senderHr: 99,
+    text: `「${account.name}」さんがギルドに参加しました！`,
+    timestamp: now,
+    isSystem: true,
+  });
+  if (guild.messages.length > 120) guild.messages = guild.messages.slice(-120);
+  saveStore();
+  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: guild.id, timestamp: now } });
+
+  res.json({
+    ok: true,
+    ...buildGuildOverview(account.nameKey),
+  });
+});
+
+app.post('/api/guilds/leave', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const gIdx = store.guilds.findIndex(g => g.members.some(m => m.nameKey === account.nameKey));
+  if (gIdx === -1) {
+    return res.status(400).json({ error: 'ギルドに所属していません。' });
+  }
+  const guild = store.guilds[gIdx];
+  const wasLeader = guild.leaderKey === account.nameKey;
+  guild.members = guild.members.filter(m => m.nameKey !== account.nameKey);
+
+  const now = Date.now();
+  if (guild.members.length === 0) {
+    store.guilds.splice(gIdx, 1);
+  } else {
+    if (wasLeader) {
+      guild.members[0].role = 'LEADER';
+      guild.leaderKey = guild.members[0].nameKey;
+    }
+    guild.messages.push({
+      id: `gm_${now}_${crypto.randomBytes(2).toString('hex')}`,
+      guildId: guild.id,
+      senderName: 'システム',
+      senderHr: 99,
+      text: `「${account.name}」さんが脱退しました。`,
+      timestamp: now,
+      isSystem: true,
+    });
+  }
+  saveStore();
+  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: guild.id, timestamp: now } });
+
+  res.json({
+    ok: true,
+    ...buildGuildOverview(account.nameKey),
+  });
+});
+
+app.post('/api/guilds/chat', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const guild = findGuildByMember(account.nameKey);
+  if (!guild) {
+    return res.status(400).json({ error: 'ギルドに所属していません。' });
+  }
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 400) : '';
+  if (!text) {
+    return res.status(400).json({ error: 'メッセージを入力してください。' });
+  }
+  const now = Date.now();
+  const msg: GuildChatMessageRecord = {
+    id: `gm_${now}_${crypto.randomBytes(3).toString('hex')}`,
+    guildId: guild.id,
+    senderName: account.name,
+    senderHr: Math.max(1, Number(account.hunterState?.hr) || 1),
+    text,
+    timestamp: now,
+  };
+  guild.messages.push(msg);
+  if (guild.messages.length > 120) guild.messages = guild.messages.slice(-120);
+  saveStore();
+  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: guild.id, timestamp: now } });
+
+  res.json({
+    ok: true,
+    message: msg,
+    ...buildGuildOverview(account.nameKey),
+  });
+});
+
+app.post('/api/guilds/battle/:targetGuildId', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const myGuild = findGuildByMember(account.nameKey);
+  if (!myGuild) {
+    return res.status(400).json({ error: 'ギルド対決に参加するにはギルドへの所属が必要です。' });
+  }
+  const targetGuild = store.guilds.find(g => g.id === req.params.targetGuildId);
+  if (!targetGuild) {
+    return res.status(404).json({ error: '対戦相手のギルドが見つかりません。' });
+  }
+  if (targetGuild.id === myGuild.id) {
+    return res.status(400).json({ error: '自ギルドとは対決できません。' });
+  }
+
+  const powerA = Math.max(100, computeGuildTotalPower(myGuild));
+  const powerB = Math.max(100, computeGuildTotalPower(targetGuild));
+  let hpA = powerA * 2.5 + myGuild.members.length * 400;
+  let hpB = powerB * 2.5 + targetGuild.members.length * 400;
+  const rounds: Array<{ round: number; text: string }> = [];
+
+  for (let r = 1; r <= 6 && hpA > 0 && hpB > 0; r++) {
+    const dmgA = Math.max(50, Math.floor((powerA * 0.42) * (0.8 + Math.random() * 0.45)));
+    const dmgB = Math.max(50, Math.floor((powerB * 0.42) * (0.8 + Math.random() * 0.45)));
+    hpB = Math.max(0, Math.floor(hpB - dmgA));
+    rounds.push({
+      round: r,
+      text: `第${r}波: 「${myGuild.name}」の総攻撃！ ${dmgA.toLocaleString()} ダメージ (敵残耐久 ${hpB.toLocaleString()})`,
+    });
+    if (hpB <= 0) break;
+    hpA = Math.max(0, Math.floor(hpA - dmgB));
+    rounds.push({
+      round: r,
+      text: `第${r}波: 「${targetGuild.name}」の反撃！ ${dmgB.toLocaleString()} ダメージ (味方残耐久 ${hpA.toLocaleString()})`,
+    });
+  }
+
+  const myWon = hpA >= hpB;
+  const winner = myWon ? myGuild : targetGuild;
+  const loser = myWon ? targetGuild : myGuild;
+  const ptsMove = Math.max(15, Math.min(50, 25 + Math.floor((loser.points - winner.points) / 25)));
+  const pointsTransferred = Math.min(ptsMove, loser.points);
+
+  winner.wins += 1;
+  winner.points += pointsTransferred;
+  loser.losses += 1;
+  loser.points = Math.max(0, loser.points - pointsTransferred);
+
+  const now = Date.now();
+  const battleLog: GuildBattleLogRecord = {
+    id: `gb_${now}_${crypto.randomBytes(3).toString('hex')}`,
+    challengerGuildId: myGuild.id,
+    challengerGuildName: myGuild.name,
+    defenderGuildId: targetGuild.id,
+    defenderGuildName: targetGuild.name,
+    winnerGuildId: winner.id,
+    winnerGuildName: winner.name,
+    challengerPower: powerA,
+    defenderPower: powerB,
+    pointsTransferred,
+    rounds,
+    timestamp: now,
+  };
+
+  store.guildBattleLogs.unshift(battleLog);
+  if (store.guildBattleLogs.length > 50) store.guildBattleLogs = store.guildBattleLogs.slice(0, 50);
+
+  myGuild.messages.push({
+    id: `gm_${now}_b1`,
+    guildId: myGuild.id,
+    senderName: 'ギルド対決',
+    senderHr: 99,
+    text: `【対決結果】VS「${targetGuild.name}」→ ${myWon ? `勝利！(+${pointsTransferred}pt)` : `敗北…(-${pointsTransferred}pt)`}`,
+    timestamp: now,
+    isSystem: true,
+  });
+  targetGuild.messages.push({
+    id: `gm_${now}_b2`,
+    guildId: targetGuild.id,
+    senderName: 'ギルド対決',
+    senderHr: 99,
+    text: `【防衛戦結果】VS「${myGuild.name}」→ ${!myWon ? `勝利！(+${pointsTransferred}pt)` : `敗北…(-${pointsTransferred}pt)`}`,
+    timestamp: now,
+    isSystem: true,
+  });
+
+  saveStore();
+  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: myGuild.id, timestamp: now } });
+
+  res.json({
+    ok: true,
+    won: myWon,
+    battleLog,
+    ...buildGuildOverview(account.nameKey),
+  });
+});
+
+// ==================== CHAT REST FALLBACK & BLESSING ====================
+
+app.post('/api/chat/blessing', (req: Request, res: Response) => {
+  const rawName = typeof req.body?.senderName === 'string' ? req.body.senderName.trim().slice(0, 24) : '名無しの狩人';
+  const itemName = typeof req.body?.itemName === 'string' ? req.body.itemName.trim().slice(0, 40) : '';
+  const rarity = String(req.body?.rarity || '');
+  const itemType = String(req.body?.itemType || 'WEAPON');
+  const allowedRarities = new Set(['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY']);
+  if (!itemName || !allowedRarities.has(rarity)) {
+    return res.status(400).json({ error: '祝福報告の対象外です。' });
+  }
+  const typeLabel =
+    itemType === 'WEAPON' ? '武器' :
+    itemType === 'ARMOR' ? '防具' :
+    itemType === 'SKILL' ? '秘技' :
+    itemType === 'UNIQUE_SKILL' ? '固有スキル' : 'アイテム';
+  const rLabel = rarity === 'INFINITY' ? 'INF' : rarity;
+  const msg = postBlessingMessage(
+    `「${rawName}」様が召喚で【${rLabel}】${typeLabel}「${itemName}」を引き当てました！おめでとうございます！`
+  );
+  res.json({ ok: true, message: msg });
+});
 
 app.get('/api/online-status', (_req, res) => {
+  ensureSeasonsSettled();
   res.json({
     onlineCount: connectedClients.size,
     messages: store.messages,
     listings: store.market.map(publicListing),
     ranking: buildTop50Ranking(),
+    season: getRankingSeasonPayload(),
+    pvpSeason: getPvpSeasonPayload(),
   });
 });
 
@@ -1574,6 +2268,647 @@ app.post('/api/gas/pull', requireGasAdmin, async (_req: Request, res: Response) 
   }
 });
 
+// ==================== REAL-TIME WEBSOCKET PVP ENGINE ====================
+
+interface RtSkillSnap {
+  id: string;
+  name: string;
+  rarity: string;
+  mpCost: number;
+  power: number;
+  type: 'ATTACK' | 'HEAL' | 'BUFF' | 'DEBUFF' | 'STATUS';
+  element: string;
+  inflictsStatus?: 'POISON' | 'PARALYSIS' | 'BURN' | 'TOXIC' | 'CONFUSION';
+  statusChance?: number;
+  debuffAtkPct?: number;
+  debuffTurns?: number;
+  sealEnemySkills?: boolean;
+  sealTurns?: number;
+}
+
+interface RtFighter {
+  name: string;
+  nameKey: string;
+  avatarUrl: string;
+  level: number;
+  hr: number;
+  jobName: string;
+  weaponName: string;
+  pvpPoints: number;
+  hp: number;
+  maxHp: number;
+  mp: number;
+  maxMp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  guarding: boolean;
+  atkDebuffPct: number;
+  atkDebuffTurns: number;
+  sealTurns: number;
+  status: { type: 'POISON' | 'PARALYSIS' | 'BURN' | 'TOXIC' | 'CONFUSION'; turnsRemaining?: number } | null;
+  skills: RtSkillSnap[];
+}
+
+interface RtEventLog {
+  id: number;
+  turn: number;
+  actorSide: 'A' | 'B';
+  actorName: string;
+  targetSide: 'A' | 'B';
+  targetName: string;
+  actionType: 'ATTACK' | 'SKILL' | 'GUARD' | 'TIMEOUT' | 'SURRENDER' | 'STATUS_TICK' | 'SKIP';
+  actionName: string;
+  amount?: number;
+  isHeal?: boolean;
+  isCrit?: boolean;
+  isDouble?: boolean;
+  tag?: string;
+  text: string;
+  timestamp: number;
+}
+
+interface RtMatch {
+  roomId: string;
+  roomCode?: string;
+  status: 'ACTIVE' | 'FINISHED';
+  turn: number;
+  activeSide: 'A' | 'B';
+  turnDeadline: number;
+  fighterA: RtFighter;
+  fighterB: RtFighter;
+  logs: RtEventLog[];
+  lastEvent: RtEventLog | null;
+  nextEventId: number;
+  winnerSide?: 'A' | 'B';
+  pointsTransferred?: number;
+  finishReason?: string;
+  turnTimer?: ReturnType<typeof setTimeout> | null;
+}
+
+const RTPVP_TURN_MS = 20000;
+const wsUserMap = new Map<WebSocket, string>();
+const userWsMap = new Map<string, WebSocket>();
+const rtQueue: string[] = [];
+const rtPrivateRooms = new Map<string, { code: string; hostKey: string; createdAt: number }>();
+const rtInvites = new Map<string, { inviteId: string; fromKey: string; toKey: string; expiresAt: number }>();
+const rtMatches = new Map<string, RtMatch>();
+const userActiveMatch = new Map<string, string>();
+const userDisconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function sendToUser(nameKey: string, payload: any) {
+  const sock = userWsMap.get(nameKey);
+  if (sock && sock.readyState === WebSocket.OPEN) {
+    sock.send(JSON.stringify(payload));
+  }
+}
+
+function sendJson(ws: WebSocket, payload: any) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function buildRtFighter(acc: AccountRecord): RtFighter {
+  const s = acc.hunterState || {};
+  const base = buildPvpFighter(acc);
+  const rawSkills: any[] = Array.isArray(s.equippedSkills) ? s.equippedSkills.slice(0, 4) : [];
+  const skills: RtSkillSnap[] = rawSkills.map(sk => ({
+    id: String(sk.id || ''),
+    name: String(sk.name || 'スキル'),
+    rarity: String(sk.rarity || 'N'),
+    mpCost: Math.max(0, Number(sk.mpCost) || 0),
+    power: Math.max(0, Number(sk.power) || 0),
+    type: (sk.type === 'HEAL' || sk.type === 'BUFF' || sk.type === 'DEBUFF' || sk.type === 'STATUS') ? sk.type : 'ATTACK',
+    element: String(sk.element || 'NONE'),
+    ...(sk.inflictsStatus ? { inflictsStatus: sk.inflictsStatus } : {}),
+    ...(sk.statusChance !== undefined ? { statusChance: Number(sk.statusChance) } : {}),
+    ...(sk.debuffAtkPct ? { debuffAtkPct: Number(sk.debuffAtkPct) } : {}),
+    ...(sk.debuffTurns ? { debuffTurns: Number(sk.debuffTurns) } : {}),
+    ...(sk.sealEnemySkills ? { sealEnemySkills: Boolean(sk.sealEnemySkills) } : {}),
+    ...(sk.sealTurns ? { sealTurns: Number(sk.sealTurns) } : {}),
+  }));
+  const maxMp = Math.max(40, Math.floor((Number(s.maxMp) || 20) * 1.5 + 30));
+  return {
+    name: acc.name,
+    nameKey: acc.nameKey,
+    avatarUrl: acc.avatarUrl || '',
+    level: Math.max(1, Number(s.level) || 1),
+    hr: Math.max(1, Number(s.hr) || 1),
+    jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+    weaponName: String(s.equippedWeapon?.name || '木の棒'),
+    pvpPoints: typeof acc.pvpPoints === 'number' ? acc.pvpPoints : 1000,
+    hp: base.maxHp,
+    maxHp: base.maxHp,
+    mp: maxMp,
+    maxMp,
+    atk: base.atk,
+    def: base.def,
+    spd: base.spd,
+    guarding: false,
+    atkDebuffPct: 0,
+    atkDebuffTurns: 0,
+    sealTurns: 0,
+    status: null,
+    skills,
+  };
+}
+
+function serializeRtMatch(m: RtMatch) {
+  return {
+    roomId: m.roomId,
+    roomCode: m.roomCode,
+    status: m.status,
+    turn: m.turn,
+    activeSide: m.activeSide,
+    turnDeadline: m.turnDeadline,
+    fighterA: m.fighterA,
+    fighterB: m.fighterB,
+    logs: m.logs.slice(-30),
+    lastEvent: m.lastEvent,
+    winnerSide: m.winnerSide,
+    pointsTransferred: m.pointsTransferred,
+    finishReason: m.finishReason,
+  };
+}
+
+function broadcastRtLobby() {
+  const players: any[] = [];
+  for (const [key, sock] of userWsMap.entries()) {
+    if (sock.readyState !== WebSocket.OPEN) continue;
+    const acc = store.accounts[key];
+    if (!acc || !acc.hunterState) continue;
+    const s = acc.hunterState;
+    let state: 'IDLE' | 'QUEUE' | 'WAITING_ROOM' | 'IN_BATTLE' = 'IDLE';
+    if (userActiveMatch.has(key)) state = 'IN_BATTLE';
+    else if (rtQueue.includes(key)) state = 'QUEUE';
+    else if ([...rtPrivateRooms.values()].some(r => r.hostKey === key)) state = 'WAITING_ROOM';
+    players.push({
+      name: acc.name,
+      nameKey: key,
+      avatarUrl: acc.avatarUrl || '',
+      level: Math.max(1, Number(s.level) || 1),
+      jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+      pvpPoints: typeof acc.pvpPoints === 'number' ? acc.pvpPoints : 1000,
+      powerScore: computeServerPowerScore(s),
+      state,
+    });
+  }
+  const msg = {
+    type: 'RTPVP_LOBBY_STATE',
+    payload: {
+      onlinePlayers: players,
+      queueCount: rtQueue.length,
+    },
+  };
+  for (const sock of userWsMap.values()) {
+    sendJson(sock, msg);
+  }
+}
+
+function emitMatchUpdate(match: RtMatch) {
+  const payload = { type: 'RTPVP_ROOM_UPDATE', payload: serializeRtMatch(match) };
+  sendToUser(match.fighterA.nameKey, payload);
+  sendToUser(match.fighterB.nameKey, payload);
+}
+
+function removeFromQueueAndRooms(nameKey: string) {
+  const qIdx = rtQueue.indexOf(nameKey);
+  if (qIdx >= 0) rtQueue.splice(qIdx, 1);
+  for (const [code, room] of rtPrivateRooms.entries()) {
+    if (room.hostKey === nameKey) rtPrivateRooms.delete(code);
+  }
+}
+
+function pushRtEvent(match: RtMatch, ev: Omit<RtEventLog, 'id' | 'timestamp'>) {
+  const full: RtEventLog = {
+    ...ev,
+    id: match.nextEventId++,
+    timestamp: Date.now(),
+  };
+  match.logs.push(full);
+  if (match.logs.length > 60) match.logs.shift();
+  match.lastEvent = full;
+}
+
+function finalizeRtMatch(match: RtMatch, winnerSide: 'A' | 'B', reason: string) {
+  if (match.status === 'FINISHED') return;
+  match.status = 'FINISHED';
+  match.winnerSide = winnerSide;
+  match.finishReason = reason;
+  if (match.turnTimer) {
+    clearTimeout(match.turnTimer);
+    match.turnTimer = null;
+  }
+
+  const winFighter = winnerSide === 'A' ? match.fighterA : match.fighterB;
+  const loseFighter = winnerSide === 'A' ? match.fighterB : match.fighterA;
+  const winnerAcc = store.accounts[winFighter.nameKey];
+  const loserAcc = store.accounts[loseFighter.nameKey];
+
+  let transferred = 0;
+  if (winnerAcc && loserAcc) {
+    const wPts = typeof winnerAcc.pvpPoints === 'number' ? winnerAcc.pvpPoints : 1000;
+    const lPts = typeof loserAcc.pvpPoints === 'number' ? loserAcc.pvpPoints : 1000;
+    const rawTransfer = Math.max(20, Math.min(60, 30 + Math.floor((lPts - wPts) / 22)));
+    transferred = Math.min(rawTransfer, lPts);
+    winnerAcc.pvpPoints = wPts + transferred;
+    loserAcc.pvpPoints = Math.max(0, lPts - transferred);
+    winnerAcc.pvpWins = (winnerAcc.pvpWins || 0) + 1;
+    loserAcc.pvpLosses = (loserAcc.pvpLosses || 0) + 1;
+
+    winFighter.pvpPoints = winnerAcc.pvpPoints;
+    loseFighter.pvpPoints = loserAcc.pvpPoints;
+
+    const logEntry: PvpLogEntry = {
+      id: `rtpvp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      challengerName: match.fighterA.name,
+      defenderName: match.fighterB.name,
+      winnerName: winnerAcc.name,
+      loserName: loserAcc.name,
+      pointsTransferred: transferred,
+      challengerPointsAfter: match.fighterA.pvpPoints,
+      defenderPointsAfter: match.fighterB.pvpPoints,
+      rounds: match.turn,
+      timestamp: Date.now(),
+    };
+    store.pvpLogs.unshift(logEntry);
+    if (store.pvpLogs.length > 60) store.pvpLogs.length = 60;
+    saveStore();
+  }
+
+  match.pointsTransferred = transferred;
+  userActiveMatch.delete(match.fighterA.nameKey);
+  userActiveMatch.delete(match.fighterB.nameKey);
+
+  emitMatchUpdate(match);
+  broadcast({ type: 'PVP_UPDATE', payload: { timestamp: Date.now() } });
+  broadcastRtLobby();
+
+  // Keep finished record briefly, then free memory
+  setTimeout(() => {
+    rtMatches.delete(match.roomId);
+  }, 60000);
+}
+
+function scheduleTurnTimer(match: RtMatch) {
+  if (match.turnTimer) clearTimeout(match.turnTimer);
+  if (match.status !== 'ACTIVE') return;
+  match.turnDeadline = Date.now() + RTPVP_TURN_MS;
+  match.turnTimer = setTimeout(() => {
+    if (match.status !== 'ACTIVE') return;
+    handleRtAction(match, match.activeSide, { actionType: 'TIMEOUT' });
+  }, RTPVP_TURN_MS);
+}
+
+function startRtMatch(keyA: string, keyB: string, roomCode?: string): RtMatch | null {
+  const accA = store.accounts[keyA];
+  const accB = store.accounts[keyB];
+  if (!accA || !accB || !accA.hunterState || !accB.hunterState) return null;
+
+  removeFromQueueAndRooms(keyA);
+  removeFromQueueAndRooms(keyB);
+
+  const fighterA = buildRtFighter(accA);
+  const fighterB = buildRtFighter(accB);
+  const firstSide: 'A' | 'B' = fighterA.spd >= fighterB.spd ? 'A' : 'B';
+  const roomId = `rt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
+  const match: RtMatch = {
+    roomId,
+    roomCode,
+    status: 'ACTIVE',
+    turn: 1,
+    activeSide: firstSide,
+    turnDeadline: Date.now() + RTPVP_TURN_MS,
+    fighterA,
+    fighterB,
+    logs: [],
+    lastEvent: null,
+    nextEventId: 1,
+  };
+
+  rtMatches.set(roomId, match);
+  userActiveMatch.set(keyA, roomId);
+  userActiveMatch.set(keyB, roomId);
+
+  const first = firstSide === 'A' ? fighterA : fighterB;
+  pushRtEvent(match, {
+    turn: 1,
+    actorSide: firstSide,
+    actorName: first.name,
+    targetSide: firstSide === 'A' ? 'B' : 'A',
+    targetName: firstSide === 'A' ? fighterB.name : fighterA.name,
+    actionType: 'SKIP',
+    actionName: '開戦',
+    text: `⚔️ リアルタイム対戦開始！ 素早さの高い ${first.name} が先攻！`,
+  });
+
+  scheduleTurnTimer(match);
+  emitMatchUpdate(match);
+  broadcastRtLobby();
+  return match;
+}
+
+function advanceTurn(match: RtMatch) {
+  if (match.status !== 'ACTIVE') return;
+  const currentSide = match.activeSide;
+  const actor = currentSide === 'A' ? match.fighterA : match.fighterB;
+
+  // Countdown debuff / seal turns on the fighter who just acted
+  if (actor.atkDebuffTurns > 0) {
+    actor.atkDebuffTurns -= 1;
+    if (actor.atkDebuffTurns <= 0) actor.atkDebuffPct = 0;
+  }
+  if (actor.sealTurns > 0) actor.sealTurns -= 1;
+
+  // Status tick damage at end of actor's turn
+  if (actor.status) {
+    const ratio =
+      actor.status.type === 'TOXIC' ? 0.2 :
+      actor.status.type === 'POISON' ? 0.1 :
+      actor.status.type === 'BURN' ? 0.08 : 0;
+    if (ratio > 0) {
+      const tickDmg = Math.max(1, Math.floor(actor.maxHp * ratio));
+      actor.hp = Math.max(0, actor.hp - tickDmg);
+      pushRtEvent(match, {
+        turn: match.turn,
+        actorSide: currentSide,
+        actorName: actor.name,
+        targetSide: currentSide,
+        targetName: actor.name,
+        actionType: 'STATUS_TICK',
+        actionName: actor.status.type,
+        amount: tickDmg,
+        tag: actor.status.type === 'TOXIC' ? '猛毒' : actor.status.type === 'POISON' ? '毒' : 'やけど',
+        text: `${actor.name} は状態異常で ${tickDmg.toLocaleString()} のダメージを受けた！`,
+      });
+      if (actor.hp <= 0) {
+        finalizeRtMatch(match, currentSide === 'A' ? 'B' : 'A', '状態異常による決着');
+        return;
+      }
+    }
+    if (actor.status.type === 'CONFUSION') {
+      const rem = (actor.status.turnsRemaining ?? 3) - 1;
+      actor.status = rem <= 0 ? null : { type: 'CONFUSION', turnsRemaining: rem };
+    }
+  }
+
+  // Passive MP regen per turn
+  actor.mp = Math.min(actor.maxMp, actor.mp + 6);
+
+  // Switch side & increment turn counter when wrapping back to turn pair
+  const nextSide: 'A' | 'B' = currentSide === 'A' ? 'B' : 'A';
+  const nextFighter = nextSide === 'A' ? match.fighterA : match.fighterB;
+  nextFighter.guarding = false;
+  match.activeSide = nextSide;
+  match.turn += 1;
+
+  scheduleTurnTimer(match);
+  emitMatchUpdate(match);
+}
+
+function handleRtAction(
+  match: RtMatch,
+  side: 'A' | 'B',
+  action: { actionType: 'ATTACK' | 'GUARD' | 'SKILL' | 'SURRENDER' | 'TIMEOUT'; skillId?: string }
+) {
+  if (match.status !== 'ACTIVE') return;
+  const actor = side === 'A' ? match.fighterA : match.fighterB;
+  const oppSide: 'A' | 'B' = side === 'A' ? 'B' : 'A';
+  const target = oppSide === 'A' ? match.fighterA : match.fighterB;
+
+  if (action.actionType === 'SURRENDER') {
+    pushRtEvent(match, {
+      turn: match.turn,
+      actorSide: side,
+      actorName: actor.name,
+      targetSide: oppSide,
+      targetName: target.name,
+      actionType: 'SURRENDER',
+      actionName: '降参',
+      text: `🏳️ ${actor.name} は降参した……`,
+    });
+    finalizeRtMatch(match, oppSide, `${actor.name} の降参`);
+    return;
+  }
+
+  if (match.activeSide !== side) return;
+
+  if (action.actionType === 'TIMEOUT') {
+    actor.guarding = true;
+    actor.mp = Math.min(actor.maxMp, actor.mp + 10);
+    pushRtEvent(match, {
+      turn: match.turn,
+      actorSide: side,
+      actorName: actor.name,
+      targetSide: side,
+      targetName: actor.name,
+      actionType: 'TIMEOUT',
+      actionName: '時間切れ(防御)',
+      tag: '時間切れ',
+      text: `⏱ ${actor.name} は時間切れのため防御態勢をとった (MP+10)`,
+    });
+    advanceTurn(match);
+    return;
+  }
+
+  // Paralysis check
+  if (actor.status?.type === 'PARALYSIS' && Math.random() < 0.3) {
+    pushRtEvent(match, {
+      turn: match.turn,
+      actorSide: side,
+      actorName: actor.name,
+      targetSide: side,
+      targetName: actor.name,
+      actionType: 'SKIP',
+      actionName: '麻痺',
+      tag: '麻痺',
+      text: `⚡ ${actor.name} は体が痺れて動けない！`,
+    });
+    advanceTurn(match);
+    return;
+  }
+
+  // Confusion check
+  if (actor.status?.type === 'CONFUSION' && Math.random() < 0.45) {
+    const selfDmg = Math.max(10, Math.floor(actor.atk * 0.35));
+    actor.hp = Math.max(0, actor.hp - selfDmg);
+    pushRtEvent(match, {
+      turn: match.turn,
+      actorSide: side,
+      actorName: actor.name,
+      targetSide: side,
+      targetName: actor.name,
+      actionType: 'ATTACK',
+      actionName: '混乱自傷',
+      amount: selfDmg,
+      tag: '混乱自傷',
+      text: `🌀 ${actor.name} は混乱して自分を攻撃した！ (-${selfDmg.toLocaleString()})`,
+    });
+    if (actor.hp <= 0) {
+      finalizeRtMatch(match, oppSide, '混乱による自滅');
+      return;
+    }
+    advanceTurn(match);
+    return;
+  }
+
+  if (action.actionType === 'GUARD') {
+    actor.guarding = true;
+    actor.mp = Math.min(actor.maxMp, actor.mp + 12);
+    pushRtEvent(match, {
+      turn: match.turn,
+      actorSide: side,
+      actorName: actor.name,
+      targetSide: side,
+      targetName: actor.name,
+      actionType: 'GUARD',
+      actionName: '防御',
+      tag: 'ガード',
+      text: `🛡️ ${actor.name} は身構えて防御した！ (被ダメ半減・MP+12)`,
+    });
+    advanceTurn(match);
+    return;
+  }
+
+  const effectiveAtk = Math.max(10, Math.floor(actor.atk * (1 - actor.atkDebuffPct)));
+  const burnMult = actor.status?.type === 'BURN' ? 0.5 : 1.0;
+
+  if (action.actionType === 'SKILL') {
+    if (actor.sealTurns > 0) {
+      sendToUser(actor.nameKey, { type: 'RTPVP_ERROR', payload: { message: 'スキル封印中のため技を使えません！' } });
+      return;
+    }
+    const sk = actor.skills.find(s => s.id === action.skillId);
+    if (!sk) {
+      sendToUser(actor.nameKey, { type: 'RTPVP_ERROR', payload: { message: '指定されたスキルが見つかりません。' } });
+      return;
+    }
+    if (actor.mp < sk.mpCost) {
+      sendToUser(actor.nameKey, { type: 'RTPVP_ERROR', payload: { message: 'MPが足りません！' } });
+      return;
+    }
+    actor.mp -= sk.mpCost;
+
+    if (sk.type === 'HEAL') {
+      const heal = Math.min(actor.maxHp - actor.hp, Math.max(40, Math.floor(sk.power * 1.15)));
+      actor.hp = Math.min(actor.maxHp, actor.hp + heal);
+      pushRtEvent(match, {
+        turn: match.turn,
+        actorSide: side,
+        actorName: actor.name,
+        targetSide: side,
+        targetName: actor.name,
+        actionType: 'SKILL',
+        actionName: sk.name,
+        amount: heal,
+        isHeal: true,
+        tag: '回復',
+        text: `✨ ${actor.name} の【${sk.name}】！ HPが ${heal.toLocaleString()} 回復！`,
+      });
+      advanceTurn(match);
+      return;
+    }
+
+    const extraNotes: string[] = [];
+    if (sk.debuffAtkPct) {
+      target.atkDebuffPct = Math.max(target.atkDebuffPct, sk.debuffAtkPct);
+      target.atkDebuffTurns = sk.debuffTurns ?? 3;
+      extraNotes.push(`ATK-${Math.round(sk.debuffAtkPct * 100)}%`);
+    }
+    if (sk.sealEnemySkills) {
+      target.sealTurns = sk.sealTurns ?? 3;
+      extraNotes.push('スキル封印');
+    }
+    if (sk.inflictsStatus) {
+      const chance = Math.min(1, sk.statusChance ?? 0.75);
+      if (Math.random() <= chance) {
+        target.status = { type: sk.inflictsStatus, ...(sk.inflictsStatus === 'CONFUSION' ? { turnsRemaining: 3 } : {}) };
+        extraNotes.push(
+          sk.inflictsStatus === 'POISON' ? '毒' :
+          sk.inflictsStatus === 'TOXIC' ? '猛毒' :
+          sk.inflictsStatus === 'PARALYSIS' ? '麻痺' :
+          sk.inflictsStatus === 'BURN' ? 'やけど' : '混乱'
+        );
+      }
+    }
+
+    if (sk.power <= 0) {
+      pushRtEvent(match, {
+        turn: match.turn,
+        actorSide: side,
+        actorName: actor.name,
+        targetSide: oppSide,
+        targetName: target.name,
+        actionType: 'SKILL',
+        actionName: sk.name,
+        tag: extraNotes.join('・') || '補助',
+        text: `🔮 ${actor.name} の【${sk.name}】！ ${target.name} に ${extraNotes.join('・') || '効果付与'}！`,
+      });
+      advanceTurn(match);
+      return;
+    }
+
+    const isCrit = Math.random() < 0.22;
+    let dmg = Math.max(12, Math.floor(((effectiveAtk + sk.power * 0.9) * (0.92 + Math.random() * 0.22) - target.def * 0.32) * burnMult));
+    if (isCrit) dmg = Math.floor(dmg * 1.5);
+    if (target.guarding) dmg = Math.max(1, Math.floor(dmg * 0.5));
+    target.hp = Math.max(0, target.hp - dmg);
+
+    pushRtEvent(match, {
+      turn: match.turn,
+      actorSide: side,
+      actorName: actor.name,
+      targetSide: oppSide,
+      targetName: target.name,
+      actionType: 'SKILL',
+      actionName: sk.name,
+      amount: dmg,
+      isCrit,
+      tag: extraNotes.length > 0 ? extraNotes.join('・') : isCrit ? '会心！' : target.guarding ? 'ガード' : undefined,
+      text: `💥 ${actor.name} の【${sk.name}】！${isCrit ? ' 会心！' : ''} ${target.name} に ${dmg.toLocaleString()} ダメージ！${extraNotes.length > 0 ? ` [${extraNotes.join('・')}]` : ''}`,
+    });
+
+    if (target.hp <= 0) {
+      finalizeRtMatch(match, side, `${actor.name} の【${sk.name}】で撃破`);
+      return;
+    }
+    advanceTurn(match);
+    return;
+  }
+
+  // Standard ATTACK
+  const isCrit = Math.random() < 0.2;
+  const isDouble = Math.random() < 0.14;
+  let dmg = Math.max(10, Math.floor((effectiveAtk * (0.9 + Math.random() * 0.24) - target.def * 0.34) * burnMult));
+  if (isCrit) dmg = Math.floor(dmg * 1.5);
+  if (isDouble) dmg = Math.floor(dmg * 1.4);
+  if (target.guarding) dmg = Math.max(1, Math.floor(dmg * 0.5));
+  target.hp = Math.max(0, target.hp - dmg);
+
+  pushRtEvent(match, {
+    turn: match.turn,
+    actorSide: side,
+    actorName: actor.name,
+    targetSide: oppSide,
+    targetName: target.name,
+    actionType: 'ATTACK',
+    actionName: '通常攻撃',
+    amount: dmg,
+    isCrit,
+    isDouble,
+    tag: isCrit ? '会心！' : isDouble ? '連撃！' : target.guarding ? 'ガード' : undefined,
+    text: `⚔️ ${actor.name} の攻撃！${isCrit ? ' 会心！' : ''}${isDouble ? ' 連撃！' : ''} ${target.name} に ${dmg.toLocaleString()} ダメージ！`,
+  });
+
+  if (target.hp <= 0) {
+    finalizeRtMatch(match, side, `${actor.name} の猛攻で撃破`);
+    return;
+  }
+  advanceTurn(match);
+}
+
 // ==================== WEBSOCKET ====================
 
 wss.on('connection', (ws: WebSocket) => {
@@ -1609,7 +2944,9 @@ wss.on('connection', (ws: WebSocket) => {
 
         const rawRoom = String(parsed.room || 'ALL');
         const room: ChatRoom =
-          rawRoom === 'FARM' || rawRoom === 'GUIDE' || rawRoom === 'TALK' ? rawRoom : 'ALL';
+          rawRoom === 'FARM' || rawRoom === 'GUIDE' || rawRoom === 'TALK' || rawRoom === 'BLESSING'
+            ? rawRoom
+            : 'ALL';
 
         const msg: ChatMessage = {
           id: typeof parsed.id === 'string' && parsed.id ? parsed.id : `msg_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
@@ -1631,6 +2968,210 @@ wss.on('connection', (ws: WebSocket) => {
           payload: msg,
         });
         pushChatToGas(msg);
+        return;
+      }
+
+      // --- REAL-TIME PVP AUTH ---
+      if (parsed.type === 'RTPVP_AUTH') {
+        const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
+        if (!token) {
+          const prevKey = wsUserMap.get(ws);
+          if (prevKey) {
+            removeFromQueueAndRooms(prevKey);
+            wsUserMap.delete(ws);
+            if (userWsMap.get(prevKey) === ws) userWsMap.delete(prevKey);
+            broadcastRtLobby();
+          }
+          return;
+        }
+        const sess = sessions.get(token);
+        if (!sess || sess.expiresAt < Date.now() || !store.accounts[sess.nameKey]) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: '認証セッションが無効です。再ログインしてください。' } });
+          return;
+        }
+        const nameKey = sess.nameKey;
+        const dcTimer = userDisconnectTimers.get(nameKey);
+        if (dcTimer) {
+          clearTimeout(dcTimer);
+          userDisconnectTimers.delete(nameKey);
+        }
+        wsUserMap.set(ws, nameKey);
+        userWsMap.set(nameKey, ws);
+        broadcastRtLobby();
+
+        // Resume active match immediately if player is in one
+        const activeRoomId = userActiveMatch.get(nameKey);
+        if (activeRoomId) {
+          const activeMatch = rtMatches.get(activeRoomId);
+          if (activeMatch && activeMatch.status === 'ACTIVE') {
+            sendJson(ws, { type: 'RTPVP_ROOM_UPDATE', payload: serializeRtMatch(activeMatch) });
+          }
+        }
+        return;
+      }
+
+      const authedKey = wsUserMap.get(ws);
+      if (parsed.type === 'RTPVP_LOBBY_REQUEST') {
+        broadcastRtLobby();
+        return;
+      }
+      if (!authedKey || !store.accounts[authedKey]) {
+        if (String(parsed.type || '').startsWith('RTPVP_')) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: 'リアルタイム対戦にはアカウントログインが必要です。' } });
+        }
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_QUEUE_JOIN') {
+        if (userActiveMatch.has(authedKey)) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: 'すでに対戦中です。' } });
+          return;
+        }
+        if (!store.accounts[authedKey].hunterState) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: '先にセーブデータを同期してください。' } });
+          return;
+        }
+        if (!rtQueue.includes(authedKey)) rtQueue.push(authedKey);
+        // Pair immediately when 2 real players are queued
+        while (rtQueue.length >= 2) {
+          const keyA = rtQueue.shift()!;
+          const keyB = rtQueue.shift()!;
+          if (keyA === keyB || !userWsMap.has(keyA) || !userWsMap.has(keyB)) {
+            if (userWsMap.has(keyA) && !rtQueue.includes(keyA)) rtQueue.unshift(keyA);
+            if (userWsMap.has(keyB) && keyA !== keyB && !rtQueue.includes(keyB)) rtQueue.unshift(keyB);
+            break;
+          }
+          startRtMatch(keyA, keyB);
+        }
+        broadcastRtLobby();
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_QUEUE_LEAVE') {
+        const idx = rtQueue.indexOf(authedKey);
+        if (idx >= 0) rtQueue.splice(idx, 1);
+        broadcastRtLobby();
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_CREATE_ROOM') {
+        if (userActiveMatch.has(authedKey)) return;
+        removeFromQueueAndRooms(authedKey);
+        const rawCode = typeof parsed.code === 'string' ? parsed.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : '';
+        const code = rawCode || String(Math.floor(1000 + Math.random() * 9000));
+        if (rtPrivateRooms.has(code)) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: `ルームコード「${code}」は既に使われています。` } });
+          return;
+        }
+        rtPrivateRooms.set(code, { code, hostKey: authedKey, createdAt: Date.now() });
+        sendJson(ws, { type: 'RTPVP_ROOM_CREATED', payload: { code } });
+        broadcastRtLobby();
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_CANCEL_ROOM') {
+        for (const [code, r] of rtPrivateRooms.entries()) {
+          if (r.hostKey === authedKey) rtPrivateRooms.delete(code);
+        }
+        broadcastRtLobby();
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_JOIN_ROOM') {
+        if (userActiveMatch.has(authedKey)) return;
+        const code = typeof parsed.code === 'string' ? parsed.code.trim().toUpperCase().slice(0, 6) : '';
+        const room = rtPrivateRooms.get(code);
+        if (!room) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: `ルームコード「${code}」が見つかりません。` } });
+          return;
+        }
+        if (room.hostKey === authedKey) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: '自分のルームには参加できません。' } });
+          return;
+        }
+        if (!userWsMap.has(room.hostKey)) {
+          rtPrivateRooms.delete(code);
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: 'ホストがオフラインになりました。' } });
+          broadcastRtLobby();
+          return;
+        }
+        rtPrivateRooms.delete(code);
+        startRtMatch(room.hostKey, authedKey, code);
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_INVITE') {
+        const toKey = typeof parsed.targetKey === 'string' ? parsed.targetKey.trim() : '';
+        if (!toKey || toKey === authedKey || !userWsMap.has(toKey) || userActiveMatch.has(toKey) || userActiveMatch.has(authedKey)) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: '相手は現在対戦を受けられない状態です。' } });
+          return;
+        }
+        const fromAcc = store.accounts[authedKey];
+        const inviteId = `inv_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+        const expiresAt = Date.now() + 25000;
+        rtInvites.set(inviteId, { inviteId, fromKey: authedKey, toKey, expiresAt });
+        sendToUser(toKey, {
+          type: 'RTPVP_INVITE_RECEIVED',
+          payload: {
+            inviteId,
+            fromName: fromAcc.name,
+            fromKey: authedKey,
+            fromAvatarUrl: fromAcc.avatarUrl || '',
+            fromLevel: Math.max(1, Number(fromAcc.hunterState?.level) || 1),
+            fromPvpPoints: typeof fromAcc.pvpPoints === 'number' ? fromAcc.pvpPoints : 1000,
+            fromPowerScore: computeServerPowerScore(fromAcc.hunterState),
+            expiresAt,
+          },
+        });
+        sendJson(ws, { type: 'RTPVP_INVITE_SENT', payload: { targetName: store.accounts[toKey]?.name || '' } });
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_INVITE_ACCEPT') {
+        const inviteId = typeof parsed.inviteId === 'string' ? parsed.inviteId : '';
+        const inv = rtInvites.get(inviteId);
+        rtInvites.delete(inviteId);
+        if (!inv || inv.toKey !== authedKey || inv.expiresAt < Date.now() || !userWsMap.has(inv.fromKey)) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: '挑戦状の有効期限が切れました。' } });
+          return;
+        }
+        if (userActiveMatch.has(inv.fromKey) || userActiveMatch.has(inv.toKey)) {
+          sendJson(ws, { type: 'RTPVP_ERROR', payload: { message: '既に対戦が開始されています。' } });
+          return;
+        }
+        startRtMatch(inv.fromKey, inv.toKey);
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_INVITE_DECLINE') {
+        const inviteId = typeof parsed.inviteId === 'string' ? parsed.inviteId : '';
+        const inv = rtInvites.get(inviteId);
+        rtInvites.delete(inviteId);
+        if (inv) {
+          sendToUser(inv.fromKey, {
+            type: 'RTPVP_ERROR',
+            payload: { message: `${store.accounts[authedKey]?.name || '相手'} は挑戦を辞退しました。` },
+          });
+        }
+        return;
+      }
+
+      if (parsed.type === 'RTPVP_ACTION') {
+        const roomId = userActiveMatch.get(authedKey);
+        if (!roomId) return;
+        const match = rtMatches.get(roomId);
+        if (!match || match.status !== 'ACTIVE') return;
+        const side: 'A' | 'B' | null =
+          match.fighterA.nameKey === authedKey ? 'A' :
+          match.fighterB.nameKey === authedKey ? 'B' : null;
+        if (!side) return;
+        const actionType = String(parsed.actionType || 'ATTACK');
+        if (actionType !== 'ATTACK' && actionType !== 'GUARD' && actionType !== 'SKILL' && actionType !== 'SURRENDER') return;
+        handleRtAction(match, side, {
+          actionType,
+          skillId: typeof parsed.skillId === 'string' ? parsed.skillId : undefined,
+        });
+        return;
       }
     } catch (e) {
       console.error('WebSocket parse error:', e);
@@ -1639,6 +3180,37 @@ wss.on('connection', (ws: WebSocket) => {
 
   ws.on('close', () => {
     connectedClients.delete(ws);
+    const key = wsUserMap.get(ws);
+    wsUserMap.delete(ws);
+    if (key && userWsMap.get(key) === ws) {
+      userWsMap.delete(key);
+      removeFromQueueAndRooms(key);
+
+      const roomId = userActiveMatch.get(key);
+      if (roomId) {
+        const timer = setTimeout(() => {
+          userDisconnectTimers.delete(key);
+          if (userWsMap.has(key)) return;
+          const m = rtMatches.get(roomId);
+          if (m && m.status === 'ACTIVE') {
+            const winSide: 'A' | 'B' = m.fighterA.nameKey === key ? 'B' : 'A';
+            pushRtEvent(m, {
+              turn: m.turn,
+              actorSide: winSide === 'A' ? 'B' : 'A',
+              actorName: store.accounts[key]?.name || '相手',
+              targetSide: winSide,
+              targetName: winSide === 'A' ? m.fighterA.name : m.fighterB.name,
+              actionType: 'SURRENDER',
+              actionName: '切断敗北',
+              text: `📡 ${store.accounts[key]?.name || '相手'} の接続が切れたため不戦勝！`,
+            });
+            finalizeRtMatch(m, winSide, '相手の接続切断');
+          }
+        }, 12000);
+        userDisconnectTimers.set(key, timer);
+      }
+      broadcastRtLobby();
+    }
     broadcast({
       type: 'ONLINE_COUNT',
       payload: { onlineCount: connectedClients.size },

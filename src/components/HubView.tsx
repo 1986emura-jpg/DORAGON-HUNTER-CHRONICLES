@@ -26,6 +26,7 @@ interface HubViewProps {
   onOpenForge: () => void;
   onOpenMaterials: () => void;
   onOpenLoginBonus?: () => void;
+  onOpenUniqueSkills?: () => void;
 }
 
 type QuestFilter = 'ALL' | 'NOVICE' | 'LOW' | 'HIGH' | 'MASTER' | 'ELDER_RAID';
@@ -40,6 +41,7 @@ export const HubView: React.FC<HubViewProps> = ({
   onOpenForge,
   onOpenMaterials,
   onOpenLoginBonus,
+  onOpenUniqueSkills,
 }) => {
   const [filterRank, setFilterRank] = useState<QuestFilter>('ALL');
   const [onlyUncleared, setOnlyUncleared] = useState<boolean>(false);
@@ -174,6 +176,60 @@ export const HubView: React.FC<HubViewProps> = ({
         </div>
 
         <ExpBar level={hunter.level} exp={hunter.exp} maxExp={hunter.maxExp} />
+
+        {/* Equipped Unique Skill Showcase */}
+        <div
+          onClick={() => {
+            if (onOpenUniqueSkills) {
+              sound.playClick();
+              onOpenUniqueSkills();
+            }
+          }}
+          className={`rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-all ${
+            onOpenUniqueSkills ? 'cursor-pointer hover:brightness-110' : ''
+          } ${
+            hunter.equippedUniqueSkill?.rarity === 'INFINITY'
+              ? 'rarity-inf-card'
+              : 'bg-slate-950/90 border border-slate-800 hover:border-amber-500/40'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 tracking-wider ${
+                hunter.equippedUniqueSkill?.rarity === 'INFINITY'
+                  ? 'rarity-inf-badge'
+                  : hunter.equippedUniqueSkill
+                  ? 'bg-fuchsia-600/30 border border-fuchsia-400/60 text-fuchsia-200'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {hunter.equippedUniqueSkill
+                ? hunter.equippedUniqueSkill.rarity === 'INFINITY'
+                  ? 'INF'
+                  : hunter.equippedUniqueSkill.rarity
+                : '未装備'}
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span className={`text-xs font-black truncate ${
+                  hunter.equippedUniqueSkill?.rarity === 'INFINITY' ? 'rarity-inf-text' : 'text-amber-200'
+                }`}>
+                  固有スキル: {hunter.equippedUniqueSkill ? hunter.equippedUniqueSkill.name : 'アカウント登録でランダム獲得'}
+                </span>
+              </div>
+              {hunter.equippedUniqueSkill && (
+                <div className="text-[10px] text-slate-400 font-mono truncate">
+                  ATK+{hunter.equippedUniqueSkill.atkBonus} · DEF+{hunter.equippedUniqueSkill.defBonus} · SPD+{hunter.equippedUniqueSkill.spdBonus} · 威力×{hunter.equippedUniqueSkill.damageMult}
+                </div>
+              )}
+            </div>
+          </div>
+          <span className="text-[10px] font-bold text-cyan-300 shrink-0 flex items-center gap-0.5">
+            <span>詳細・変更</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
       </div>
 
       {/* Full-Width Quest Board (chat moved to dedicated 周回チャット menu) */}
@@ -246,9 +302,7 @@ export const HubView: React.FC<HubViewProps> = ({
                 <div
                   key={quest.id}
                   className={`group p-3.5 rounded-xl border transition-all ${
-                    quest.rank === 'GOD_RAID' && quest.targetMonsterId === 'boss_omega_chronicle'
-                      ? 'bg-gradient-to-br from-[#1f0a0e] via-[#12090d] to-slate-950 border-rose-500/60 hover:border-rose-400'
-                      : isCleared
+                    isCleared
                       ? 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
                       : 'bg-slate-950 border-slate-800 hover:border-amber-500/50 hover:bg-slate-900/60'
                   }`}

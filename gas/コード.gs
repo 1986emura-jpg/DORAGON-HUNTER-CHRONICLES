@@ -1345,3 +1345,53 @@ function appendChatMessage_(msg) {
   }
   return entry;
 }
+
+// ==================== スプレッドシート初期化（管理者・Apps Scriptエディタ実行用） ====================
+
+/**
+ * すべてのゲーム用シートのデータ行（2行目以降）を削除し、ヘッダー行だけを残して初期化します。
+ * 実行方法: Apps Script エディタ上部の関数選択で「resetSpreadsheet」を選び「▶ 実行」
+ */
+function resetSpreadsheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const targetSheets = [
+    SHEET_ACCOUNTS,
+    SHEET_SAVES,
+    SHEET_SESSIONS,
+    SHEET_MARKET,
+    SHEET_FRIENDS,
+    SHEET_FRIEND_REQS,
+    SHEET_CHAT,
+    SHEET_RANKING,
+  ];
+
+  // アクティブなセッションキャッシュを先に破棄
+  const sessionSheet = ss.getSheetByName(SHEET_SESSIONS);
+  if (sessionSheet && sessionSheet.getLastRow() > 1) {
+    const tokens = sessionSheet
+      .getRange(2, 1, sessionSheet.getLastRow() - 1, 1)
+      .getValues()
+      .map(function (r) { return String(r[0] || ''); })
+      .filter(Boolean)
+      .map(function (t) { return 'sess_' + t; });
+    try {
+      const cache = CacheService.getScriptCache();
+      for (let i = 0; i < tokens.length; i += 100) {
+        cache.removeAll(tokens.slice(i, i + 100));
+      }
+    } catch (_) {}
+  }
+
+  targetSheets.forEach(function (name) {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet) return;
+    const lastRow = sheet.getLastRow();
+    const lastCol = Math.max(1, sheet.getLastColumn());
+    if (lastRow > 1) {
+      sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+    }
+  });
+
+  Logger.log('スプレッドシートのデータを初期化しました（ヘッダー行は保持）。');
+}
+

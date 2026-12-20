@@ -8,7 +8,7 @@ interface UniqueSkillRevealModalProps {
 }
 
 const RARITY_STYLE: Record<Rarity, string> = {
-  INFINITY: 'from-fuchsia-500 via-cyan-400 to-amber-300 text-slate-950 border-white',
+  INFINITY: 'rarity-inf-badge',
   'GOD+': 'from-amber-300 via-rose-400 to-yellow-200 text-slate-950 border-amber-200',
   GOD: 'from-amber-400 to-yellow-200 text-slate-950 border-amber-300',
   SEC: 'from-cyan-400 to-indigo-400 text-slate-950 border-cyan-200',
@@ -48,9 +48,13 @@ export const UniqueSkillRevealModal: React.FC<UniqueSkillRevealModalProps> = ({ 
             運命の1つがあなたのアカウントに宿りました！
           </div>
 
-          <div className="p-5 rounded-2xl bg-[#0b0907] border border-[#d4af57]/55 space-y-3">
+          <div className={`p-5 rounded-2xl border space-y-3 ${
+            skill.rarity === 'INFINITY' ? 'rarity-inf-card' : 'bg-[#0b0907] border-[#d4af57]/55'
+          }`}>
             <div className="flex items-center justify-center">
-              <span className={`px-3 py-1 rounded-md text-xs font-black tracking-widest border bg-gradient-to-r ${badgeStyle}`}>
+              <span className={`px-3 py-1 rounded-full text-xs font-black tracking-widest ${
+                skill.rarity === 'INFINITY' ? badgeStyle : `border bg-gradient-to-r ${badgeStyle}`
+              }`}>
                 {rarityLabel} ランク
               </span>
             </div>

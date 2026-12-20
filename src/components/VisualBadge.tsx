@@ -54,8 +54,8 @@ export const VisualBadge: React.FC<VisualBadgeProps> = ({
     switch (r) {
       case 'INFINITY':
         return {
-          borderRing: 'ring-2 ring-cyan-300 rarity-inf-ring',
-          tag: 'rarity-inf-bg text-slate-950 font-black',
+          borderRing: 'ring-2 ring-cyan-300 shadow-xl shadow-fuchsia-500/40',
+          tag: 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950 font-black tracking-wider',
           label: 'INF',
         };
       case 'GOD+':
@@ -123,7 +123,7 @@ export const VisualBadge: React.FC<VisualBadgeProps> = ({
     <div
       className={`relative rounded-xl overflow-hidden bg-gradient-to-br ${elemStyle.bg} border ${elemStyle.border} ${rarityInfo.borderRing} flex flex-col items-center justify-center select-none shadow-md ${sizeClasses[size]} ${className}`}
     >
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-white/10 to-transparent pointer-events-none" />
+      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-white/10 to-transparent" />
 
       {size !== 'sm' && (
         <div className="absolute top-1 left-1 z-10">

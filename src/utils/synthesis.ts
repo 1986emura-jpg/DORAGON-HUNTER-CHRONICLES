@@ -6,9 +6,9 @@ function pickHigherRarity(a: Rarity, b: Rarity): Rarity {
   return RARITY_ORDER.indexOf(a) >= RARITY_ORDER.indexOf(b) ? a : b;
 }
 
-/** (a + b) × 0.8 with decimal part truncated */
+/** (a + b) × 1.5 with decimal part truncated */
 export function synthValue(a: number, b: number): number {
-  return Math.trunc((a + b) * 0.8);
+  return Math.trunc((a + b) * 1.5);
 }
 
 export function synthesizeWeapons(base: Weapon, material: Weapon): Weapon {
@@ -29,7 +29,7 @@ export function synthesizeWeapons(base: Weapon, material: Weapon): Weapon {
     atk: newAtk,
     spd: newSpd,
     elementPower: base.element === 'NONE' ? 0 : Math.max(0, newElemPower),
-    description: `「${base.name}」と「${material.name}」の同種合成武器（各性能×0.8倍・小数点切り捨て）。`,
+    description: `「${base.name}」と「${material.name}」の同種合成武器（各性能×1.5倍・小数点切り捨て）。`,
     isSynthesized: true,
     isCraftable: false,
   };
@@ -59,7 +59,7 @@ export function synthesizeArmors(base: Armor, material: Armor): Armor {
     def: newDef,
     spd: newSpd,
     resistances,
-    description: `「${base.name}」と「${material.name}」の同種合成防具（各性能×0.8倍・小数点切り捨て）。`,
+    description: `「${base.name}」と「${material.name}」の同種合成防具（各性能×1.5倍・小数点切り捨て）。`,
     isSynthesized: true,
     isCraftable: false,
   };
@@ -78,7 +78,7 @@ export function synthesizeSkills(base: Skill, material: Skill): Skill {
     power: newPower,
     mpCost: Math.max(1, Math.min(base.mpCost, material.mpCost)),
     limitBreak: Math.max(base.limitBreak, material.limitBreak),
-    description: `「${base.name}」と「${material.name}」の同種合成技（威力×0.8倍・小数点切り捨て）。`,
+    description: `「${base.name}」と「${material.name}」の同種合成技（威力×1.5倍・小数点切り捨て）。`,
     isSynthesized: true,
   };
 }

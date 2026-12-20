@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { Flame, Skull, AlertTriangle } from 'lucide-react';
+import { Flame, Skull, Sparkles, Zap } from 'lucide-react';
 import { Monster } from '../types/game';
-import omegaDragonArt from '../assets/images/omega_chronicle_dragon_1797742807095.jpg';
+import omegaPopDragonArt from '../assets/images/omega_pop_dragon_1797753717590.jpg';
 
 interface MegaBossVisualProps {
   boss: Monster;
 }
 
 /**
- * Exclusive high-craft boss artwork & battle header rendered for 終焉覇竜・オメガクロニクル.
+ * Exclusive vibrant pop-RPG boss artwork & battle header rendered for 終焉覇竜・オメガクロニクル.
  */
 export const MegaBossVisual: React.FC<MegaBossVisualProps> = ({ boss }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -18,108 +18,102 @@ export const MegaBossVisual: React.FC<MegaBossVisualProps> = ({ boss }) => {
   return (
     <div
       className={`relative overflow-hidden rounded-t-xl border-b-2 ${
-        isPhase2 ? 'border-rose-500 bg-[#120406]' : 'border-[#d4af57] bg-[#0a080a]'
+        isPhase2 ? 'border-fuchsia-400 bg-[#140a24]' : 'border-cyan-300 bg-[#0c1428]'
       }`}
     >
-      {/* Full-bleed high-craft dragon boss illustration */}
-      <div className="relative w-full h-[260px] sm:h-[340px] bg-gradient-to-b from-[#170f14] to-[#080608] overflow-hidden">
+      {/* Full-bleed vibrant pop dragon boss illustration */}
+      <div className="relative w-full h-[260px] sm:h-[340px] bg-gradient-to-b from-sky-600/30 to-indigo-950 overflow-hidden">
         {!imgFailed ? (
           <img
-            src={omegaDragonArt}
+            src={omegaPopDragonArt}
             alt={boss.name}
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className={`w-full h-full object-cover object-center transition-all duration-700 ${
               isPhase2
-                ? 'scale-[1.03] saturate-125 contrast-110 brightness-95'
-                : 'scale-100 brightness-95'
+                ? 'scale-[1.04] saturate-135 contrast-110 brightness-105'
+                : 'scale-100 saturate-110 brightness-105'
             }`}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-stone-900 via-[#1a0b0e] to-black">
-            <Skull className="w-20 h-20 text-rose-500/70" />
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-sky-900 via-indigo-950 to-fuchsia-950">
+            <Skull className="w-20 h-20 text-cyan-300" />
           </div>
         )}
 
-        {/* Phase 2 Awakening crimson rim heat overlay */}
+        {/* Phase 2 Awakening electric magenta-gold energy overlay */}
         {isPhase2 && (
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(225,29,72,0.18),rgba(136,19,55,0.45)_100%)] animate-pulse" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(232,121,249,0.12),rgba(244,63,94,0.34)_100%)] animate-pulse" />
         )}
 
-        {/* Top and bottom dark contrast scrims for crisp readable UI */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/80 via-black/35 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/95 via-black/65 to-transparent" />
+        {/* Soft contrast scrims for crisp readable pop UI */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-slate-950/75 via-slate-950/25 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-slate-950/92 via-indigo-950/55 to-transparent" />
 
-        {/* Top Warning Bar */}
+        {/* Top Badge Bar */}
         <div className="absolute top-3 inset-x-3 sm:inset-x-5 z-10 flex flex-wrap items-center justify-between gap-2">
           <div
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-[11px] font-black tracking-[0.16em] backdrop-blur-sm ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-black tracking-[0.12em] backdrop-blur-sm shadow-lg ${
               isPhase2
-                ? 'bg-rose-950/90 border-rose-400 text-rose-100 shadow-lg shadow-rose-900/60'
-                : 'bg-black/75 border-[#d4af57]/80 text-[#f5df9e]'
+                ? 'bg-gradient-to-r from-rose-600/90 to-fuchsia-600/90 border-fuchsia-200 text-white'
+                : 'bg-gradient-to-r from-sky-600/85 to-indigo-700/85 border-cyan-200 text-white'
             }`}
           >
             {isPhase2 ? (
-              <Flame className="w-3.5 h-3.5 text-rose-400" />
+              <Flame className="w-3.5 h-3.5 text-amber-200" />
             ) : (
-              <AlertTriangle className="w-3.5 h-3.5 text-[#dfbc67]" />
+              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
             )}
-            <span>{isPhase2 ? 'PHASE II · 終焉覚醒' : 'PHASE I · 蝕日降臨'}</span>
+            <span>{isPhase2 ? 'PHASE II · フルパワー覚醒！' : 'PHASE I · 覇竜降臨'}</span>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[11px] text-rose-200 bg-black/75 backdrop-blur-sm border border-rose-500/45 px-2.5 py-1 rounded">
-            <Skull className="w-3.5 h-3.5 text-rose-400" />
-            <span className="font-black">Lv.{boss.level} · INF</span>
+          <div className="rarity-inf-badge inline-flex items-center gap-1.5 font-mono text-[11px] font-black px-3 py-1 rounded-full">
+            <Zap className="w-3.5 h-3.5 text-cyan-200" />
+            <span>Lv.{boss.level} · INF</span>
           </div>
         </div>
 
         {/* Bottom Boss Title anchored over scrim */}
         <div className="absolute bottom-3 inset-x-4 z-10 text-center space-y-0.5">
-          <div className="text-[10px] sm:text-[11px] font-serif tracking-[0.24em] text-[#e5c670] drop-shadow">
+          <div className="text-[11px] font-bold tracking-[0.2em] text-amber-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
             {boss.title}
           </div>
-          <h2
-            className={`text-2xl sm:text-3xl font-black font-serif tracking-wide drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] ${
-              isPhase2
-                ? 'bg-gradient-to-b from-rose-100 via-rose-300 to-amber-300 bg-clip-text text-transparent'
-                : 'royal-text-gold'
-            }`}
-          >
+          <h2 className="text-2xl sm:text-3xl font-black font-serif tracking-wide text-white drop-shadow-[0_3px_10px_rgba(14,165,233,0.75)]">
             {boss.name}
           </h2>
         </div>
       </div>
 
       {/* Boss HP Gauge & Stats Strip */}
-      <div className="px-4 sm:px-7 py-4 bg-gradient-to-b from-[#0b0708] to-[#060405] space-y-2">
+      <div className="px-4 sm:px-7 py-4 rarity-inf-card border-0 rounded-none space-y-2">
         <div className="flex items-end justify-between text-xs font-mono">
-          <span className={`font-bold tracking-widest ${isPhase2 ? 'text-rose-400' : 'text-[#e5c670]'}`}>
-            {isPhase2 ? '終焉HP (覚醒状態)' : '覇竜HP'}
+          <span className={`font-black tracking-widest ${isPhase2 ? 'text-fuchsia-300' : 'text-cyan-300'}`}>
+            {isPhase2 ? '覇竜HP (フルパワー！)' : '覇竜HP'}
           </span>
-          <span className="text-sm sm:text-base font-black text-amber-50 tabular-nums">
-            {boss.hp.toLocaleString()} <span className="text-xs text-stone-400">/ {boss.maxHp.toLocaleString()}</span>
+          <span className="text-sm sm:text-base font-black text-white tabular-nums">
+            {boss.hp.toLocaleString()} <span className="text-xs text-cyan-200/70">/ {boss.maxHp.toLocaleString()}</span>
           </span>
         </div>
 
-        <div className="relative w-full h-5 rounded-md bg-black border-2 border-[#d4af57]/80 overflow-hidden shadow-[0_0_16px_rgba(0,0,0,0.85)]">
+        <div className="relative w-full h-5 rounded-full bg-slate-950/90 border-2 border-cyan-300/80 overflow-hidden shadow-[0_0_18px_rgba(56,189,248,0.4)]">
           <div
             className={`h-full transition-all duration-300 ${
               isPhase2
-                ? 'bg-gradient-to-r from-rose-900 via-red-600 to-amber-400'
-                : 'bg-gradient-to-r from-amber-800 via-rose-700 to-amber-400'
+                ? 'bg-gradient-to-r from-rose-500 via-fuchsia-400 to-amber-300'
+                : 'bg-gradient-to-r from-sky-500 via-cyan-400 to-amber-300'
             }`}
             style={{ width: `${hpPct}%` }}
           />
-          <div className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/75 pointer-events-none" />
-          <div className="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-black text-white drop-shadow">
+          <div className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/80 pointer-events-none" />
+          <div className="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-black text-slate-950 drop-shadow-[0_1px_1px_rgba(255,255,255,0.7)]">
             {hpPct.toFixed(1)}%
           </div>
         </div>
 
         <div className="flex justify-center gap-6 pt-0.5 text-[11px] font-mono">
-          <span className="text-stone-300">ATK <strong className="text-rose-400 text-xs">{boss.atk.toLocaleString()}</strong></span>
-          <span className="text-stone-300">DEF <strong className="text-sky-400 text-xs">{boss.def.toLocaleString()}</strong></span>
-          <span className="text-stone-300">SPD <strong className="text-amber-300 text-xs">{boss.spd.toLocaleString()}</strong></span>
+          <span className="text-cyan-100/85">ATK <strong className="text-rose-300 text-xs">{boss.atk.toLocaleString()}</strong></span>
+          <span className="text-cyan-100/85">DEF <strong className="text-sky-300 text-xs">{boss.def.toLocaleString()}</strong></span>
+          <span className="text-cyan-100/85">SPD <strong className="text-amber-300 text-xs">{boss.spd.toLocaleString()}</strong></span>
         </div>
       </div>
     </div>

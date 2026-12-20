@@ -372,15 +372,26 @@ export const MarketView: React.FC<MarketViewProps> = ({
                     : (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity === 'INFINITY'
                     ? 'INF'
                     : (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity;
+                const isInfListing =
+                  l.itemType !== 'MATERIAL' &&
+                  (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity === 'INFINITY';
                 return (
                   <div
                     key={l.id}
-                    className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md flex flex-col justify-between gap-3"
+                    className={`rounded-2xl p-4 shadow-md flex flex-col justify-between gap-3 ${
+                      isInfListing
+                        ? 'rarity-inf-card'
+                        : 'bg-slate-900 border border-slate-800'
+                    }`}
                   >
                     <div className="flex items-start gap-3">
                       {l.itemType === 'UNIQUE_SKILL' ? (
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/25 to-purple-900/40 border border-amber-400/50 flex items-center justify-center shrink-0">
-                          <Sparkles className="w-6 h-6 text-amber-300" />
+                        <div className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${
+                          isInfListing
+                            ? 'rarity-inf-badge'
+                            : 'bg-gradient-to-br from-amber-500/25 to-purple-900/40 border-amber-400/50'
+                        }`}>
+                          <Sparkles className={`w-6 h-6 ${isInfListing ? 'text-cyan-100' : 'text-amber-300'}`} />
                         </div>
                       ) : l.itemType === 'MATERIAL' ? (
                         <div className="w-12 h-12 rounded-xl bg-slate-950 border border-amber-700/50 flex items-center justify-center shrink-0">

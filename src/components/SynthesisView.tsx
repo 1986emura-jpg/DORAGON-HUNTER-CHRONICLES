@@ -121,7 +121,7 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
           <span>同種合成（武器×武器 / 防具×防具 / 技×技）</span>
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          同じ種類の2つを合成できます。合成後の各性能は <strong className="text-amber-300">(性能A + 性能B) × 0.8（小数点切り捨て）</strong> になります。
+          同じ種類の2つを合成できます。合成後の各性能は <strong className="text-amber-300">(性能A + 性能B) × 1.5（小数点切り捨て）</strong> になります。
         </p>
       </div>
 
@@ -224,7 +224,7 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
 
         {/* Result Preview */}
         <div className="md:col-span-3 p-3 rounded-xl border border-amber-500/40 bg-amber-950/15 min-h-[110px] flex flex-col items-center justify-center text-center gap-1">
-          <div className="text-[10px] font-bold text-amber-300">合成結果（×0.8倍・切捨）</div>
+          <div className="text-[10px] font-bold text-amber-300">合成結果（×1.5倍・切捨）</div>
           {weaponA && weaponB ? (
             <>
               <div className="text-xs font-black text-slate-100 truncate max-w-full">
@@ -234,7 +234,7 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                 ATK {Math.max(1, synthValue(weaponA.atk, weaponB.atk))}
               </div>
               <div className="text-[10px] font-mono text-slate-400">
-                ({weaponA.atk}+{weaponB.atk})×0.8
+                ({weaponA.atk}+{weaponB.atk})×1.5
               </div>
               <div className="text-[11px] font-mono text-purple-300">
                 SPD {synthValue(weaponA.spd, weaponB.spd)}
@@ -249,7 +249,7 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                 DEF {Math.max(1, synthValue(armorA.def, armorB.def))}
               </div>
               <div className="text-[10px] font-mono text-slate-400">
-                ({armorA.def}+{armorB.def})×0.8
+                ({armorA.def}+{armorB.def})×1.5
               </div>
               <div className="text-[11px] font-mono text-purple-300">
                 SPD {synthValue(armorA.spd, armorB.spd)}
@@ -264,7 +264,7 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                 威力 {Math.max(1, synthValue(skillA.power, skillB.power))}
               </div>
               <div className="text-[10px] font-mono text-slate-400">
-                ({skillA.power}+{skillB.power})×0.8
+                ({skillA.power}+{skillB.power})×1.5
               </div>
             </>
           ) : (

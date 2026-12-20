@@ -15,6 +15,7 @@ interface GachaViewProps {
   onObtainWeapon: (weapon: Weapon) => void;
   onObtainArmor: (armor: Armor) => void;
   onObtainSkill: (skill: Skill) => void;
+  onBlessingPull?: (item: { itemType: 'WEAPON' | 'ARMOR' | 'SKILL'; name: string; rarity: Rarity }) => void;
 }
 
 type GachaBanner = 'WEAPON' | 'ARMOR' | 'SKILL';
@@ -35,6 +36,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   onObtainWeapon,
   onObtainArmor,
   onObtainSkill,
+  onBlessingPull,
 }) => {
   const [activeBanner, setActiveBanner] = useState<GachaBanner>('WEAPON');
   const [isPulling, setIsPulling] = useState<boolean>(false);
@@ -122,16 +124,25 @@ export const GachaView: React.FC<GachaViewProps> = ({
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'WEAPON', rarity, itemData: chosen });
           onObtainWeapon(chosen);
+          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+            onBlessingPull({ itemType: 'WEAPON', name: chosen.name, rarity });
+          }
         } else if (activeBanner === 'ARMOR') {
           const pool = ARMORS_DATABASE.filter(a => a.rarity === rarity);
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ARMORS_DATABASE[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'ARMOR', rarity, itemData: chosen });
           onObtainArmor(chosen);
+          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+            onBlessingPull({ itemType: 'ARMOR', name: chosen.name, rarity });
+          }
         } else {
           const pool = ALL_SKILLS.filter(s => s.rarity === rarity);
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ALL_SKILLS[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'SKILL', rarity, itemData: chosen });
           onObtainSkill(chosen);
+          if (onBlessingPull && ['UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+            onBlessingPull({ itemType: 'SKILL', name: chosen.name, rarity });
+          }
         }
       }
 
@@ -255,9 +266,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
               <button
                 key={item.id}
                 onClick={() => { sound.playClick(); setPreviewItem(item); }}
-                className={`min-w-[168px] shrink-0 snap-start p-3 rounded-xl border text-center flex flex-col items-center gap-2 transition-all hover:scale-[1.02] ${
+                className={`min-w-[168px] shrink-0 snap-start p-3 rounded-xl border text-center flex flex-col items-center gap-2 transition-all hover:scale-[1.03] ${
                   isInf
-                    ? 'rarity-inf-ring bg-gradient-to-b from-fuchsia-950/70 via-slate-950 to-cyan-950/60 border-fuchsia-300 shadow-xl'
+                    ? 'bg-gradient-to-b from-fuchsia-950/60 via-indigo-950/60 to-slate-950 border-cyan-300/90 shadow-lg shadow-fuchsia-500/25'
                     : isGodPlus
                     ? 'bg-gradient-to-b from-rose-950/60 to-slate-950 border-rose-400/80 shadow-lg shadow-rose-500/20'
                     : isGod
@@ -268,9 +279,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 }`}
               >
                 <span
-                  className={`text-[10px] font-black px-2 py-0.5 rounded font-mono ${
+                  className={`text-[10px] font-black px-2.5 py-0.5 rounded-full font-mono tracking-wider ${
                     isInf
-                      ? 'rarity-inf-bg text-slate-950'
+                      ? 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950'
                       : isGodPlus
                       ? 'bg-gradient-to-r from-rose-500 via-amber-300 to-cyan-400 text-slate-950'
                       : isGod
@@ -340,7 +351,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 onClick={() => setPreviewItem(item)}
                 className={`min-w-[155px] shrink-0 snap-start p-3 rounded-xl border flex flex-col items-center text-center space-y-2 cursor-pointer transition-all ${
                   item.rarity === 'INFINITY'
-                    ? 'rarity-inf-ring border-fuchsia-300 bg-fuchsia-950/40 shadow-2xl'
+                    ? 'border-cyan-300 bg-gradient-to-b from-fuchsia-950/60 to-slate-950 ring-2 ring-cyan-300/80 shadow-xl shadow-fuchsia-500/25'
                     : item.rarity.includes('GOD')
                     ? 'border-amber-300 bg-amber-950/40 ring-2 ring-amber-300 shadow-xl'
                     : item.rarity === 'LR' || item.rarity === 'SEC'
@@ -361,7 +372,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
                 <div className="min-w-0 w-full">
                   <div className={`text-[10px] font-black ${
-                    item.rarity === 'INFINITY' ? 'text-fuchsia-300' :
+                    item.rarity === 'INFINITY' ? 'text-cyan-300 tracking-wider' :
                     item.rarity.includes('GOD') ? 'text-amber-300' :
                     item.rarity === 'LR' ? 'text-red-400' :
                     item.rarity === 'UR' ? 'text-purple-300' : 'text-slate-400'
@@ -387,8 +398,10 @@ export const GachaView: React.FC<GachaViewProps> = ({
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <span className={`text-xs font-black px-2.5 py-0.5 rounded font-mono ${
-                previewItem.rarity === 'INFINITY' ? 'rarity-inf-bg text-slate-950' : 'bg-amber-400 text-slate-950'
+              <span className={`text-xs font-black px-3 py-0.5 rounded-full font-mono tracking-wider ${
+                previewItem.rarity === 'INFINITY'
+                  ? 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950'
+                  : 'bg-amber-400 text-slate-950'
               }`}>
                 {previewItem.rarity === 'INFINITY' ? 'INF' : previewItem.rarity}
               </span>

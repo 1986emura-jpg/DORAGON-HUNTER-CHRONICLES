@@ -27,7 +27,15 @@ import {
 import { getMonsterExpReward, processHunterExpGain, LevelUpResult } from '../utils/levelSystem';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
 import { ExpBar } from './ExpBar';
-import { MegaBossVisual } from './MegaBossVisual';
+
+interface FloatingDamagePopup {
+  id: number;
+  text: string;
+  label?: string;
+  colorClass: string;
+  isCrit?: boolean;
+  offsetX: number;
+}
 
 interface BattleViewProps {
   monster: Monster;
@@ -62,6 +70,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isBlinded, setIsBlinded] = useState<number>(0);
   const [isHunterGuarding, setIsHunterGuarding] = useState<boolean>(false);
+  const [enemyAtkDebuff, setEnemyAtkDebuff] = useState<{ pct: number; turns: number } | null>(null);
+  const [enemySkillSealTurns, setEnemySkillSealTurns] = useState<number>(0);
+
+  // Floating damage & heal popups
+  const popupIdRef = useRef<number>(1);
+  const [enemyPopups, setEnemyPopups] = useState<FloatingDamagePopup[]>([]);
+  const [hunterPopups, setHunterPopups] = useState<FloatingDamagePopup[]>([]);
+  const [lastEnemyDmg, setLastEnemyDmg] = useState<{ amount: number; isCrit?: boolean; label?: string } | null>(null);
+  const [lastHunterDmg, setLastHunterDmg] = useState<{ amount: number; isHeal?: boolean; label?: string } | null>(null);
+
+  const pushEnemyPopup = (text: string, colorClass: string, label?: string, isCrit = false) => {
+    const id = popupIdRef.current++;
+    const offsetX = (Math.random() - 0.5) * 64;
+    setEnemyPopups(prev => [...prev.slice(-4), { id, text, label, colorClass, isCrit, offsetX }]);
+    window.setTimeout(() => {
+      setEnemyPopups(prev => prev.filter(p => p.id !== id));
+    }, 1400);
+  };
+
+  const pushHunterPopup = (text: string, colorClass: string, label?: string) => {
+    const id = popupIdRef.current++;
+    const offsetX = (Math.random() - 0.5) * 48;
+    setHunterPopups(prev => [...prev.slice(-4), { id, text, label, colorClass, offsetX }]);
+    window.setTimeout(() => {
+      setHunterPopups(prev => prev.filter(p => p.id !== id));
+    }, 1400);
+  };
 
   // Victory / EXP / Level up state
   const [battlePhase, setBattlePhase] = useState<'FIGHTING' | 'CARVING' | 'SCOUT_SUCCESS' | 'GAMEOVER'>('FIGHTING');
@@ -167,6 +202,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const newHp = Math.max(0, hunter.hp - selfDmg);
       onUpdateHunter({ hp: newHp });
       sound.playSlash(false);
+      pushHunterPopup(`-${selfDmg.toLocaleString()}`, 'text-purple-300', '混乱自傷');
+      setLastHunterDmg({ amount: selfDmg, label: '混乱自傷' });
       addLog(`🌀【混乱自傷】${hunter.name} は混乱して自分を攻撃してしまった！ ${selfDmg} のダメージ！`);
       if (newHp <= 0) {
         addLog(`力尽きてしまった……キャンプに戻ります。`);
@@ -201,8 +238,28 @@ export const BattleView: React.FC<BattleViewProps> = ({
     // Status burn reduces damage by half!
     totalDmg = applyStatusDamageModifier(totalDmg, hunterStatus);
 
-    if (hunter.tension > 0) {
+    // Check if skill is pure debuff/seal without damage
+    const isZeroDamageSupport = isSkill && skill && skill.power <= 0 && (skill.debuffAtkPct || skill.sealEnemySkills);
+
+    if (hunter.tension > 0 && !isZeroDamageSupport) {
       onUpdateHunter({ tension: 0 });
+    }
+
+    // Apply ATK debuff if skill has it
+    if (skill && skill.debuffAtkPct) {
+      const pct = skill.debuffAtkPct;
+      const turns = skill.debuffTurns ?? 3;
+      setEnemyAtkDebuff({ pct, turns });
+      pushEnemyPopup(`ATK -${Math.round(pct * 100)}%`, 'text-cyan-300', `${turns}ターン`);
+      addLog(`📉【攻撃力低下】${enemy.name} の攻撃力が ${turns}ターンの間 ${Math.round(pct * 100)}% 低下した！`);
+    }
+
+    // Apply skill seal if skill has it
+    if (skill && skill.sealEnemySkills) {
+      const turns = skill.sealTurns ?? 3;
+      setEnemySkillSealTurns(turns);
+      pushEnemyPopup('スキル封印！', 'text-indigo-200', `${turns}ターン`);
+      addLog(`🔒【スキル封印】${enemy.name} の技・呪文を ${turns}ターンの間 封印した！`);
     }
 
     // Inflict status condition if skill has it (boosted by hidden statusInflict stat)
@@ -211,6 +268,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (Math.random() <= chance) {
         applyEnemyStatus(skill.inflictsStatus);
       }
+    }
+
+    if (isZeroDamageSupport) {
+      sound.playMagic('thunder');
+      executeTurnEnd(enemy.hp, enemy.parts || []);
+      return;
     }
 
     // Part breaking
@@ -234,6 +297,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     const newEnemyHp = Math.max(0, enemy.hp - totalDmg);
     setEnemy(prev => ({ ...prev, hp: newEnemyHp, parts: updatedParts }));
+
+    pushEnemyPopup(
+      `-${totalDmg.toLocaleString()}`,
+      isCrit ? 'text-amber-300' : 'text-white',
+      isCrit ? '会心！' : isDoubleAction ? '2回行動' : isSkill ? skillName : undefined,
+      isCrit
+    );
+    setLastEnemyDmg({
+      amount: totalDmg,
+      isCrit,
+      label: isCrit ? '会心の一撃' : isSkill ? skillName : '通常攻撃',
+    });
 
     const atkLabel = isSkill ? `【${skillName}】` : `${hunter.name} の攻撃！`;
     addLog(`${atkLabel}${isCrit ? ' 会心の一撃！' : ''}${isDoubleAction ? ' 2回行動連撃！' : ''}${hunterStatus?.type === 'BURN' ? ' (やけどで威力半減)' : ''} ${enemy.name} に ${totalDmg} のダメージ！`);
@@ -271,6 +346,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const newEnemyHp = Math.max(0, enemy.hp - unisonDmg);
     setEnemy(prev => ({ ...prev, hp: newEnemyHp }));
     onUpdateHunter({ tension: 0 });
+    pushEnemyPopup(`-${unisonDmg.toLocaleString()}`, 'text-amber-300', '合体奥義！', true);
+    setLastEnemyDmg({ amount: unisonDmg, isCrit: true, label: '合体奥義' });
 
     addLog(`【合体奥義発動！】${hunter.name} ＆ ${pet.name} の「絆の竜神連撃」！ ${enemy.name} に ${unisonDmg} の超絶ダメージ！`);
 
@@ -291,10 +368,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const heal = Math.max(60, skill.power);
       onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal) });
       sound.playMagic('heal');
+      pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', skill.name);
+      setLastHunterDmg({ amount: heal, isHeal: true, label: skill.name });
       addLog(`オトモ「${pet.name}」が【${skill.name}】を詠唱！ ハンターのHPが ${heal} 回復！`);
       setActionMenu('MAIN');
       executeTurnEnd(enemy.hp, enemy.parts || []);
       return;
+    }
+
+    // Companion debuff / seal effects
+    if (skill.debuffAtkPct) {
+      const turns = skill.debuffTurns ?? 3;
+      setEnemyAtkDebuff({ pct: skill.debuffAtkPct, turns });
+      pushEnemyPopup(`ATK -${Math.round(skill.debuffAtkPct * 100)}%`, 'text-cyan-300', `${turns}ターン`);
+      addLog(`オトモ「${pet.name}」の【${skill.name}】！ ${enemy.name} の攻撃力が ${Math.round(skill.debuffAtkPct * 100)}% 低下！`);
+    }
+    if (skill.sealEnemySkills) {
+      const turns = skill.sealTurns ?? 3;
+      setEnemySkillSealTurns(turns);
+      pushEnemyPopup('スキル封印！', 'text-indigo-200', `${turns}ターン`);
+      addLog(`オトモ「${pet.name}」の【${skill.name}】！ ${enemy.name} のスキルを封印した！`);
     }
 
     // Status skill execution by companion
@@ -339,6 +432,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     const newEnemyHp = Math.max(0, enemy.hp - totalDmg);
     setEnemy(prev => ({ ...prev, hp: newEnemyHp, parts: updatedParts }));
+    pushEnemyPopup(`-${totalDmg.toLocaleString()}`, isCrit ? 'text-amber-300' : 'text-emerald-200', pet.name, isCrit);
+    setLastEnemyDmg({ amount: totalDmg, isCrit, label: pet.name });
 
     addLog(`オトモ「${pet.name}」の【${skill.name}】！${isCrit ? ' 会心の一撃！' : ''} ${enemy.name} に ${totalDmg} の大ダメージ！`);
     if (partBreakMsg) addLog(partBreakMsg);
@@ -364,6 +459,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (tickDmg > 0) {
           enemyHp = Math.max(0, enemyHp - tickDmg);
           const meta = STATUS_META_MAP[enemy.status.type];
+          pushEnemyPopup(`-${tickDmg.toLocaleString()}`, 'text-purple-300', meta.name);
           addLog(`${meta.icon}【${meta.name}ダメージ】${enemy.name} は状態異常により ${tickDmg} のダメージを受けた！`);
         }
 
@@ -393,6 +489,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const nextHunterHp = Math.max(0, hunter.hp - tickDmg);
           onUpdateHunter({ hp: nextHunterHp });
           const meta = STATUS_META_MAP[hunterStatus.type];
+          pushHunterPopup(`-${tickDmg.toLocaleString()}`, 'text-purple-300', meta.name);
+          setLastHunterDmg({ amount: tickDmg, label: meta.name });
           addLog(`${meta.icon}【${meta.name}ダメージ】${hunter.name} は状態異常により ${tickDmg} のダメージを受けた！`);
 
           if (nextHunterHp <= 0) {
@@ -424,12 +522,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const heal = 60;
           onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal) });
           sound.playMagic('heal');
+          pushHunterPopup(`+${heal}`, 'text-emerald-300', pet.name);
+          setLastHunterDmg({ amount: heal, isHeal: true, label: pet.name });
           addLog(`オトモ「${pet.name}」が回復呪文でハンターのHPを ${heal} 回復！`);
         } else {
           const petAtk = pet.atk + (pet.equippedWeapon?.atk || 0);
           const petDmg = Math.max(1, Math.floor(petAtk * (0.8 + Math.random() * 0.4) - enemy.def * 0.2));
           enemyHp = Math.max(0, enemyHp - petDmg);
           sound.playSlash(false);
+          pushEnemyPopup(`-${petDmg.toLocaleString()}`, 'text-emerald-200', pet.name);
+          setLastEnemyDmg({ amount: petDmg, label: pet.name });
           addLog(`オトモ「${pet.name}」の突撃！ ${enemy.name} に ${petDmg} のダメージ！`);
         }
       });
@@ -467,6 +569,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const nextEnemyHp = Math.max(0, enemy.hp - selfDmg);
           setEnemy(prev => ({ ...prev, hp: nextEnemyHp }));
           sound.playSlash(false);
+          pushEnemyPopup(`-${selfDmg.toLocaleString()}`, 'text-purple-300', '混乱自傷');
           addLog(`🌀【混乱発動】${enemy.name} は混乱して自分自身に攻撃した！ (${selfDmg} 自傷ダメージ)`);
 
           if (nextEnemyHp <= 0) {
@@ -480,8 +583,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           return;
         }
 
-        // Enemy Attack or Enemy Status Skill
-        let rawEnemyDmg = Math.max(1, Math.floor(enemy.atk * 1.2 - totalHunterDef * 0.4));
+        // Enemy Attack or Enemy Status Skill (affected by ATK debuff & skill seal!)
+        const effectiveEnemyAtk = enemyAtkDebuff
+          ? Math.max(1, Math.floor(enemy.atk * (1 - enemyAtkDebuff.pct)))
+          : enemy.atk;
+        let rawEnemyDmg = Math.max(1, Math.floor(effectiveEnemyAtk * 1.2 - totalHunterDef * 0.4));
 
         // Enemy status condition: Burn halves raw damage!
         rawEnemyDmg = applyStatusDamageModifier(rawEnemyDmg, enemy.status);
@@ -502,25 +608,63 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
         if (evaded) {
           sound.playClick();
+          pushHunterPopup('回避！', 'text-sky-300', 'MISS');
           addLog(`${enemy.name} の攻撃を華麗に回避した！（回避率 ${hidden.evasion}%）`);
           onUpdateHunter({ mp: nextMp });
         } else {
-          // Chance of enemy inflicting status technique based on species/element
+          // Chance of enemy inflicting status technique based on species/element (blocked if sealed!)
           const statusSkill = enemy.skills.find(s => s.inflictsStatus);
-          if (statusSkill && statusSkill.inflictsStatus && Math.random() < 0.28) {
+          const sealBlocked = enemySkillSealTurns > 0;
+          if (statusSkill && statusSkill.inflictsStatus && !sealBlocked && Math.random() < 0.28) {
             sound.playMagic('fire');
             applyHunterStatus(statusSkill.inflictsStatus);
+            pushHunterPopup(`-${rawEnemyDmg.toLocaleString()}`, 'text-rose-400', STATUS_META_MAP[statusSkill.inflictsStatus].name);
           } else {
             sound.playMagic('fire');
-            addLog(`${enemy.name} の猛攻！ ${hunter.name} は ${rawEnemyDmg} のダメージを受けた！${isHunterGuarding ? ' (ガードにより半減！)' : ''}${enemy.status?.type === 'BURN' ? ' (相手のやけどにより威力半減中！)' : ''}`);
+            if (sealBlocked && statusSkill) {
+              addLog(`🔒【スキル封印中】${enemy.name} の技・呪文は封じられている！`);
+            }
+            pushHunterPopup(
+              `-${rawEnemyDmg.toLocaleString()}`,
+              isHunterGuarding ? 'text-cyan-300' : 'text-rose-400',
+              isHunterGuarding ? 'ガード' : enemyAtkDebuff ? '弱体中' : undefined
+            );
+            addLog(
+              `${enemy.name} の猛攻！ ${hunter.name} は ${rawEnemyDmg} のダメージを受けた！` +
+              `${isHunterGuarding ? ' (ガードで半減！)' : ''}` +
+              `${enemyAtkDebuff ? ` (攻撃力-${Math.round(enemyAtkDebuff.pct * 100)}%中！)` : ''}` +
+              `${enemy.status?.type === 'BURN' ? ' (やけどで威力半減中！)' : ''}`
+            );
           }
 
+          setLastHunterDmg({
+            amount: rawEnemyDmg,
+            label: isHunterGuarding ? 'ガード軽減' : enemy.name,
+          });
           const newHunterHp = Math.max(0, hunter.hp - rawEnemyDmg);
           onUpdateHunter({ hp: newHunterHp, mp: nextMp });
 
           if (newHunterHp <= 0) {
             addLog(`力尽きてしまった……キャンプに戻ります。`);
             setBattlePhase('GAMEOVER');
+          }
+        }
+
+        // Countdown ATK debuff & skill seal turns
+        if (enemyAtkDebuff) {
+          if (enemyAtkDebuff.turns <= 1) {
+            setEnemyAtkDebuff(null);
+            addLog(`📉 ${enemy.name} の攻撃力低下が解除された。`);
+          } else {
+            setEnemyAtkDebuff({ pct: enemyAtkDebuff.pct, turns: enemyAtkDebuff.turns - 1 });
+          }
+        }
+        if (enemySkillSealTurns > 0) {
+          if (enemySkillSealTurns <= 1) {
+            setEnemySkillSealTurns(0);
+            addLog(`🔓 ${enemy.name} のスキル封印が解けた。`);
+          } else {
+            setEnemySkillSealTurns(s => s - 1);
           }
         }
 
@@ -625,95 +769,108 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       {/* Arena Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Monster Card (Left: 7 cols) */}
-        <div
-          className={`lg:col-span-7 rounded-xl overflow-hidden shadow-xl border ${
-            enemy.isMegaBoss || enemy.id === 'boss_omega_chronicle'
-              ? 'bg-[#08030a] border-rose-500/80 shadow-rose-950/50'
-              : 'bg-slate-900 border-slate-800'
-          }`}
-        >
-          {enemy.isMegaBoss || enemy.id === 'boss_omega_chronicle' ? (
-            <>
-              <MegaBossVisual boss={enemy} />
-              {enemy.status && (
-                <div className="px-4 py-2 bg-black/70 border-b border-rose-900/50 flex justify-center">
-                  <div className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${STATUS_META_MAP[enemy.status.type].bgClass} ${STATUS_META_MAP[enemy.status.type].borderClass}`}>
-                    <span className="text-base">{STATUS_META_MAP[enemy.status.type].icon}</span>
-                    <div className="text-left">
-                      <div className={`text-xs font-bold ${STATUS_META_MAP[enemy.status.type].colorClass}`}>
-                        異常状態: 【{STATUS_META_MAP[enemy.status.type].name}】
-                        {enemy.status.type === 'CONFUSION' && ` (残り${enemy.status.turnsRemaining ?? 3}ターン)`}
-                      </div>
-                      <div className="text-[10px] text-slate-300 font-mono">
-                        {STATUS_META_MAP[enemy.status.type].description}
-                      </div>
-                    </div>
+        {/* Monster Card (Left: 7 cols) — Unified clean monster UI for all monsters including mega boss */}
+        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+          <div className="relative p-6 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center text-center space-y-3 overflow-hidden">
+            {/* Floating damage / debuff numbers over enemy */}
+            {enemyPopups.map(pop => (
+              <div
+                key={pop.id}
+                className="pointer-events-none absolute top-1/3 z-30 animate-damage-float text-center"
+                style={{ left: `calc(50% + ${pop.offsetX}px)` }}
+              >
+                {pop.label && (
+                  <div className={`text-[10px] font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${pop.isCrit ? 'text-amber-300' : 'text-slate-100'}`}>
+                    {pop.label}
                   </div>
+                )}
+                <div className={`font-mono font-black leading-none drop-shadow-[0_3px_8px_rgba(0,0,0,0.95)] ${pop.isCrit ? 'text-4xl' : 'text-3xl'} ${pop.colorClass}`}>
+                  {pop.text}
                 </div>
-              )}
-            </>
-          ) : (
-            <div className="p-6 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center text-center space-y-3">
-              <VisualBadge
-                type="monster"
-                name={enemy.name}
-                element={enemy.element}
-                rarity={enemy.rarity}
-                iconSymbol={enemy.iconSymbol}
-                size="lg"
-              />
+              </div>
+            ))}
 
-              <div>
-                <div className="flex items-center justify-center gap-2 mb-1">
-                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-mono">
-                    {enemy.rarity} · Lv.{enemy.level}
+            <VisualBadge
+              type="monster"
+              name={enemy.name}
+              element={enemy.element}
+              rarity={enemy.rarity}
+              iconSymbol={enemy.iconSymbol}
+              size="lg"
+            />
+
+            <div>
+              <div className="flex items-center justify-center gap-2 mb-1">
+                <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-mono">
+                  {enemy.rarity === 'INFINITY' ? 'INF' : enemy.rarity} · Lv.{enemy.level}
+                </span>
+                <span className="text-xs text-slate-400">{enemy.species}</span>
+              </div>
+              <h2 className="text-2xl font-black text-slate-100 font-serif">{enemy.name}</h2>
+              <p className="text-xs text-slate-400">{enemy.title}</p>
+            </div>
+
+            {/* Active Status & Debuff / Seal Badges on Monster */}
+            {(enemy.status || enemyAtkDebuff || enemySkillSealTurns > 0) && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {enemy.status && (
+                  <div className={`px-3 py-1 rounded-lg border flex items-center gap-1.5 ${STATUS_META_MAP[enemy.status.type].bgClass} ${STATUS_META_MAP[enemy.status.type].borderClass}`}>
+                    <span className="text-sm">{STATUS_META_MAP[enemy.status.type].icon}</span>
+                    <span className={`text-xs font-bold ${STATUS_META_MAP[enemy.status.type].colorClass}`}>
+                      {STATUS_META_MAP[enemy.status.type].name}
+                      {enemy.status.type === 'CONFUSION' && ` (残${enemy.status.turnsRemaining ?? 3}T)`}
+                    </span>
+                  </div>
+                )}
+                {enemyAtkDebuff && (
+                  <div className="px-2.5 py-1 rounded-lg border border-cyan-500/60 bg-cyan-950/60 text-cyan-200 text-xs font-bold font-mono">
+                    ATK -{Math.round(enemyAtkDebuff.pct * 100)}% (残{enemyAtkDebuff.turns}T)
+                  </div>
+                )}
+                {enemySkillSealTurns > 0 && (
+                  <div className="px-2.5 py-1 rounded-lg border border-indigo-400/70 bg-indigo-950/70 text-indigo-200 text-xs font-bold font-mono">
+                    スキル封印 (残{enemySkillSealTurns}T)
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Monster HP, Last Damage Taken & Stats */}
+            <div className="w-full max-w-md space-y-2">
+              <div className="flex items-center justify-between text-xs font-mono">
+                <span className="text-slate-400">HP</span>
+                <div className="flex items-center gap-2">
+                  {lastEnemyDmg && (
+                    <span className={`text-[11px] font-black px-2 py-0.5 rounded ${lastEnemyDmg.isCrit ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50' : 'bg-rose-950/70 text-rose-200 border border-rose-500/40'}`}>
+                      与ダメ {lastEnemyDmg.amount.toLocaleString()}
+                    </span>
+                  )}
+                  <span className="font-bold text-slate-100 tabular-nums">
+                    {enemy.hp.toLocaleString()} / {enemy.maxHp.toLocaleString()}
                   </span>
-                  <span className="text-xs text-slate-400">{enemy.species}</span>
                 </div>
-                <h2 className="text-2xl font-black text-slate-100 font-serif">{enemy.name}</h2>
-                <p className="text-xs text-slate-400">{enemy.title}</p>
+              </div>
+              <div className="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    enemy.hp / enemy.maxHp > 0.5 ? 'bg-emerald-500' : enemy.hp / enemy.maxHp > 0.2 ? 'bg-amber-500' : 'bg-red-500'
+                  }`}
+                  style={{ width: `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%` }}
+                />
               </div>
 
-              {/* Status condition badge on Monster */}
-              {enemy.status && (
-                <div className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${STATUS_META_MAP[enemy.status.type].bgClass} ${STATUS_META_MAP[enemy.status.type].borderClass}`}>
-                  <span className="text-base">{STATUS_META_MAP[enemy.status.type].icon}</span>
-                  <div className="text-left">
-                    <div className={`text-xs font-bold ${STATUS_META_MAP[enemy.status.type].colorClass}`}>
-                      異常状態: 【{STATUS_META_MAP[enemy.status.type].name}】
-                      {enemy.status.type === 'CONFUSION' && ` (残り${enemy.status.turnsRemaining ?? 3}ターン)`}
-                    </div>
-                    <div className="text-[10px] text-slate-300 font-mono">
-                      {STATUS_META_MAP[enemy.status.type].description}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Monster HP & Stats */}
-              <div className="w-full max-w-md space-y-2">
-                <div className="flex justify-between text-xs font-mono">
-                  <span className="text-slate-400">HP</span>
-                  <span className="font-bold text-slate-100 tabular-nums">{enemy.hp} / {enemy.maxHp}</span>
-                </div>
-                <div className="w-full bg-slate-800 h-3 rounded-full overflow-hidden border border-slate-700">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      enemy.hp / enemy.maxHp > 0.5 ? 'bg-emerald-500' : enemy.hp / enemy.maxHp > 0.2 ? 'bg-amber-500' : 'bg-red-500'
-                    }`}
-                    style={{ width: `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%` }}
-                  />
-                </div>
-
-                <div className="flex justify-around text-[11px] font-mono text-slate-400 pt-1">
-                  <span>ATK: <strong className="text-red-400">{enemy.atk}</strong></span>
-                  <span>DEF: <strong className="text-blue-400">{enemy.def}</strong></span>
-                  <span>SPD: <strong className="text-emerald-400">{enemy.spd}</strong></span>
-                </div>
+              <div className="flex justify-around text-[11px] font-mono text-slate-400 pt-1">
+                <span>
+                  ATK:{' '}
+                  <strong className={enemyAtkDebuff ? 'text-cyan-300' : 'text-red-400'}>
+                    {(enemyAtkDebuff ? Math.max(1, Math.floor(enemy.atk * (1 - enemyAtkDebuff.pct))) : enemy.atk).toLocaleString()}
+                  </strong>
+                </span>
+                <span>DEF: <strong className="text-blue-400">{enemy.def.toLocaleString()}</strong></span>
+                <span>SPD: <strong className="text-emerald-400">{enemy.spd.toLocaleString()}</strong></span>
               </div>
             </div>
-          )}
+          </div>
 
           {/* Breakable Parts */}
           {enemy.parts && enemy.parts.length > 0 && (
@@ -770,7 +927,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
         {/* Hunter & Command Deck (Right: 5 cols) */}
         <div className="lg:col-span-5 space-y-4">
           {/* Hunter Status */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 shadow-lg">
+          <div className="relative bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 shadow-lg overflow-hidden">
+            {/* Floating damage / heal numbers over hunter */}
+            {hunterPopups.map(pop => (
+              <div
+                key={pop.id}
+                className="pointer-events-none absolute top-1/3 z-30 animate-damage-float text-center"
+                style={{ left: `calc(50% + ${pop.offsetX}px)` }}
+              >
+                {pop.label && (
+                  <div className="text-[10px] font-black text-slate-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                    {pop.label}
+                  </div>
+                )}
+                <div className={`font-mono font-black text-2xl leading-none drop-shadow-[0_3px_8px_rgba(0,0,0,0.95)] ${pop.colorClass}`}>
+                  {pop.text}
+                </div>
+              </div>
+            ))}
+
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-sm font-black text-slate-100 flex items-center gap-1.5 flex-wrap">
@@ -817,9 +992,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
             {/* HP, MP & Core Stats ATK/DEF/SPD */}
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <div className="flex justify-between text-[11px] text-slate-400 mb-0.5 font-mono">
+                <div className="flex items-center justify-between text-[11px] text-slate-400 mb-0.5 font-mono gap-1">
                   <span>HP</span>
-                  <span className="tabular-nums">{hunter.hp}/{hunter.maxHp}</span>
+                  <div className="flex items-center gap-1">
+                    {lastHunterDmg && (
+                      <span className={`text-[9px] font-black px-1 py-0 rounded ${lastHunterDmg.isHeal ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40' : 'bg-rose-950/80 text-rose-300 border border-rose-500/40'}`}>
+                        {lastHunterDmg.isHeal ? `回復+${lastHunterDmg.amount}` : `被ダメ${lastHunterDmg.amount}`}
+                      </span>
+                    )}
+                    <span className="tabular-nums">{hunter.hp}/{hunter.maxHp}</span>
+                  </div>
                 </div>
                 <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                   <div
@@ -1017,6 +1199,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                 const heal = Math.floor(sk.power * (hidden.healPower / 100));
                                 onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal) });
                                 sound.playMagic('heal');
+                                pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', sk.name);
+                                setLastHunterDmg({ amount: heal, isHeal: true, label: sk.name });
                                 addLog(`${hunter.name} は ${sk.name} を唱えた！ HPが ${heal} 回復！`);
                                 setActionMenu('MAIN');
                                 executeTurnEnd(enemy.hp, enemy.parts || []);
@@ -1026,7 +1210,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               }
                             }}
                             className={`w-full text-left p-2.5 rounded border flex items-center justify-between text-xs transition-colors ${
-                              sk.inflictsStatus
+                              sk.debuffAtkPct || sk.sealEnemySkills
+                                ? 'bg-cyan-950/40 border-cyan-500/60 text-cyan-100'
+                                : sk.inflictsStatus
                                 ? 'bg-purple-950/40 border-purple-500/60 text-purple-200'
                                 : sk.rarity.includes('GOD')
                                 ? 'bg-amber-950/40 border-amber-500/80 text-amber-200'
@@ -1034,9 +1220,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             }`}
                           >
                             <div>
-                              <div className="font-bold flex items-center gap-1.5">
+                              <div className="font-bold flex items-center gap-1.5 flex-wrap">
                                 <span className="text-[10px] font-mono px-1 rounded bg-slate-800 text-amber-300 font-bold">{sk.rarity}</span>
                                 {sk.limitBreak > 0 && <span className="text-[10px] text-amber-400 font-bold">{sk.limitBreak}凸</span>}
+                                {sk.debuffAtkPct && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.2 bg-cyan-500/20 text-cyan-200 rounded border border-cyan-400/50">
+                                    ATK-{Math.round(sk.debuffAtkPct * 100)}%
+                                  </span>
+                                )}
+                                {sk.sealEnemySkills && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.2 bg-indigo-500/20 text-indigo-200 rounded border border-indigo-400/50">
+                                    スキル封印
+                                  </span>
+                                )}
                                 {sk.inflictsStatus && (
                                   <span className="text-[9px] font-bold px-1.5 py-0.2 bg-purple-500/20 text-purple-300 rounded border border-purple-500/40">
                                     【{STATUS_META_MAP[sk.inflictsStatus].name}技】
@@ -1166,6 +1362,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               const heal = item.effectPower || 60;
                               onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal), inventory: updatedInv });
                               sound.playMagic('heal');
+                              pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', item.name);
+                              setLastHunterDmg({ amount: heal, isHeal: true, label: item.name });
                               addLog(`${item.name} を使用した！ HPが ${heal} 回復！`);
                             } else if (item.id === 'item_steak') {
                               onUpdateHunter({ tension: Math.min(100, (hunter.tension || 0) + 20), inventory: updatedInv });

@@ -13,14 +13,16 @@ interface ChatViewProps {
 }
 
 const ROOMS: Array<{ id: ChatRoom; label: string; desc: string }> = [
-  { id: 'ALL', label: '全体', desc: '全ルームのメッセージ' },
-  { id: 'FARM', label: '周回募集', desc: 'クエスト・ダンジョン周回仲間探し' },
-  { id: 'GUIDE', label: '攻略情報', desc: '装備・ボス攻略の共有' },
+  { id: 'ALL', label: '全体', desc: '全体トーク（祝福の報告は専用タブのみに表示）' },
   { id: 'TALK', label: '雑談', desc: '自由な交流スペース' },
+  { id: 'GUIDE', label: '攻略情報', desc: '装備・ボス攻略の共有' },
+  { id: 'FARM', label: '周回募集', desc: 'クエスト・ダンジョン周回仲間探し' },
+  { id: 'BLESSING', label: '祝福の報告', desc: 'レア武器・高レア固有スキル獲得の自動報告' },
 ];
 
 const ROOM_BADGE: Record<ChatRoom, string> = {
   ALL: '全体',
+  BLESSING: '祝福の報告',
   FARM: '周回募集',
   GUIDE: '攻略情報',
   TALK: '雑談',
@@ -39,8 +41,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const endRef = useRef<HTMLDivElement>(null);
 
   const visibleMessages = messages.filter(m => {
-    if (activeRoom === 'ALL') return true;
-    return (m.room || 'ALL') === activeRoom || m.isSystem;
+    const isBlessingMsg = m.room === 'BLESSING' || Boolean(m.isBlessing);
+    if (activeRoom === 'BLESSING') return isBlessingMsg;
+    if (activeRoom === 'ALL') return !isBlessingMsg;
+    return (m.room || 'ALL') === activeRoom || (m.isSystem && !isBlessingMsg);
   });
 
   useEffect(() => {
@@ -123,8 +127,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   }`}
                 >
                   {msg.isSystem ? (
-                    <div className="max-w-[92%] px-3.5 py-1.5 rounded-lg bg-amber-950/40 border border-amber-700/40 text-amber-200 text-xs text-center">
-                      {msg.text}
+                    <div
+                      className={`max-w-[94%] px-3.5 py-2 rounded-xl text-xs text-center ${
+                        msg.isBlessing
+                          ? 'rarity-inf-card text-cyan-50 font-bold'
+                          : 'bg-amber-950/40 border border-amber-700/40 text-amber-200'
+                      }`}
+                    >
+                      {msg.isBlessing && (
+                        <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded rarity-inf-badge text-[10px] font-black align-middle">
+                          祝福
+                        </span>
+                      )}
+                      <span>{msg.text}</span>
                     </div>
                   ) : (
                     <div className={`max-w-[85%] flex flex-col gap-1 ${isOwn ? 'items-end' : 'items-start'}`}>
