@@ -9,10 +9,53 @@
  * ・総合ランキング＆PvPランキングの1週間シーズン決算（1位30,000竜晶石〜50位3,000竜晶石）
  * ・オンライン対戦（非同期PvP対戦・ポイント奪い合い・戦歴）
  * ・ギルド作成 / 参加 / 脱退 / ギルド内チャット / ギルド対決
- * ・初期化関数: resetExceptAccounts()（登録アカウントだけ残して全初期化） / resetSpreadsheet()（完全初期化）
- *
- * ※リアルタイムWebSocket対戦は専用Nodeサーバー上で動作します。GAS版では非同期PvP・ランキング・報酬に対応しています。
+ * ・初期化関数（エディタ上部の「実行」ボタンから直接選択可能）:
+ *   - INITIALIZE_ALL_SHEETS()    → 全シートを初期化（ヘッダー保持・全キャッシュ消去）
+ *   - INITIALIZE_KEEP_ACCOUNTS() → アカウントとセーブだけ残して他を初期化
+ *   - resetSpreadsheet()         → 全シート初期化
+ *   - resetExceptAccounts()      → アカウント残して初期化
+ * ・お詫び補償（対象17名限定・1人1回受取）API (/api/account/claim-apology-bonus)
  */
+
+// ==================== Apps Script エディタの「実行」ボタン用 ====================
+
+function INITIALIZE_ALL_SHEETS() {
+  resetSpreadsheet();
+}
+
+function INITIALIZE_KEEP_ACCOUNTS() {
+  resetExceptAccounts();
+}
+
+// お詫び補償対象アカウント（PT高いランキング順・17名限定）
+const APOLOGY_REWARDS = [
+  { rank: 1, name: '無名の均衡', gems: 15000, gold: 30000 },
+  { rank: 2, name: 'Rumuu', gems: 12500, gold: 20000 },
+  { rank: 3, name: '変な人', gems: 10000, gold: 15000 },
+  { rank: 4, name: 'さくさくパンダ', gems: 7500, gold: 10000 },
+  { rank: 5, name: 'あざみ', gems: 5000, gold: 8000 },
+  { rank: 6, name: '74ニキ', gems: 3000, gold: 6000 },
+  { rank: 7, name: 'サクサクゆう', gems: 3000, gold: 6000 },
+  { rank: 8, name: 'KAITO_HOSHINO', gems: 3000, gold: 6000 },
+  { rank: 9, name: 'ガブガッキー', gems: 3000, gold: 6000 },
+  { rank: 10, name: 'トカゲ', gems: 3000, gold: 6000 },
+  { rank: 11, name: 'point_', gems: 1500, gold: 5000 },
+  { rank: 12, name: 'すみまる', gems: 1500, gold: 5000 },
+  { rank: 13, name: 'sk_87', gems: 1500, gold: 5000 },
+  { rank: 14, name: '野獣先輩', gems: 1500, gold: 5000 },
+  { rank: 15, name: '！？', gems: 1500, gold: 5000 },
+  { rank: 16, name: '終　了', gems: 1500, gold: 5000 },
+  { rank: 17, name: 'ソ連', gems: 1500, gold: 5000 },
+];
+
+function getApologyReward_(name) {
+  const key = normalizeName_(name);
+  if (!key) return null;
+  for (let i = 0; i < APOLOGY_REWARDS.length; i++) {
+    if (normalizeName_(APOLOGY_REWARDS[i].name) === key) return APOLOGY_REWARDS[i];
+  }
+  return null;
+}
 
 const SHEET_ACCOUNTS = 'accounts';
 const SHEET_SAVES = 'saves';
@@ -464,6 +507,32 @@ function gasApi(method, path, body, authHeader) {
         ok: true,
         bonusGold: 10000,
         bonusGems: 1500,
+        hunterState: state,
+      });
+    }
+
+    // お詫び補償（指定17アカウント限定・1回限り）
+    if (m === 'POST' && cleanPath === '/api/account/claim-apology-bonus') {
+      const state = readHunterState_(account.nameKey);
+      if (!state) return err_(400, '先にセーブデータを読み込んでください。');
+      const reward = getApologyReward_(account.name);
+      if (!reward) return err_(403, 'お詫び補償の対象アカウントではありません。');
+      if (state.apologyRewardClaimed) return err_(400, 'お詫び補償はすでに受け取り済みです。');
+
+      state.gold = (Number(state.gold) || 0) + reward.gold;
+      state.gems = (Number(state.gems) || 0) + reward.gems;
+      state.apologyRewardClaimed = true;
+      account.updatedAt = Date.now();
+      upsertAccount_(account);
+      writeHunterState_(account.nameKey, state);
+      syncRankingSheet_(readAccountsMap_());
+      invalidateStateCache_();
+
+      return ok_({
+        ok: true,
+        rank: reward.rank,
+        bonusGold: reward.gold,
+        bonusGems: reward.gems,
         hunterState: state,
       });
     }
@@ -2227,12 +2296,25 @@ function clearSessionCaches_() {
   } catch (_) {}
 }
 
+function clearAllAppCaches_() {
+  clearSessionCaches_();
+  try {
+    CacheService.getScriptCache().removeAll([
+      'dhc_state_v2',
+      'rtpvp_lobby_v1',
+      'rtpvp_queue_v1',
+      'rtpvp_codes_v1',
+      'rtpvp_invites_v1',
+    ]);
+  } catch (_) {}
+}
+
 /**
  * 登録済みアカウント（accounts & saves）だけを残し、チャット・マーケット・フレンド・PvP戦歴・ギルド・シーズンを全部初期化
  */
 function resetExceptAccounts() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  clearSessionCaches_();
+  clearAllAppCaches_();
   [SHEET_SESSIONS, SHEET_MARKET, SHEET_FRIENDS, SHEET_FRIEND_REQS, SHEET_CHAT, SHEET_PVP_LOGS, SHEET_GUILDS, SHEET_GUILD_LOGS, SHEET_SEASONS].forEach(function (name) {
     const sh = ss.getSheetByName(name);
     if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(1, sh.getLastColumn())).clearContent();
@@ -2250,14 +2332,30 @@ function resetExceptAccounts() {
 }
 
 /**
- * すべてのシートのデータ行を完全初期化（ヘッダー行のみ保持）
+ * すべてのシートのデータ行を完全初期化（ヘッダー行のみ保持・不足シートは自動生成）
  */
 function resetSpreadsheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  clearSessionCaches_();
-  [SHEET_ACCOUNTS, SHEET_SAVES, SHEET_SESSIONS, SHEET_MARKET, SHEET_FRIENDS, SHEET_FRIEND_REQS, SHEET_CHAT, SHEET_RANKING, SHEET_PVP_LOGS, SHEET_GUILDS, SHEET_GUILD_LOGS, SHEET_SEASONS].forEach(function (name) {
-    const sh = ss.getSheetByName(name);
-    if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(1, sh.getLastColumn())).clearContent();
+  clearAllAppCaches_();
+  const sheetDefs = [
+    [SHEET_ACCOUNTS, ACC_HEADERS],
+    [SHEET_SAVES, ['nameKey', 'chunkIndex', 'chunkData']],
+    [SHEET_SESSIONS, ['token', 'nameKey', 'createdAt', 'expiresAt']],
+    [SHEET_MARKET, ['id', 'sellerName', 'sellerKey', 'itemType', 'itemJson', 'currency', 'price', 'createdAt', 'quantity']],
+    [SHEET_FRIENDS, ['keyA', 'keyB']],
+    [SHEET_FRIEND_REQS, ['id', 'fromKey', 'toKey', 'createdAt']],
+    [SHEET_CHAT, CHAT_HEADERS],
+    [SHEET_RANKING, ['rank', 'name', 'powerScore', 'level', 'hr', 'jobName', 'clearedQuests', 'updatedAt']],
+    [SHEET_PVP_LOGS, ['id', 'json']],
+    [SHEET_GUILDS, ['id', 'json']],
+    [SHEET_GUILD_LOGS, ['id', 'json']],
+    [SHEET_SEASONS, ['key', 'json']],
+  ];
+  sheetDefs.forEach(function (def) {
+    const sh = getSheet_(def[0], def[1]);
+    if (sh && sh.getLastRow() > 1) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(1, sh.getLastColumn())).clearContent();
+    }
   });
-  Logger.log('スプレッドシートを完全初期化しました。');
+  Logger.log('スプレッドシートを完全初期化しました（全シートのヘッダー行を保持・キャッシュ消去済み）。');
 }

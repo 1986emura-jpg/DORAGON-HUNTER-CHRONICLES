@@ -34,10 +34,12 @@ import {
   INITIAL_INVENTORY,
 } from './data/gameData';
 import { generateDungeonFloorMonster, getDungeonFloorInfo, DUNGEON_MAX_FLOOR, DungeonMode } from './data/dungeonData';
+import { getApologyRewardForName } from './data/apologyRewards';
 import { useOnlineSync } from './utils/useOnlineSync';
 import { sound } from './utils/audio';
 
 const GUEST_SAVE_KEY = 'dhc_guest_save_v4';
+const unsavedBackupKey = (name: string) => `dhc_unsaved_${name.trim().toLowerCase()}`;
 
 // One-time client reset migration
 try {
@@ -89,6 +91,7 @@ function createInitialHunter(): HunterState {
     claimedRankKey: null,
     claimedRank1WeekKey: null,
     releaseBonusClaimed: false,
+    apologyRewardClaimed: false,
     dungeonFloorReached: 1,
     uraDungeonFloorReached: 1,
   };
@@ -163,9 +166,22 @@ export default function App() {
   const [showLoginBonusModal, setShowLoginBonusModal] = useState<boolean>(false);
   const [showReleaseBonusModal, setShowReleaseBonusModal] = useState<boolean>(false);
   const [claimingReleaseBonus, setClaimingReleaseBonus] = useState<boolean>(false);
+  const [claimingApologyBonus, setClaimingApologyBonus] = useState<boolean>(false);
   const [revealedUniqueSkill, setRevealedUniqueSkill] = useState<UniqueSkill | null>(null);
 
   const skipNextSaveRef = useRef<boolean>(false);
+  const isDirtyRef = useRef<boolean>(false);
+  const isSavingRef = useRef<boolean>(false);
+  const queuedSaveStateRef = useRef<HunterState | null>(null);
+  const retryCountRef = useRef<number>(0);
+  const debounceTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const latestHunterRef = useRef<HunterState>(hunter);
+  const latestAccountRef = useRef<AccountInfo | null>(account);
+  const latestTokenRef = useRef<string | null>(sessionToken);
+  latestHunterRef.current = hunter;
+  latestAccountRef.current = account;
+  latestTokenRef.current = sessionToken;
 
   // Daily Login Bonus
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -261,7 +277,99 @@ export default function App() {
     }
   };
 
-  // Automatic save effect (Guest -> localStorage, Logged-in Account -> Server debounced autosave)
+  // Hardened Autosave Engine (Guest -> localStorage; Logged-in -> serialized queue + retry + emergency backup + tab-hide flush)
+  const performCloudSave = async (stateToSave?: HunterState): Promise<boolean> => {
+    const acc = latestAccountRef.current;
+    const tok = latestTokenRef.current;
+    if (!acc || !tok) return false;
+    const targetState = stateToSave || latestHunterRef.current;
+
+    if (isSavingRef.current) {
+      queuedSaveStateRef.current = targetState;
+      return false;
+    }
+
+    isSavingRef.current = true;
+    setSaveStatus('SAVING');
+    let ok = false;
+    try {
+      const res = await fetch('/api/save', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tok}`,
+        },
+        body: JSON.stringify({ hunterState: targetState }),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      setSaveStatus('SAVED');
+      setLastSavedAt(data.updatedAt || Date.now());
+      retryCountRef.current = 0;
+      if (!queuedSaveStateRef.current) {
+        isDirtyRef.current = false;
+        try { localStorage.removeItem(unsavedBackupKey(acc.name)); } catch {}
+      }
+      if (data.payout && (data.payout.gold > 0 || data.payout.gems > 0)) {
+        skipNextSaveRef.current = true;
+        setHunter(prev => ({
+          ...prev,
+          gold: prev.gold + (data.payout.gold || 0),
+          gems: prev.gems + (data.payout.gems || 0),
+        }));
+        showToast(
+          `💰 マーケット売上を受取！ +${(data.payout.gold || 0).toLocaleString()} G / +${(data.payout.gems || 0).toLocaleString()} 竜晶石`
+        );
+      }
+      ok = true;
+    } catch {
+      setSaveStatus('ERROR');
+      isDirtyRef.current = true;
+      try {
+        localStorage.setItem(
+          unsavedBackupKey(acc.name),
+          JSON.stringify({ savedAt: Date.now(), hunterState: targetState })
+        );
+      } catch {}
+      // Exponential backoff retry (2s -> 5s -> 10s, up to 3 automatic retries)
+      const attempt = retryCountRef.current;
+      if (attempt < 3) {
+        const delay = attempt === 0 ? 2000 : attempt === 1 ? 5000 : 10000;
+        retryCountRef.current = attempt + 1;
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = window.setTimeout(() => {
+          if (isDirtyRef.current && latestTokenRef.current) {
+            void performCloudSave(latestHunterRef.current);
+          }
+        }, delay);
+      }
+    } finally {
+      isSavingRef.current = false;
+      const queued = queuedSaveStateRef.current;
+      queuedSaveStateRef.current = null;
+      if (queued && latestTokenRef.current) {
+        void performCloudSave(queued);
+      }
+    }
+    return ok;
+  };
+
+  const flushSaveNow = async (): Promise<boolean> => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    if (!latestAccountRef.current || !latestTokenRef.current) return false;
+    retryCountRef.current = 0;
+    return performCloudSave(latestHunterRef.current);
+  };
+
   useEffect(() => {
     if (skipNextSaveRef.current) {
       skipNextSaveRef.current = false;
@@ -277,42 +385,60 @@ export default function App() {
       return;
     }
 
-    const timer = window.setTimeout(async () => {
-      setSaveStatus('SAVING');
-      try {
-        const res = await fetch('/api/save', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${sessionToken}`,
-          },
-          body: JSON.stringify({ hunterState: hunter }),
-        });
-        if (!res.ok) {
-          setSaveStatus('ERROR');
-          return;
-        }
-        const data = await res.json();
-        setSaveStatus('SAVED');
-        setLastSavedAt(data.updatedAt || Date.now());
-        if (data.payout && (data.payout.gold > 0 || data.payout.gems > 0)) {
-          skipNextSaveRef.current = true;
-          setHunter(prev => ({
-            ...prev,
-            gold: prev.gold + (data.payout.gold || 0),
-            gems: prev.gems + (data.payout.gems || 0),
-          }));
-          showToast(
-            `💰 マーケット売上を受取！ +${(data.payout.gold || 0).toLocaleString()} G / +${(data.payout.gems || 0).toLocaleString()} 竜晶石`
-          );
-        }
-      } catch {
-        setSaveStatus('ERROR');
-      }
-    }, 1000);
+    isDirtyRef.current = true;
+    try {
+      localStorage.setItem(
+        unsavedBackupKey(account.name),
+        JSON.stringify({ savedAt: Date.now(), hunterState: hunter })
+      );
+    } catch {}
 
-    return () => clearTimeout(timer);
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      void performCloudSave(hunter);
+    }, 600);
+
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
   }, [hunter, account, sessionToken]);
+
+  // Flush unsaved changes on tab switch, mobile background, pagehide, and periodic self-heal checkpoint
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden' && isDirtyRef.current && latestTokenRef.current) {
+        void flushSaveNow();
+      }
+    };
+    const handlePageHide = () => {
+      if (isDirtyRef.current && latestTokenRef.current) {
+        void flushSaveNow();
+      }
+    };
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirtyRef.current && latestTokenRef.current) {
+        void flushSaveNow();
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    const checkpointTimer = window.setInterval(() => {
+      if (isDirtyRef.current && !isSavingRef.current && latestTokenRef.current) {
+        void performCloudSave(latestHunterRef.current);
+      }
+    }, 20000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      clearInterval(checkpointTimer);
+    };
+  }, []);
 
   const handleAuthSuccess = (
     token: string,
@@ -326,9 +452,24 @@ export default function App() {
     setSaveStatus('SAVED');
     setLastSavedAt(acc.updatedAt);
 
+    let recoveredFromBackup = false;
     if (serverState) {
-      skipNextSaveRef.current = true;
-      setHunter({ ...createInitialHunter(), ...serverState, name: acc.name });
+      let chosenState: HunterState = { ...createInitialHunter(), ...serverState, name: acc.name };
+      try {
+        const rawBackup = localStorage.getItem(unsavedBackupKey(acc.name));
+        if (rawBackup) {
+          const parsed = JSON.parse(rawBackup);
+          if (parsed && parsed.hunterState && Number(parsed.savedAt) > Number(acc.updatedAt || 0) + 1500) {
+            chosenState = { ...createInitialHunter(), ...parsed.hunterState, name: acc.name };
+            recoveredFromBackup = true;
+          } else {
+            localStorage.removeItem(unsavedBackupKey(acc.name));
+          }
+        }
+      } catch {}
+      skipNextSaveRef.current = !recoveredFromBackup;
+      isDirtyRef.current = recoveredFromBackup;
+      setHunter(chosenState);
     } else {
       setHunter(prev => ({ ...prev, name: acc.name }));
     }
@@ -376,8 +517,38 @@ export default function App() {
     }
   };
 
+  const handleClaimApologyBonus = async () => {
+    if (!sessionToken || claimingApologyBonus) return;
+    setClaimingApologyBonus(true);
+    try {
+      const res = await fetch('/api/account/claim-apology-bonus', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'お詫び補償の受け取りに失敗しました。');
+        return;
+      }
+      if (data.hunterState) {
+        handleSyncServerState(data.hunterState);
+      }
+      sound.playFanfare();
+      showToast(
+        `お詫び補償（第${data.rank}位）を受け取りました！ +${(data.bonusGems ?? 0).toLocaleString()} 竜晶石 / +${(data.bonusGold ?? 0).toLocaleString()} G`
+      );
+    } catch {
+      showToast('サーバーへの接続に失敗しました。');
+    } finally {
+      setClaimingApologyBonus(false);
+    }
+  };
+
   const handleLogout = async () => {
     if (sessionToken) {
+      if (isDirtyRef.current) {
+        await flushSaveNow();
+      }
       try {
         await fetch('/api/auth/logout', {
           method: 'POST',
@@ -387,6 +558,9 @@ export default function App() {
         // ignore
       }
     }
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    isDirtyRef.current = false;
     setAccount(null);
     setSessionToken(null);
     setFriendsState({ friends: [], incoming: [], outgoing: [] });
@@ -676,6 +850,7 @@ export default function App() {
             onAuthSuccess={handleAuthSuccess}
             onAccountUpdated={setAccount}
             onLogout={handleLogout}
+            onForceSave={flushSaveNow}
           />
         )}
         {revealedUniqueSkill && (
@@ -735,6 +910,32 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {(() => {
+        const apology = account ? getApologyRewardForName(account.name) : null;
+        if (!apology || hunter.apologyRewardClaimed) return null;
+        return (
+          <div className="bg-gradient-to-r from-indigo-950 via-fuchsia-950 to-indigo-950 border-b border-cyan-400/60 px-4 py-2">
+            <button
+              type="button"
+              disabled={claimingApologyBonus}
+              onClick={() => {
+                sound.playClick();
+                void handleClaimApologyBonus();
+              }}
+              className="w-full max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-2.5 text-xs font-black text-cyan-100 hover:text-white transition-colors disabled:opacity-60"
+            >
+              <Gift className="w-4 h-4 text-cyan-300 shrink-0" />
+              <span>
+                【お詫び補償 第{apology.rank}位】{apology.gems.toLocaleString()} 竜晶石 ＋ {apology.gold.toLocaleString()} G が受け取れます！
+              </span>
+              <span className="px-2.5 py-0.5 rounded bg-gradient-to-r from-cyan-400 to-fuchsia-400 text-stone-950 font-black text-[11px] shrink-0">
+                {claimingApologyBonus ? '受取中…' : '受け取る'}
+              </span>
+            </button>
+          </div>
+        );
+      })()}
 
       {rtInvite && currentTab !== 'pvp' && (
         <div className="bg-gradient-to-r from-rose-950 via-amber-950 to-rose-950 border-b border-amber-400/70 px-4 py-2">
@@ -977,6 +1178,7 @@ export default function App() {
           onAuthSuccess={handleAuthSuccess}
           onAccountUpdated={setAccount}
           onLogout={handleLogout}
+          onForceSave={flushSaveNow}
         />
       )}
 

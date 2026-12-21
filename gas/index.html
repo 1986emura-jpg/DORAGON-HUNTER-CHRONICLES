@@ -45786,7 +45786,7 @@ var TitleScreen = ({ account, onStartGame, onOpenLogin }) => {
 };
 //#endregion
 //#region src/components/AccountModal.tsx
-var AccountModal = ({ account, sessionToken, saveStatus, lastSavedAt, hunter, onClose, onAuthSuccess, onAccountUpdated, onLogout }) => {
+var AccountModal = ({ account, sessionToken, saveStatus, lastSavedAt, hunter, onClose, onAuthSuccess, onAccountUpdated, onLogout, onForceSave }) => {
 	const [mode, setMode] = (0, import_react.useState)("LOGIN");
 	const [name, setName] = (0, import_react.useState)("");
 	const [password, setPassword] = (0, import_react.useState)("");
@@ -45912,34 +45912,47 @@ var AccountModal = ({ account, sessionToken, saveStatus, lastSavedAt, hunter, on
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "p-4 rounded-xl bg-[#0b0a08] border border-[#c9a44c]/35 space-y-3",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "text-xs text-emerald-400 font-bold flex items-center gap-1.5",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4" }), "ログイン中"]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "text-[11px] font-mono text-stone-400 flex items-center gap-1",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cloud, { className: "w-3.5 h-3.5 text-[#d4af57]" }), saveStatus === "SAVING" ? "保存中…" : saveStatus === "ERROR" ? "保存エラー" : "オートセーブ有効"]
-								})]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-3.5",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AvatarImage, {
-									src: account.avatarUrl,
-									alt: account.name,
-									sizeClass: "w-14 h-14",
-									iconClass: "w-6 h-6 text-[#dfbc67]",
-									borderClass: "border-2 border-[#d4af57]/70"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "min-w-0",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "text-lg font-black text-stone-100 truncate",
-										children: account.name
-									}), lastSavedAt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "text-[11px] text-stone-400 font-mono",
-										children: ["最終自動保存: ", new Date(lastSavedAt).toLocaleTimeString()]
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "text-xs text-emerald-400 font-bold flex items-center gap-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4" }), "ログイン中"]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "text-[11px] font-mono text-stone-400 flex items-center gap-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cloud, { className: "w-3.5 h-3.5 text-[#d4af57]" }), saveStatus === "SAVING" ? "保存中…" : saveStatus === "ERROR" ? "保存エラー" : "オートセーブ有効"]
 									})]
-								})]
-							})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-3.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AvatarImage, {
+										src: account.avatarUrl,
+										alt: account.name,
+										sizeClass: "w-14 h-14",
+										iconClass: "w-6 h-6 text-[#dfbc67]",
+										borderClass: "border-2 border-[#d4af57]/70"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "min-w-0",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-lg font-black text-stone-100 truncate",
+											children: account.name
+										}), lastSavedAt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-[11px] text-stone-400 font-mono",
+											children: ["最終自動保存: ", new Date(lastSavedAt).toLocaleTimeString()]
+										})]
+									})]
+								}),
+								onForceSave && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									disabled: saveStatus === "SAVING",
+									onClick: () => {
+										sound.playClick();
+										onForceSave();
+									},
+									className: "w-full py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-[#c9a44c]/45 text-[#f3e1ae] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cloud, { className: `w-3.5 h-3.5 text-[#dfbc67] ${saveStatus === "SAVING" ? "animate-pulse" : ""}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: saveStatus === "SAVING" ? "クラウド保存中…" : saveStatus === "ERROR" ? "再試行して今すぐ保存" : "今すぐクラウド保存" })]
+								})
+							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "p-4 rounded-xl bg-[#110f0c] border border-[#c9a44c]/30 space-y-3",
@@ -46779,6 +46792,120 @@ var INITIAL_INVENTORY = [
 	}
 ];
 //#endregion
+//#region src/data/apologyRewards.ts
+var APOLOGY_REWARD_LIST = [
+	{
+		rank: 1,
+		name: "無名の均衡",
+		gems: 15e3,
+		gold: 3e4
+	},
+	{
+		rank: 2,
+		name: "Rumuu",
+		gems: 12500,
+		gold: 2e4
+	},
+	{
+		rank: 3,
+		name: "変な人",
+		gems: 1e4,
+		gold: 15e3
+	},
+	{
+		rank: 4,
+		name: "さくさくパンダ",
+		gems: 7500,
+		gold: 1e4
+	},
+	{
+		rank: 5,
+		name: "あざみ",
+		gems: 5e3,
+		gold: 8e3
+	},
+	{
+		rank: 6,
+		name: "74ニキ",
+		gems: 3e3,
+		gold: 6e3
+	},
+	{
+		rank: 7,
+		name: "サクサクゆう",
+		gems: 3e3,
+		gold: 6e3
+	},
+	{
+		rank: 8,
+		name: "KAITO_HOSHINO",
+		gems: 3e3,
+		gold: 6e3
+	},
+	{
+		rank: 9,
+		name: "ガブガッキー",
+		gems: 3e3,
+		gold: 6e3
+	},
+	{
+		rank: 10,
+		name: "トカゲ",
+		gems: 3e3,
+		gold: 6e3
+	},
+	{
+		rank: 11,
+		name: "point_",
+		gems: 1500,
+		gold: 5e3
+	},
+	{
+		rank: 12,
+		name: "すみまる",
+		gems: 1500,
+		gold: 5e3
+	},
+	{
+		rank: 13,
+		name: "sk_87",
+		gems: 1500,
+		gold: 5e3
+	},
+	{
+		rank: 14,
+		name: "野獣先輩",
+		gems: 1500,
+		gold: 5e3
+	},
+	{
+		rank: 15,
+		name: "！？",
+		gems: 1500,
+		gold: 5e3
+	},
+	{
+		rank: 16,
+		name: "終　了",
+		gems: 1500,
+		gold: 5e3
+	},
+	{
+		rank: 17,
+		name: "ソ連",
+		gems: 1500,
+		gold: 5e3
+	}
+];
+function normalizeApologyName(name) {
+	return String(name || "").trim().toLowerCase();
+}
+var APOLOGY_MAP = new Map(APOLOGY_REWARD_LIST.map((entry) => [normalizeApologyName(entry.name), entry]));
+function getApologyRewardForName(name) {
+	if (!name) return null;
+	return APOLOGY_MAP.get(normalizeApologyName(name)) || null;
+}
+//#endregion
 //#region src/utils/useOnlineSync.ts
 function useOnlineSync() {
 	const [onlineCount, setOnlineCount] = (0, import_react.useState)(1);
@@ -46955,6 +47082,7 @@ function useOnlineSync() {
 //#endregion
 //#region src/App.tsx
 var GUEST_SAVE_KEY = "dhc_guest_save_v4";
+var unsavedBackupKey = (name) => `dhc_unsaved_${name.trim().toLowerCase()}`;
 try {
 	if (!localStorage.getItem("dhc_reset_v4_done")) {
 		localStorage.removeItem("dhc_guest_save_v3");
@@ -47001,6 +47129,7 @@ function createInitialHunter() {
 		claimedRankKey: null,
 		claimedRank1WeekKey: null,
 		releaseBonusClaimed: false,
+		apologyRewardClaimed: false,
 		dungeonFloorReached: 1,
 		uraDungeonFloorReached: 1
 	};
@@ -47042,8 +47171,21 @@ function App() {
 	const [showLoginBonusModal, setShowLoginBonusModal] = (0, import_react.useState)(false);
 	const [showReleaseBonusModal, setShowReleaseBonusModal] = (0, import_react.useState)(false);
 	const [claimingReleaseBonus, setClaimingReleaseBonus] = (0, import_react.useState)(false);
+	const [claimingApologyBonus, setClaimingApologyBonus] = (0, import_react.useState)(false);
 	const [revealedUniqueSkill, setRevealedUniqueSkill] = (0, import_react.useState)(null);
 	const skipNextSaveRef = (0, import_react.useRef)(false);
+	const isDirtyRef = (0, import_react.useRef)(false);
+	const isSavingRef = (0, import_react.useRef)(false);
+	const queuedSaveStateRef = (0, import_react.useRef)(null);
+	const retryCountRef = (0, import_react.useRef)(0);
+	const debounceTimerRef = (0, import_react.useRef)(null);
+	const retryTimerRef = (0, import_react.useRef)(null);
+	const latestHunterRef = (0, import_react.useRef)(hunter);
+	const latestAccountRef = (0, import_react.useRef)(account);
+	const latestTokenRef = (0, import_react.useRef)(sessionToken);
+	latestHunterRef.current = hunter;
+	latestAccountRef.current = account;
+	latestTokenRef.current = sessionToken;
 	const todayStr = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 	const [lastLoginDate, setLastLoginDate] = (0, import_react.useState)(() => localStorage.getItem("dhc_last_login_date") || "");
 	const [loginStreak, setLoginStreak] = (0, import_react.useState)(() => {
@@ -47129,6 +47271,87 @@ function App() {
 			};
 		}
 	};
+	const performCloudSave = async (stateToSave) => {
+		const acc = latestAccountRef.current;
+		const tok = latestTokenRef.current;
+		if (!acc || !tok) return false;
+		const targetState = stateToSave || latestHunterRef.current;
+		if (isSavingRef.current) {
+			queuedSaveStateRef.current = targetState;
+			return false;
+		}
+		isSavingRef.current = true;
+		setSaveStatus("SAVING");
+		let ok = false;
+		try {
+			const res = await fetch("/api/save", {
+				method: "PUT",
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: `Bearer ${tok}`
+				},
+				body: JSON.stringify({ hunterState: targetState })
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const data = await res.json();
+			setSaveStatus("SAVED");
+			setLastSavedAt(data.updatedAt || Date.now());
+			retryCountRef.current = 0;
+			if (!queuedSaveStateRef.current) {
+				isDirtyRef.current = false;
+				try {
+					localStorage.removeItem(unsavedBackupKey(acc.name));
+				} catch {}
+			}
+			if (data.payout && (data.payout.gold > 0 || data.payout.gems > 0)) {
+				skipNextSaveRef.current = true;
+				setHunter((prev) => ({
+					...prev,
+					gold: prev.gold + (data.payout.gold || 0),
+					gems: prev.gems + (data.payout.gems || 0)
+				}));
+				showToast(`💰 マーケット売上を受取！ +${(data.payout.gold || 0).toLocaleString()} G / +${(data.payout.gems || 0).toLocaleString()} 竜晶石`);
+			}
+			ok = true;
+		} catch {
+			setSaveStatus("ERROR");
+			isDirtyRef.current = true;
+			try {
+				localStorage.setItem(unsavedBackupKey(acc.name), JSON.stringify({
+					savedAt: Date.now(),
+					hunterState: targetState
+				}));
+			} catch {}
+			const attempt = retryCountRef.current;
+			if (attempt < 3) {
+				const delay = attempt === 0 ? 2e3 : attempt === 1 ? 5e3 : 1e4;
+				retryCountRef.current = attempt + 1;
+				if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+				retryTimerRef.current = window.setTimeout(() => {
+					if (isDirtyRef.current && latestTokenRef.current) performCloudSave(latestHunterRef.current);
+				}, delay);
+			}
+		} finally {
+			isSavingRef.current = false;
+			const queued = queuedSaveStateRef.current;
+			queuedSaveStateRef.current = null;
+			if (queued && latestTokenRef.current) performCloudSave(queued);
+		}
+		return ok;
+	};
+	const flushSaveNow = async () => {
+		if (debounceTimerRef.current) {
+			clearTimeout(debounceTimerRef.current);
+			debounceTimerRef.current = null;
+		}
+		if (retryTimerRef.current) {
+			clearTimeout(retryTimerRef.current);
+			retryTimerRef.current = null;
+		}
+		if (!latestAccountRef.current || !latestTokenRef.current) return false;
+		retryCountRef.current = 0;
+		return performCloudSave(latestHunterRef.current);
+	};
 	(0, import_react.useEffect)(() => {
 		if (skipNextSaveRef.current) {
 			skipNextSaveRef.current = false;
@@ -47140,55 +47363,82 @@ function App() {
 			} catch {}
 			return;
 		}
-		const timer = window.setTimeout(async () => {
-			setSaveStatus("SAVING");
-			try {
-				const res = await fetch("/api/save", {
-					method: "PUT",
-					headers: {
-						"Content-Type": "application/json",
-						Authorization: `Bearer ${sessionToken}`
-					},
-					body: JSON.stringify({ hunterState: hunter })
-				});
-				if (!res.ok) {
-					setSaveStatus("ERROR");
-					return;
-				}
-				const data = await res.json();
-				setSaveStatus("SAVED");
-				setLastSavedAt(data.updatedAt || Date.now());
-				if (data.payout && (data.payout.gold > 0 || data.payout.gems > 0)) {
-					skipNextSaveRef.current = true;
-					setHunter((prev) => ({
-						...prev,
-						gold: prev.gold + (data.payout.gold || 0),
-						gems: prev.gems + (data.payout.gems || 0)
-					}));
-					showToast(`💰 マーケット売上を受取！ +${(data.payout.gold || 0).toLocaleString()} G / +${(data.payout.gems || 0).toLocaleString()} 竜晶石`);
-				}
-			} catch {
-				setSaveStatus("ERROR");
-			}
-		}, 1e3);
-		return () => clearTimeout(timer);
+		isDirtyRef.current = true;
+		try {
+			localStorage.setItem(unsavedBackupKey(account.name), JSON.stringify({
+				savedAt: Date.now(),
+				hunterState: hunter
+			}));
+		} catch {}
+		if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+		debounceTimerRef.current = window.setTimeout(() => {
+			debounceTimerRef.current = null;
+			performCloudSave(hunter);
+		}, 600);
+		return () => {
+			if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+		};
 	}, [
 		hunter,
 		account,
 		sessionToken
 	]);
+	(0, import_react.useEffect)(() => {
+		const handleVisibility = () => {
+			if (document.visibilityState === "hidden" && isDirtyRef.current && latestTokenRef.current) flushSaveNow();
+		};
+		const handlePageHide = () => {
+			if (isDirtyRef.current && latestTokenRef.current) flushSaveNow();
+		};
+		const handleBeforeUnload = (e) => {
+			if (isDirtyRef.current && latestTokenRef.current) {
+				flushSaveNow();
+				e.preventDefault();
+				e.returnValue = "";
+			}
+		};
+		const checkpointTimer = window.setInterval(() => {
+			if (isDirtyRef.current && !isSavingRef.current && latestTokenRef.current) performCloudSave(latestHunterRef.current);
+		}, 2e4);
+		document.addEventListener("visibilitychange", handleVisibility);
+		window.addEventListener("pagehide", handlePageHide);
+		window.addEventListener("beforeunload", handleBeforeUnload);
+		return () => {
+			document.removeEventListener("visibilitychange", handleVisibility);
+			window.removeEventListener("pagehide", handlePageHide);
+			window.removeEventListener("beforeunload", handleBeforeUnload);
+			clearInterval(checkpointTimer);
+		};
+	}, []);
 	const handleAuthSuccess = (token, acc, serverState, payout, rolledUniqueSkill) => {
 		setSessionToken(token);
 		setAccount(acc);
 		setSaveStatus("SAVED");
 		setLastSavedAt(acc.updatedAt);
+		let recoveredFromBackup = false;
 		if (serverState) {
-			skipNextSaveRef.current = true;
-			setHunter({
+			let chosenState = {
 				...createInitialHunter(),
 				...serverState,
 				name: acc.name
-			});
+			};
+			try {
+				const rawBackup = localStorage.getItem(unsavedBackupKey(acc.name));
+				if (rawBackup) {
+					const parsed = JSON.parse(rawBackup);
+					if (parsed && parsed.hunterState && Number(parsed.savedAt) > Number(acc.updatedAt || 0) + 1500) {
+						chosenState = {
+							...createInitialHunter(),
+							...parsed.hunterState,
+							name: acc.name
+						};
+						recoveredFromBackup = true;
+					} else localStorage.removeItem(unsavedBackupKey(acc.name));
+				}
+			} catch {}
+			skipNextSaveRef.current = !recoveredFromBackup;
+			isDirtyRef.current = recoveredFromBackup;
+			setHunter(chosenState);
 		} else setHunter((prev) => ({
 			...prev,
 			name: acc.name
@@ -47221,13 +47471,41 @@ function App() {
 			setClaimingReleaseBonus(false);
 		}
 	};
-	const handleLogout = async () => {
-		if (sessionToken) try {
-			await fetch("/api/auth/logout", {
+	const handleClaimApologyBonus = async () => {
+		if (!sessionToken || claimingApologyBonus) return;
+		setClaimingApologyBonus(true);
+		try {
+			const res = await fetch("/api/account/claim-apology-bonus", {
 				method: "POST",
 				headers: { Authorization: `Bearer ${sessionToken}` }
 			});
-		} catch {}
+			const data = await res.json();
+			if (!res.ok) {
+				showToast(data.error || "お詫び補償の受け取りに失敗しました。");
+				return;
+			}
+			if (data.hunterState) handleSyncServerState(data.hunterState);
+			sound.playFanfare();
+			showToast(`お詫び補償（第${data.rank}位）を受け取りました！ +${(data.bonusGems ?? 0).toLocaleString()} 竜晶石 / +${(data.bonusGold ?? 0).toLocaleString()} G`);
+		} catch {
+			showToast("サーバーへの接続に失敗しました。");
+		} finally {
+			setClaimingApologyBonus(false);
+		}
+	};
+	const handleLogout = async () => {
+		if (sessionToken) {
+			if (isDirtyRef.current) await flushSaveNow();
+			try {
+				await fetch("/api/auth/logout", {
+					method: "POST",
+					headers: { Authorization: `Bearer ${sessionToken}` }
+				});
+			} catch {}
+		}
+		if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+		if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+		isDirtyRef.current = false;
 		setAccount(null);
 		setSessionToken(null);
 		setFriendsState({
@@ -47476,7 +47754,8 @@ function App() {
 			onClose: () => setShowAccountModal(false),
 			onAuthSuccess: handleAuthSuccess,
 			onAccountUpdated: setAccount,
-			onLogout: handleLogout
+			onLogout: handleLogout,
+			onForceSave: flushSaveNow
 		}),
 		revealedUniqueSkill && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UniqueSkillRevealModal, {
 			skill: revealedUniqueSkill,
@@ -47531,6 +47810,38 @@ function App() {
 					]
 				})
 			}),
+			(() => {
+				const apology = account ? getApologyRewardForName(account.name) : null;
+				if (!apology || hunter.apologyRewardClaimed) return null;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "bg-gradient-to-r from-indigo-950 via-fuchsia-950 to-indigo-950 border-b border-cyan-400/60 px-4 py-2",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						disabled: claimingApologyBonus,
+						onClick: () => {
+							sound.playClick();
+							handleClaimApologyBonus();
+						},
+						className: "w-full max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-2.5 text-xs font-black text-cyan-100 hover:text-white transition-colors disabled:opacity-60",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gift, { className: "w-4 h-4 text-cyan-300 shrink-0" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+								"【お詫び補償 第",
+								apology.rank,
+								"位】",
+								apology.gems.toLocaleString(),
+								" 竜晶石 ＋ ",
+								apology.gold.toLocaleString(),
+								" G が受け取れます！"
+							] }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "px-2.5 py-0.5 rounded bg-gradient-to-r from-cyan-400 to-fuchsia-400 text-stone-950 font-black text-[11px] shrink-0",
+								children: claimingApologyBonus ? "受取中…" : "受け取る"
+							})
+						]
+					})
+				});
+			})(),
 			rtInvite && currentTab !== "pvp" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "bg-gradient-to-r from-rose-950 via-amber-950 to-rose-950 border-b border-amber-400/70 px-4 py-2",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -47719,7 +48030,8 @@ function App() {
 				onClose: () => setShowAccountModal(false),
 				onAuthSuccess: handleAuthSuccess,
 				onAccountUpdated: setAccount,
-				onLogout: handleLogout
+				onLogout: handleLogout,
+				onForceSave: flushSaveNow
 			}),
 			showLoginBonusModal && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoginBonusModal, {
 				hunter,
@@ -53808,6 +54120,12 @@ function App() {
 
   .via-fuchsia-400 {
     --tw-gradient-via: var(--color-fuchsia-400);
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-fuchsia-950 {
+    --tw-gradient-via: var(--color-fuchsia-950);
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }

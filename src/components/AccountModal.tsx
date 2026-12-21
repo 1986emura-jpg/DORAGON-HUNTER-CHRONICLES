@@ -31,6 +31,7 @@ interface AccountModalProps {
   ) => void;
   onAccountUpdated: (account: AccountInfo) => void;
   onLogout: () => void;
+  onForceSave?: () => Promise<boolean> | void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -43,6 +44,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onAuthSuccess,
   onAccountUpdated,
   onLogout,
+  onForceSave,
 }) => {
   const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
   const [name, setName] = useState('');
@@ -205,6 +207,21 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                {onForceSave && (
+                  <button
+                    type="button"
+                    disabled={saveStatus === 'SAVING'}
+                    onClick={() => {
+                      sound.playClick();
+                      onForceSave();
+                    }}
+                    className="w-full py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-[#c9a44c]/45 text-[#f3e1ae] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <Cloud className={`w-3.5 h-3.5 text-[#dfbc67] ${saveStatus === 'SAVING' ? 'animate-pulse' : ''}`} />
+                    <span>{saveStatus === 'SAVING' ? 'クラウド保存中…' : saveStatus === 'ERROR' ? '再試行して今すぐ保存' : '今すぐクラウド保存'}</span>
+                  </button>
+                )}
               </div>
 
               {/* Avatar Image URL Editor */}

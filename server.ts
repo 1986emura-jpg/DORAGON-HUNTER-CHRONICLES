@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
 import { rollRandomUniqueSkill } from './src/data/uniqueSkillsData.ts';
+import { getApologyRewardForName } from './src/data/apologyRewards.ts';
 
 dotenv.config();
 
@@ -932,6 +933,39 @@ app.post('/api/account/claim-release-bonus', requireAuth, (req: AuthedRequest, r
     ok: true,
     bonusGold: 10000,
     bonusGems: 1500,
+    hunterState: account.hunterState,
+  });
+});
+
+app.post('/api/account/claim-apology-bonus', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (!account.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを読み込んでください。' });
+  }
+  const reward = getApologyRewardForName(account.name);
+  if (!reward) {
+    return res.status(403).json({ error: 'お詫び補償の対象アカウントではありません。' });
+  }
+  if (account.hunterState.apologyRewardClaimed) {
+    return res.status(400).json({ error: 'お詫び補償はすでに受け取り済みです。' });
+  }
+
+  account.hunterState.gold = (Number(account.hunterState.gold) || 0) + reward.gold;
+  account.hunterState.gems = (Number(account.hunterState.gems) || 0) + reward.gems;
+  account.hunterState.apologyRewardClaimed = true;
+  account.updatedAt = Date.now();
+  saveStore();
+
+  broadcast({
+    type: 'LEADERBOARD_UPDATE',
+    payload: { ranking: buildTop50Ranking() },
+  });
+
+  res.json({
+    ok: true,
+    rank: reward.rank,
+    bonusGold: reward.gold,
+    bonusGems: reward.gems,
     hunterState: account.hunterState,
   });
 });
