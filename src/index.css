@@ -18,6 +18,26 @@
   font-weight: 400;
 }
 
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -208,3 +228,76 @@
   background: linear-gradient(90deg, transparent 0%, rgba(201, 164, 76, 0.55) 50%, transparent 100%);
 }
 
+/* Casino Animations */
+@keyframes casinoReelScroll {
+  0% {
+    transform: translateY(-28%);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(28%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-28%);
+    opacity: 0.72;
+  }
+}
+
+.animate-casino-spin {
+  animation: casinoReelScroll 0.14s linear infinite;
+}
+
+@keyframes casinoLungeRight {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(36px) scale(1.08); }
+  65% { transform: translateX(10px) scale(1.02); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes casinoLungeLeft {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(-36px) scale(1.08); }
+  65% { transform: translateX(-10px) scale(1.02); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+.animate-lunge-right {
+  animation: casinoLungeRight 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-lunge-left {
+  animation: casinoLungeLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes casinoHitShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  45% { transform: translateX(8px); }
+  70% { transform: translateX(-5px); }
+  88% { transform: translateX(4px); }
+}
+
+.animate-hit-shake {
+  animation: casinoHitShake 0.32s ease-out;
+}
+
+@keyframes casinoWinPop {
+  0% { transform: scale(0.86); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-win-pop {
+  animation: casinoWinPop 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-casino-spin,
+  .animate-lunge-right,
+  .animate-lunge-left,
+  .animate-hit-shake,
+  .animate-win-pop {
+    animation: none;
+  }
+}

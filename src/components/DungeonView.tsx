@@ -210,6 +210,42 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
         })}
       </div>
 
+      {/* 10-Floor Continuous Battle Launch Bar */}
+      <div
+        className={`rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isUra
+            ? 'bg-gradient-to-r from-[#2c0814] to-[#130616] border-rose-500/60'
+            : 'bg-gradient-to-r from-[#241b0c] to-[#120f0b] border-[#d4af57]/60'
+        }`}
+      >
+        <div className="space-y-0.5">
+          <div className={`text-sm font-black ${isUra ? 'text-rose-200' : 'text-[#f5df9e]'}`}>
+            {isUra ? `裏${range.label}` : range.label} 連続バトル（全10階層）
+          </div>
+          <div className="text-[11px] text-stone-300">
+            勝利すると自動で次の階層へ進行します。{isUra ? `裏${range.end}F` : `${range.end}F`}突破で「ランダム報酬（黄金・竜晶石・希少素材・確率で武具/スキル）」を獲得！
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={reached < range.start}
+          onClick={() => {
+            sound.playClick();
+            onStartFloor(range.start, mode);
+          }}
+          className={`px-5 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition-all ${
+            reached < range.start
+              ? 'bg-stone-900 text-stone-500 border border-stone-800 cursor-not-allowed'
+              : isUra
+              ? 'bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white shadow-lg'
+              : 'bg-gradient-to-b from-[#eed489] to-[#b58d34] hover:from-[#f8e3a4] text-stone-950 shadow-lg'
+          }`}
+        >
+          <Swords className="w-4 h-4" />
+          <span>{reached < range.start ? '未解放' : `${isUra ? `裏${range.start}F` : `${range.start}F`}から10連戦開始`}</span>
+        </button>
+      </div>
+
       {/* Floor Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {floors.map(info => {

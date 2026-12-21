@@ -19,17 +19,15 @@ import {
   Sparkles,
   Users,
   LogOut,
-  Download,
   Castle,
   MessageSquare,
   Swords,
-  FileSpreadsheet,
+  Utensils,
 } from 'lucide-react';
 import { sound } from '../utils/audio';
 import { AccountInfo } from '../types/game';
 import { CurrencyHud } from './CurrencyHud';
 import { AvatarImage } from './AvatarImage';
-import { GasDownloadModal } from './GasDownloadModal';
 
 export type NavTab =
   | 'hub'
@@ -48,7 +46,8 @@ export type NavTab =
   | 'ranking'
   | 'friends'
   | 'gacha'
-  | 'sheets';
+  | 'cooking'
+  | 'casino';
 
 interface HeaderProps {
   currentTab: NavTab;
@@ -59,6 +58,7 @@ interface HeaderProps {
   isMuted: boolean;
   onToggleMute: () => void;
   onOpenLoginBonus: () => void;
+  onOpenTitles?: () => void;
   onOpenAccount: () => void;
   account: AccountInfo | null;
   saveStatus: 'IDLE' | 'SAVING' | 'SAVED' | 'ERROR';
@@ -76,6 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
   isMuted,
   onToggleMute,
   onOpenLoginBonus,
+  onOpenTitles,
   onOpenAccount,
   account,
   saveStatus,
@@ -84,7 +85,6 @@ export const Header: React.FC<HeaderProps> = ({
   inBattle,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [gasModalOpen, setGasModalOpen] = useState(false);
 
   const navigate = (tab: NavTab) => {
     sound.playClick();
@@ -106,12 +106,13 @@ export const Header: React.FC<HeaderProps> = ({
       ? [{ id: 'battle' as NavTab, label: '戦闘中', sub: 'クエストへ戻る', icon: <Sword className="w-4 h-4 text-rose-400" />, accent: 'text-rose-300' }]
       : []),
     { id: 'pvp', label: 'オンライン対戦', sub: 'PvP・ポイント争奪戦', icon: <Swords className="w-4 h-4 text-rose-400" />, accent: 'text-rose-200' },
-    { id: 'guild', label: 'ギルド', sub: '設立・チャット・ギルド対決', icon: <Shield className="w-4 h-4 text-amber-300" />, accent: 'text-amber-200' },
+    { id: 'guild', label: 'ギルド', sub: '設立・チャット・累計討伐競争', icon: <Shield className="w-4 h-4 text-amber-300" />, accent: 'text-amber-200' },
     { id: 'chat', label: '周回チャット', sub: '全体・祝福・募集ルーム', icon: <MessageSquare className="w-4 h-4 text-emerald-300" /> },
     { id: 'loadout', label: '装備・合成', sub: 'D&D編成・同種合成', icon: <Layers className="w-4 h-4 text-[#d6b66c]" /> },
     { id: 'jobs', label: '職業・裏ステ', sub: '基本・上級・特級職', icon: <Shield className="w-4 h-4 text-slate-300" /> },
     { id: 'party', label: '魔物編成', sub: 'オトモ育成・装備', icon: <PawPrint className="w-4 h-4 text-emerald-400" /> },
     { id: 'materials', label: '素材倉庫', sub: '自動剥ぎ取り素材管理', icon: <Package className="w-4 h-4 text-amber-300" /> },
+    { id: 'cooking', label: '料理・素材屋', sub: '食材100種・料理200種', icon: <Utensils className="w-4 h-4 text-orange-300" />, accent: 'text-orange-200' },
     { id: 'shop', label: '道具屋', sub: '回復薬・強化石売買', icon: <ShoppingBag className="w-4 h-4 text-amber-200" /> },
     { id: 'forge', label: '武具工房', sub: '武器・防具錬成', icon: <Hammer className="w-4 h-4 text-orange-300" /> },
     { id: 'market', label: '売買マーケット', sub: 'プレイヤー間取引', icon: <Store className="w-4 h-4 text-cyan-300" /> },
@@ -124,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
       badge: pendingFriendCount > 0 ? pendingFriendCount : undefined,
     },
     { id: 'gacha', label: '秘宝召喚', sub: '10連1,500・INF武具', icon: <Sparkles className="w-4 h-4 text-cyan-300" />, accent: 'text-cyan-200' },
-    { id: 'sheets', label: 'シート管理', sub: 'Googleスプレッドシート操作', icon: <FileSpreadsheet className="w-4 h-4 text-emerald-300" />, accent: 'text-emerald-200' },
+    { id: 'casino', label: '竜都カジノ', sub: 'スロット・モンスター闘技場', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">casino</span>, accent: 'text-amber-200' },
   ];
 
   const totalNotif = (pendingFriendCount > 0 ? 1 : 0) + (hasUnclaimedLoginBonus ? 1 : 0);
@@ -294,18 +295,20 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setMenuOpen(false);
-                  setGasModalOpen(true);
-                }}
-                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-bold bg-[#14110c] hover:bg-[#1f1a12] text-[#ebd494] border border-[#c9a44c]/40 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5 text-[#dfbc67]" />
-                <span>GASファイル ダウンロード</span>
-              </button>
+              {onOpenTitles && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setMenuOpen(false);
+                    onOpenTitles();
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-bold bg-[#1a150c] hover:bg-[#251d10] text-amber-200 border border-amber-500/40 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-base text-amber-400">military_tech</span>
+                  <span>称号一覧・装備</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -323,8 +326,6 @@ export const Header: React.FC<HeaderProps> = ({
           </aside>
         </div>
       )}
-
-      {gasModalOpen && <GasDownloadModal onClose={() => setGasModalOpen(false)} />}
     </>
   );
 };

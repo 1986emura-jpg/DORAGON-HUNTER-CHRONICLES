@@ -6,7 +6,6 @@ import {
   Package,
   Award,
   Crosshair,
-  Flame,
   Zap,
   Users,
   CheckCircle2,
@@ -26,7 +25,17 @@ import {
 } from '../utils/statusEffects';
 import { getMonsterExpReward, processHunterExpGain, LevelUpResult } from '../utils/levelSystem';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
+import { isFoodIngredientName } from '../data/cookingData';
 import { ExpBar } from './ExpBar';
+import { DungeonMode } from '../data/dungeonData';
+
+export interface DungeonRunProgress {
+  currentStep: number;
+  totalSteps: number;
+  startFloor: number;
+  endFloor: number;
+  mode: DungeonMode;
+}
 
 interface FloatingDamagePopup {
   id: number;
@@ -41,6 +50,8 @@ interface BattleViewProps {
   monster: Monster;
   hunter: HunterState;
   dungeonFloor?: number | null;
+  dungeonRunProgress?: DungeonRunProgress | null;
+  onRetreatDungeon?: () => void;
   onBattleEnd: (
     result: 'VICTORY' | 'DEFEAT' | 'SCOUTED',
     carvedMaterials: Array<{ name: string; count: number }>,
@@ -53,6 +64,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   monster: initialMonster,
   hunter,
   dungeonFloor = null,
+  dungeonRunProgress = null,
+  onRetreatDungeon,
   onBattleEnd,
   onUpdateHunter,
 }) => {
@@ -120,6 +133,36 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setBattleLogs(prev => [msg, ...prev.slice(0, 15)]);
   };
 
+  // INF rank unique skill passive effect checks
+  const usk = hunter.equippedUniqueSkill;
+  const uskFx = usk?.specialEffect || (
+    usk?.id?.startsWith('usk_201') ? 'REGEN_HP_15' :
+    usk?.id?.startsWith('usk_202') ? 'STACK_ATK_15' :
+    usk?.id?.startsWith('usk_203') ? 'STACK_DEF_15' :
+    usk?.id?.startsWith('usk_204') ? 'INFLICT_POISON_ON_HIT' :
+    usk?.id?.startsWith('usk_205') ? 'BOSS_DMG_100' :
+    usk?.id?.startsWith('usk_206') ? 'STATUS_IMMUNE' :
+    usk?.id?.startsWith('usk_207') ? 'GACHA_RATE_5X' :
+    usk?.id?.startsWith('usk_208') ? 'CRIT_BOOST' :
+    undefined
+  );
+  const infStackTurns = Math.max(0, turn - 1);
+  const totalHunterAtkWithInf = uskFx === 'STACK_ATK_15'
+    ? Math.floor(totalHunterAtk * (1 + 0.15 * infStackTurns))
+    : totalHunterAtk;
+  const totalHunterDefWithInf = uskFx === 'STACK_DEF_15'
+    ? Math.floor(totalHunterDef * (1 + 0.15 * infStackTurns))
+    : totalHunterDef;
+  const isBossEnemy = Boolean(
+    enemy.isMegaBoss ||
+    enemy.id.startsWith('boss_') ||
+    ['GOD', 'GOD+', 'INFINITY'].includes(enemy.rarity) ||
+    enemy.title.includes('ボス') ||
+    enemy.title.includes('古龍') ||
+    enemy.title.includes('覇竜') ||
+    (dungeonFloor !== null && dungeonFloor % 10 === 0)
+  );
+
   // Helper to inflict a status condition (mutually exclusive)
   const applyEnemyStatus = (statusType: ReturnType<typeof applyStatusCondition>['type']) => {
     const newStatus = applyStatusCondition(statusType);
@@ -129,6 +172,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
   };
 
   const applyHunterStatus = (statusType: ReturnType<typeof applyStatusCondition>['type']) => {
+    if (uskFx === 'STATUS_IMMUNE') {
+      addLog(`✨【異常状態無効】固有スキル「${usk?.name}」の聖域が状態異常を防いだ！`);
+      return;
+    }
     const newStatus = applyStatusCondition(statusType);
     setHunterStatus(newStatus);
     onUpdateHunter({ status: newStatus });
@@ -156,6 +203,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       }
       autoItems.push({ name: carvedItem.name, count: 1 });
+    }
+    // Bonus guaranteed food ingredient drop from monster food table (meat/veg/fruit/sweet/seafood)
+    const foodDrops = dropTable.filter(r => isFoodIngredientName(r.name));
+    if (foodDrops.length > 0) {
+      const pickedFood = foodDrops[Math.floor(Math.random() * foodDrops.length)];
+      autoItems.push({ name: pickedFood.name, count: 1 });
+      if (Math.random() < 0.45 && foodDrops.length > 1) {
+        const pickedFood2 = foodDrops[Math.floor(Math.random() * foodDrops.length)];
+        autoItems.push({ name: pickedFood2.name, count: 1 });
+      }
     }
 
     setCarvedLoot(prev => {
@@ -218,16 +275,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const isCrit = Math.random() * 100 < hidden.critRate;
     sound.playSlash(isCrit);
 
-    let tensionMult = 1.0;
-    if (hunter.tension === 5) tensionMult = 1.3;
-    else if (hunter.tension === 20) tensionMult = 1.7;
-    else if (hunter.tension === 50) tensionMult = 2.4;
-    else if (hunter.tension === 100) tensionMult = 3.6;
-
     const spellBoost = isSkill ? hidden.spellPower / 100 : 1.0;
-    let baseDmg = totalHunterAtk + (isSkill ? Math.floor(skillPower * spellBoost) : 0);
+    let baseDmg = totalHunterAtkWithInf + (isSkill ? Math.floor(skillPower * spellBoost) : 0);
     if (isCrit) baseDmg = Math.floor(baseDmg * (hidden.critDamage / 100));
-    let totalDmg = Math.max(1, Math.floor(baseDmg * tensionMult - enemy.def * 0.4));
+    let totalDmg = Math.max(1, Math.floor(baseDmg - enemy.def * 0.4));
+    if (uskFx === 'BOSS_DMG_100' && isBossEnemy) {
+      totalDmg = Math.floor(totalDmg * 2);
+    }
 
     // Double action check (ニンジャ/魔人/大魔道士 etc.)
     const isDoubleAction = Math.random() * 100 < hidden.doubleAction;
@@ -240,10 +294,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     // Check if skill is pure debuff/seal without damage
     const isZeroDamageSupport = isSkill && skill && skill.power <= 0 && (skill.debuffAtkPct || skill.sealEnemySkills);
-
-    if (hunter.tension > 0 && !isZeroDamageSupport) {
-      onUpdateHunter({ tension: 0 });
-    }
 
     // Apply ATK debuff if skill has it
     if (skill && skill.debuffAtkPct) {
@@ -268,6 +318,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (Math.random() <= chance) {
         applyEnemyStatus(skill.inflictsStatus);
       }
+    }
+    // INF unique skill: poison enemy whenever dealing damage
+    if (!isZeroDamageSupport && uskFx === 'INFLICT_POISON_ON_HIT' && totalDmg > 0) {
+      applyEnemyStatus('POISON');
     }
 
     if (isZeroDamageSupport) {
@@ -332,9 +386,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
     executeTurnEnd(enemy.hp, enemy.parts || []);
   };
 
-  // Co-Op Unison Art (合体連携技)
+  const COOP_UNISON_MP_COST = 20;
+
+  // Co-Op Unison Art (合体連携技 — MP消費発動)
   const handleCoOpUnison = (pet: Monster) => {
-    if (isProcessing || hunter.tension < 20) return;
+    if (isProcessing || battlePhase !== 'FIGHTING') return;
+    if (hunter.mp < COOP_UNISON_MP_COST) {
+      addLog(`MPが足りません！（合体技には MP ${COOP_UNISON_MP_COST} が必要）`);
+      return;
+    }
     setIsProcessing(true);
     sound.playSlash(true);
     sound.playMagic('thunder');
@@ -345,11 +405,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     const newEnemyHp = Math.max(0, enemy.hp - unisonDmg);
     setEnemy(prev => ({ ...prev, hp: newEnemyHp }));
-    onUpdateHunter({ tension: 0 });
+    onUpdateHunter({ mp: Math.max(0, hunter.mp - COOP_UNISON_MP_COST) });
     pushEnemyPopup(`-${unisonDmg.toLocaleString()}`, 'text-amber-300', '合体奥義！', true);
     setLastEnemyDmg({ amount: unisonDmg, isCrit: true, label: '合体奥義' });
 
-    addLog(`【合体奥義発動！】${hunter.name} ＆ ${pet.name} の「絆の竜神連撃」！ ${enemy.name} に ${unisonDmg} の超絶ダメージ！`);
+    addLog(`【合体奥義発動！】${hunter.name} ＆ ${pet.name} の「絆の竜神連撃」（MP-${COOP_UNISON_MP_COST}）！ ${enemy.name} に ${unisonDmg} の超絶ダメージ！`);
 
     if (newEnemyHp <= 0) {
       handleVictoryTrigger();
@@ -587,7 +647,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const effectiveEnemyAtk = enemyAtkDebuff
           ? Math.max(1, Math.floor(enemy.atk * (1 - enemyAtkDebuff.pct)))
           : enemy.atk;
-        let rawEnemyDmg = Math.max(1, Math.floor(effectiveEnemyAtk * 1.2 - totalHunterDef * 0.4));
+        let rawEnemyDmg = Math.max(1, Math.floor(effectiveEnemyAtk * 1.2 - totalHunterDefWithInf * 0.4));
 
         // Enemy status condition: Burn halves raw damage!
         rawEnemyDmg = applyStatusDamageModifier(rawEnemyDmg, enemy.status);
@@ -642,12 +702,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
             label: isHunterGuarding ? 'ガード軽減' : enemy.name,
           });
           const newHunterHp = Math.max(0, hunter.hp - rawEnemyDmg);
-          onUpdateHunter({ hp: newHunterHp, mp: nextMp });
+          if (newHunterHp > 0 && uskFx === 'REGEN_HP_15') {
+            const regenAmt = Math.max(1, Math.floor(hunter.maxHp * 0.15));
+            const healedHp = Math.min(hunter.maxHp, newHunterHp + regenAmt);
+            pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', '無限再生15%');
+            addLog(`💚【無限再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (15%) 回復した！`);
+            onUpdateHunter({ hp: healedHp, mp: nextMp });
+          } else {
+            onUpdateHunter({ hp: newHunterHp, mp: nextMp });
+          }
 
           if (newHunterHp <= 0) {
             addLog(`力尽きてしまった……キャンプに戻ります。`);
             setBattlePhase('GAMEOVER');
           }
+        }
+        if (evaded && uskFx === 'REGEN_HP_15' && hunter.hp < hunter.maxHp) {
+          const regenAmt = Math.max(1, Math.floor(hunter.maxHp * 0.15));
+          pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', '無限再生15%');
+          addLog(`💚【無限再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (15%) 回復した！`);
+          onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + regenAmt), mp: nextMp });
+        }
+        if (uskFx === 'STACK_ATK_15') {
+          addLog(`🔥【無限闘気】攻撃力がさらに15%上昇！（累積 +${(turn) * 15}%）`);
+        }
+        if (uskFx === 'STACK_DEF_15') {
+          addLog(`🛡️【無限神壁】防御力がさらに15%上昇！（累積 +${(turn) * 15}%）`);
         }
 
         // Countdown ATK debuff & skill seal turns
@@ -723,21 +803,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }, 800);
   };
 
-  const handleTensionUp = () => {
-    if (isProcessing) return;
-    sound.playTension();
-    let nextTension = 5;
-    if (hunter.tension === 0) nextTension = 5;
-    else if (hunter.tension === 5) nextTension = 20;
-    else if (hunter.tension === 20) nextTension = 50;
-    else if (hunter.tension === 50) nextTension = 100;
-    else nextTension = 100;
-
-    onUpdateHunter({ tension: nextTension });
-    addLog(`${hunter.name} は気合をためた！ テンションが ${nextTension} に上昇！`);
-    executeTurnEnd(enemy.hp, enemy.parts || []);
-  };
-
   const handleCompleteBattle = () => {
     if (battlePhase === 'SCOUT_SUCCESS' && scoutedMonster) {
       onBattleEnd('SCOUTED', carvedLoot, scoutedMonster);
@@ -757,8 +822,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           {dungeonFloor && (
             <>
               <span className="text-slate-500">·</span>
-              <span className="font-mono font-black text-fuchsia-300 px-2 py-0.5 rounded bg-fuchsia-950/60 border border-fuchsia-500/40">
-                深淵迷宮 {dungeonFloor}F / 100F
+              <span className={`font-mono font-black px-2 py-0.5 rounded border ${
+                dungeonRunProgress?.mode === 'URA'
+                  ? 'text-rose-200 bg-rose-950/70 border-rose-500/50'
+                  : 'text-fuchsia-300 bg-fuchsia-950/60 border-fuchsia-500/40'
+              }`}>
+                {dungeonRunProgress?.mode === 'URA' ? `裏${dungeonFloor}F` : `${dungeonFloor}F`} / 100F
+                {dungeonRunProgress ? ` · ${dungeonRunProgress.currentStep}/${dungeonRunProgress.totalSteps}連戦` : ''}
               </span>
             </>
           )}
@@ -961,16 +1031,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   HR {hunter.hr} · {hunter.equippedWeapon.name}{hunter.subWeapon ? ` / ${hunter.subWeapon.name}` : ''}
                 </div>
               </div>
-
-              {/* Tension Level */}
-              <div className="text-right">
-                <div className="text-[10px] text-slate-400">テンション</div>
-                <div className={`font-mono text-xs font-black ${
-                  hunter.tension >= 100 ? 'text-amber-300 animate-pulse' : hunter.tension > 0 ? 'text-amber-400' : 'text-slate-500'
-                }`}>
-                  {hunter.tension >= 100 ? 'SUPER HIGH (3.6x)' : `${hunter.tension} 段階`}
-                </div>
-              </div>
             </div>
 
             {/* Status condition badge on Hunter */}
@@ -1065,11 +1125,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                     {battlePhase === 'FIGHTING' && (
                       <button
-                        disabled={isProcessing || hunter.tension < 20}
+                        disabled={isProcessing || hunter.mp < COOP_UNISON_MP_COST}
                         onClick={() => handleCoOpUnison(pet)}
-                        className="px-2 py-1 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-bold text-[10px] rounded whitespace-nowrap shadow"
+                        className="px-2 py-1 bg-cyan-400 hover:bg-cyan-300 disabled:opacity-40 text-slate-950 font-bold text-[10px] rounded whitespace-nowrap shadow"
                       >
-                        合体技 (要Tension20)
+                        合体技 (MP {COOP_UNISON_MP_COST})
                       </button>
                     )}
                   </div>
@@ -1133,15 +1193,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     >
                       <Award className="w-4 h-4 text-amber-400" />
                       <span>スカウト (Tame)</span>
-                    </button>
-
-                    <button
-                      disabled={isProcessing}
-                      onClick={handleTensionUp}
-                      className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
-                    >
-                      <Flame className="w-4 h-4 text-amber-400" />
-                      <span>きあいため (Tension)</span>
                     </button>
 
                     <button
@@ -1400,18 +1451,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               setLastHunterDmg({ amount: displayHeal, isHeal: true, label: item.name });
                               addLog(`${item.name} を使用した！ HPが ${displayHeal.toLocaleString()} 回復！`);
                             } else if (item.id === 'item_steak' || item.name.includes('こんがり肉')) {
-                              onUpdateHunter({ tension: Math.min(100, (Number(hunter.tension) || 0) + 20), inventory: updatedInv });
-                              sound.playTension();
-                              addLog(`こんがり肉を食べた！ テンションアップ！`);
+                              const nextMp = Math.min(hunter.maxMp, (Number(hunter.mp) || 0) + 30);
+                              onUpdateHunter({ mp: nextMp, inventory: updatedInv });
+                              sound.playMagic('heal');
+                              pushHunterPopup(`+30 MP`, 'text-cyan-300', 'こんがり肉');
+                              addLog(`こんがり肉を食べた！ MPが 30 回復した！`);
                             } else if (item.id === 'item_flash_bomb' || item.name.includes('閃光玉')) {
                               setIsBlinded(2);
                               onUpdateHunter({ inventory: updatedInv });
                               sound.playMagic('thunder');
                               addLog(`閃光玉を投げた！ まばゆい光でモンスターの目が眩んだ！`);
                             } else if (item.type === 'BUFF') {
-                              onUpdateHunter({ tension: Math.min(100, (Number(hunter.tension) || 0) + 20), inventory: updatedInv });
-                              sound.playTension();
-                              addLog(`${item.name} を使用した！ 気合が高まった！`);
+                              const nextMp = Math.min(hunter.maxMp, (Number(hunter.mp) || 0) + 25);
+                              onUpdateHunter({ mp: nextMp, inventory: updatedInv });
+                              sound.playMagic('heal');
+                              pushHunterPopup(`+25 MP`, 'text-cyan-300', item.name);
+                              addLog(`${item.name} を使用した！ MPが 25 回復した！`);
                             } else {
                               onUpdateHunter({ inventory: updatedInv });
                               addLog(`${item.name} を使用した！`);
@@ -1558,12 +1613,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 )}
 
-                <button
-                  onClick={handleCompleteBattle}
-                  className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-lg transition-colors shadow"
-                >
-                  素材を受け取って酒場へ帰還する
-                </button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    onClick={handleCompleteBattle}
+                    className="flex-1 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-lg transition-colors shadow"
+                  >
+                    {dungeonRunProgress && dungeonFloor && dungeonFloor < dungeonRunProgress.endFloor
+                      ? `次の階層へ進む (${dungeonRunProgress.mode === 'URA' ? '裏' : ''}${dungeonFloor + 1}F)`
+                      : dungeonRunProgress && dungeonFloor === dungeonRunProgress.endFloor
+                      ? '10階層突破ランダム報酬を受け取る！'
+                      : '素材を受け取って酒場へ帰還する'}
+                  </button>
+                  {dungeonRunProgress && dungeonFloor && dungeonFloor < dungeonRunProgress.endFloor && onRetreatDungeon && (
+                    <button
+                      onClick={onRetreatDungeon}
+                      className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-lg border border-slate-700"
+                    >
+                      ここで帰還
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1600,7 +1669,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   onClick={handleCompleteBattle}
                   className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-lg transition-colors"
                 >
-                  仲間と酒場へ帰還する
+                  {dungeonRunProgress && dungeonFloor && dungeonFloor < dungeonRunProgress.endFloor
+                    ? `仲間を加えて次の階層へ (${dungeonRunProgress.mode === 'URA' ? '裏' : ''}${dungeonFloor + 1}F)`
+                    : '仲間と酒場へ帰還する'}
                 </button>
               </div>
             )}

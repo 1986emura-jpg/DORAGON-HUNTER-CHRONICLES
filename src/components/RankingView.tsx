@@ -25,6 +25,7 @@ import {
 } from '../types/game';
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { AvatarImage } from './AvatarImage';
+import { PlayerProfileModal } from './PlayerProfileModal';
 import { calculatePowerScore } from '../data/jobsData';
 import { getDailyKey } from '../utils/dateKey';
 import { sound } from '../utils/audio';
@@ -37,6 +38,7 @@ interface RankingViewProps {
   friendsState: FriendsState;
   onRefreshRanking: (entries: LeaderboardEntry[]) => void;
   onSyncServerState: (nextState: HunterState) => void;
+  onUpdateHunter?: (updated: Partial<HunterState>) => void;
   onOpenAccount: () => void;
   onSendFriendRequest: (targetName: string) => Promise<{ ok: boolean; message: string }>;
   onOpenFriends?: () => void;
@@ -86,6 +88,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   friendsState,
   onRefreshRanking,
   onSyncServerState,
+  onUpdateHunter,
   onOpenAccount,
   onSendFriendRequest,
   onOpenFriends,
@@ -97,6 +100,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   const [dungeonRanking, setDungeonRanking] = useState<DungeonRankingEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [requestingName, setRequestingName] = useState<string | null>(null);
+  const [inspectName, setInspectName] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const myScore = calculatePowerScore(hunter);
@@ -151,6 +155,30 @@ export const RankingView: React.FC<RankingViewProps> = ({
   useEffect(() => {
     fetchAllRanking(false);
   }, [fetchAllRanking]);
+
+  useEffect(() => {
+    if (!account || !onUpdateHunter) return;
+    const isPower1 = ranking[0] && normalizeNameKey(ranking[0].name) === myKey;
+    const isPvp1 = pvpRanking[0] && pvpRanking[0].nameKey === myKey;
+    const isDungeon1 = dungeonRanking[0] && normalizeNameKey(dungeonRanking[0].name) === myKey;
+    const nextPower = Boolean(hunter.achievedRank1Power) || Boolean(isPower1);
+    const nextPvp = Boolean(hunter.achievedRank1Pvp) || Boolean(isPvp1);
+    const nextDungeon = Boolean(hunter.achievedRank1Dungeon) || Boolean(isDungeon1);
+    const nextAll = Boolean(hunter.achievedAllRank1) || (nextPower && nextPvp && nextDungeon);
+    if (
+      nextPower !== Boolean(hunter.achievedRank1Power) ||
+      nextPvp !== Boolean(hunter.achievedRank1Pvp) ||
+      nextDungeon !== Boolean(hunter.achievedRank1Dungeon) ||
+      nextAll !== Boolean(hunter.achievedAllRank1)
+    ) {
+      onUpdateHunter({
+        achievedRank1Power: nextPower,
+        achievedRank1Pvp: nextPvp,
+        achievedRank1Dungeon: nextDungeon,
+        achievedAllRank1: nextAll,
+      });
+    }
+  }, [account, myKey, ranking, pvpRanking, dungeonRanking, hunter.achievedRank1Power, hunter.achievedRank1Pvp, hunter.achievedRank1Dungeon, hunter.achievedAllRank1, onUpdateHunter]);
 
   const handleClaimPowerReward = async () => {
     if (!account || !sessionToken) {
@@ -690,7 +718,19 @@ export const RankingView: React.FC<RankingViewProps> = ({
                             </span>
                           </div>
                         </div>
-                        {entry && renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                        {entry && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { sound.playClick(); setInspectName(entry.name); }}
+                              className="px-2.5 py-1 rounded-md border border-stone-600/80 bg-stone-900/90 hover:border-amber-400/70 text-stone-200 hover:text-amber-200 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <span className="material-symbols-outlined text-xs">visibility</span>
+                              <span>装備</span>
+                            </button>
+                            {renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -745,7 +785,19 @@ export const RankingView: React.FC<RankingViewProps> = ({
                             <span>{reward.gems.toLocaleString()}</span>
                           </div>
                         </div>
-                        {entry && renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                        {entry && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { sound.playClick(); setInspectName(entry.name); }}
+                              className="px-2.5 py-1 rounded-md border border-stone-600/80 bg-stone-900/90 hover:border-rose-400/70 text-stone-200 hover:text-rose-200 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <span className="material-symbols-outlined text-xs">visibility</span>
+                              <span>装備</span>
+                            </button>
+                            {renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -802,7 +854,19 @@ export const RankingView: React.FC<RankingViewProps> = ({
                             </div>
                           )}
                         </div>
-                        {entry && renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                        {entry && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { sound.playClick(); setInspectName(entry.name); }}
+                              className="px-2.5 py-1 rounded-md border border-stone-600/80 bg-stone-900/90 hover:border-fuchsia-400/70 text-stone-200 hover:text-fuchsia-200 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <span className="material-symbols-outlined text-xs">visibility</span>
+                              <span>装備</span>
+                            </button>
+                            {renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -810,6 +874,13 @@ export const RankingView: React.FC<RankingViewProps> = ({
               })}
         </div>
       </div>
+
+      {inspectName && (
+        <PlayerProfileModal
+          playerName={inspectName}
+          onClose={() => setInspectName(null)}
+        />
+      )}
     </div>
   );
 };

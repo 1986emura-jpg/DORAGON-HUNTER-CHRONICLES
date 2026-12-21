@@ -1,6 +1,7 @@
 import { Monster, MonsterPart, ElementType, Rarity, Skill } from '../types/game';
 import { ALL_SKILLS } from './skillsData';
 import { EXPANSION_50_MATERIALS } from './materialsData';
+import { FOOD_INGREDIENTS_100 } from './cookingData';
 
 export interface MaterialDropSource {
   monsterId: string;
@@ -532,7 +533,49 @@ function attach50ExpansionMaterials(monsters: Monster[]): Monster[] {
   });
 }
 
-export const MONSTERS_DATABASE: Monster[] = attach50ExpansionMaterials(_BASE_MONSTERS);
+function attachFoodDrops(monsters: Monster[]): Monster[] {
+  const byRarity = new Map<Rarity, typeof FOOD_INGREDIENTS_100>();
+  for (const ing of FOOD_INGREDIENTS_100) {
+    const arr = byRarity.get(ing.rarity) || [];
+    arr.push(ing);
+    byRarity.set(ing.rarity, arr);
+  }
+  const meats = FOOD_INGREDIENTS_100.filter(f => f.category === 'MEAT');
+  const veggies = FOOD_INGREDIENTS_100.filter(f => f.category === 'VEGETABLE');
+  const sweets = FOOD_INGREDIENTS_100.filter(f => f.category === 'SWEET');
+  const fruits = FOOD_INGREDIENTS_100.filter(f => f.category === 'FRUIT');
+  const seafoods = FOOD_INGREDIENTS_100.filter(f => f.category === 'SEAFOOD');
+
+  return monsters.map((m, idx) => {
+    const carveRewards = [...m.carveRewards];
+    const pushUnique = (name: string, chance: number, count: number) => {
+      if (!carveRewards.some(r => r.name === name)) {
+        carveRewards.push({ name, chance, count });
+      }
+    };
+
+    // Always attach 1 rarity-matched food + 1 meat/seafood/veggie/sweet/fruit based on species/element
+    const tierFoods = byRarity.get(m.rarity) || FOOD_INGREDIENTS_100;
+    const f1 = tierFoods[idx % tierFoods.length];
+    pushUnique(f1.name, 0.72, 1);
+
+    if (m.element === 'WATER' || m.element === 'ICE') {
+      pushUnique(seafoods[idx % seafoods.length].name, 0.65, 1);
+    } else if (m.element === 'HOLY' || m.species.includes('スライム') || m.species.includes('精霊')) {
+      pushUnique(sweets[idx % sweets.length].name, 0.62, 1);
+    } else if (m.species.includes('植物') || m.species.includes('鳥') || idx % 3 === 1) {
+      pushUnique(fruits[idx % fruits.length].name, 0.62, 1);
+    } else {
+      pushUnique(meats[idx % meats.length].name, 0.68, 1);
+    }
+
+    pushUnique(veggies[(idx * 3) % veggies.length].name, 0.58, 1);
+
+    return { ...m, carveRewards };
+  });
+}
+
+export const MONSTERS_DATABASE: Monster[] = attachFoodDrops(attach50ExpansionMaterials(_BASE_MONSTERS));
 
 let _cachedDropMap: Map<string, MaterialDropSource[]> | null = null;
 

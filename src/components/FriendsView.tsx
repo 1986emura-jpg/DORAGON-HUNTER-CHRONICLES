@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AccountInfo, FriendsState } from '../types/game';
 import { AvatarImage } from './AvatarImage';
+import { PlayerProfileModal } from './PlayerProfileModal';
 import { sound } from '../utils/audio';
 
 interface FriendsViewProps {
@@ -42,6 +43,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [inspectName, setInspectName] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const showNotice = (kind: 'ok' | 'err', text: string) => {
@@ -426,20 +428,41 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyId === `rm_${friend.nameKey}`}
-                  onClick={() => handleRemoveFriend(friend.nameKey, friend.name)}
-                  className="p-2 rounded-lg bg-stone-950/80 hover:bg-rose-950/70 border border-stone-800 hover:border-rose-700/60 text-stone-400 hover:text-rose-300 transition-colors shrink-0 disabled:opacity-50"
-                  title="フレンド解除"
-                >
-                  <UserMinus className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setInspectName(friend.name);
+                    }}
+                    className="px-2.5 py-2 rounded-lg bg-stone-950/90 hover:bg-amber-950/50 border border-[#c9a44c]/45 text-[#ebd494] text-[10px] font-bold flex items-center gap-1 transition-colors"
+                    title="装備を見る"
+                  >
+                    <span className="material-symbols-outlined text-sm">visibility</span>
+                    <span>装備</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === `rm_${friend.nameKey}`}
+                    onClick={() => handleRemoveFriend(friend.nameKey, friend.name)}
+                    className="p-2 rounded-lg bg-stone-950/80 hover:bg-rose-950/70 border border-stone-800 hover:border-rose-700/60 text-stone-400 hover:text-rose-300 transition-colors shrink-0 disabled:opacity-50"
+                    title="フレンド解除"
+                  >
+                    <UserMinus className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         )}
       </section>
+
+      {inspectName && (
+        <PlayerProfileModal
+          playerName={inspectName}
+          onClose={() => setInspectName(null)}
+        />
+      )}
     </div>
   );
 };

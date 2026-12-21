@@ -1,9 +1,9 @@
-import { ElementType, Rarity, UniqueSkill, UniqueSkillCategory } from '../types/game';
+import { ElementType, Rarity, UniqueSkill, UniqueSkillCategory, UniqueSkillSpecialEffect } from '../types/game';
 
 /**
- * Pure TypeScript catalog of EXACTLY 200 distinct player-unique skills (固有スキル).
+ * Pure TypeScript catalog of player-unique skills (固有スキル).
  * Covers ALL 11 rarities: N (30), UC (28), R (26), SR (24), SSR (22), UR (18),
- * LR (15), SEC (13), GOD (10), GOD+ (8), INFINITY (6) = 200 total.
+ * LR (15), SEC (13), GOD (10), GOD+ (8), INFINITY (14) = 208 total.
  * Zero asset/React imports so Express (server.ts) can import it directly.
  */
 
@@ -12,6 +12,7 @@ interface SkillSeed {
   element: ElementType;
   category: UniqueSkillCategory;
   desc: string;
+  specialEffect?: UniqueSkillSpecialEffect;
 }
 
 const SEEDS_N: SkillSeed[] = [
@@ -245,6 +246,14 @@ const SEEDS_INFINITY: SkillSeed[] = [
   { name: '無窮嵐刃の覚醒', element: 'THUNDER', category: 'SPEED', desc: '嵐の極致と神速の刃が融合した伝説の異能。' },
   { name: '星辰無限の祝福', element: 'HOLY', category: 'FORTUNE', desc: '全宇宙の幸運・経験・戦利品を無限に引き寄せる奇跡の力。' },
   { name: '絶対零劫・インフィニティ', element: 'ICE', category: 'LEGEND', desc: '時空すら凍結させ絶対的勝利を刻む究極の固有異能。' },
+  { name: '無限再生・エターナルライフ', element: 'HOLY', category: 'SUPPORT', desc: '【INF固有】毎ターン終了時に最大HPの15%を自動回復する。', specialEffect: 'REGEN_HP_15' },
+  { name: '無限闘気・エンドレスロア', element: 'FIRE', category: 'OFFENSE', desc: '【INF固有】毎ターン攻撃力が15%上昇する（戦闘中累積）。', specialEffect: 'STACK_ATK_15' },
+  { name: '無限神壁・インフィニットイージス', element: 'ICE', category: 'DEFENSE', desc: '【INF固有】毎ターン防御力が15%上昇する（戦闘中累積）。', specialEffect: 'STACK_DEF_15' },
+  { name: '無限腐蝕・ヴェノムファング', element: 'DARK', category: 'SLAYER', desc: '【INF固有】攻撃でダメージを与えると相手を確実に毒状態にする。', specialEffect: 'INFLICT_POISON_ON_HIT' },
+  { name: '無限竜殺・オメガバスター', element: 'DRAGON', category: 'SLAYER', desc: '【INF固有】ボスに対するダメージを100%上昇（2倍）させる。', specialEffect: 'BOSS_DMG_100' },
+  { name: '無限聖域・アブソリュートクリア', element: 'HOLY', category: 'DEFENSE', desc: '【INF固有】あらゆる状態異常（毒・麻痺・やけど・猛毒・混乱）を無効化する。', specialEffect: 'STATUS_IMMUNE' },
+  { name: '無限幸運・ミリオンラック', element: 'HOLY', category: 'FORTUNE', desc: '【INF固有】ガチャの当たり枠（SSR以上）の排出確率が5倍にアップする。', specialEffect: 'GACHA_RATE_5X' },
+  { name: '無限閃光・クリティカルアーク', element: 'THUNDER', category: 'OFFENSE', desc: '【INF固有】会心の一撃が格段に出やすくなる（会心率大幅上昇）。', specialEffect: 'CRIT_BOOST' },
 ];
 
 const TIER_CONFIG: Array<{ rarity: Rarity; seeds: SkillSeed[]; mult: number; statScale: number; crit: number; drop: number; exp: number }> = [
@@ -293,6 +302,7 @@ function buildUniqueSkills200(): UniqueSkill[] {
         damageMult: Number((1 + (cfg.mult - 1) * (seed.category === 'OFFENSE' || seed.category === 'SLAYER' || seed.category === 'LEGEND' ? 1.1 : 0.8)).toFixed(2)),
         description: seed.desc,
         isUniqueSkill: true,
+        ...(seed.specialEffect ? { specialEffect: seed.specialEffect } : {}),
       });
       seq++;
     });

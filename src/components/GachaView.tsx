@@ -71,15 +71,21 @@ export const GachaView: React.FC<GachaViewProps> = ({
       .map(s => ({ id: s.id, name: s.name, type: 'SKILL', rarity: s.rarity, itemData: s }));
   }, [activeBanner]);
 
+  const hasGacha5x =
+    hunter.equippedUniqueSkill?.specialEffect === 'GACHA_RATE_5X' ||
+    Boolean(hunter.equippedUniqueSkill?.id?.startsWith('usk_207'));
+  const gachaLuckPct = hunter.foodHiddenBonus?.gachaLuck || 0;
+  const gachaMult = (hasGacha5x ? 5 : 1) * (1 + gachaLuckPct / 100);
+
   const rollRarity = (guaranteedSrOrHigher = false): Rarity => {
     const roll = Math.random() * 100;
-    if (roll < 0.03) return 'INFINITY';
-    if (roll < 0.08) return 'GOD+';
-    if (roll < 0.28) return 'GOD';
-    if (roll < 1.0) return 'SEC';
-    if (roll < 2.5) return 'LR';
-    if (roll < 6.0) return 'UR';
-    if (roll < 14.0) return 'SSR';
+    if (roll < 0.03 * gachaMult) return 'INFINITY';
+    if (roll < 0.08 * gachaMult) return 'GOD+';
+    if (roll < 0.28 * gachaMult) return 'GOD';
+    if (roll < 1.0 * gachaMult) return 'SEC';
+    if (roll < 2.5 * gachaMult) return 'LR';
+    if (roll < 6.0 * gachaMult) return 'UR';
+    if (roll < 14.0 * gachaMult) return 'SSR';
     if (guaranteedSrOrHigher || roll < 34.0) return 'SR';
     if (roll < 60.0) return 'R';
     if (roll < 82.0) return 'UC';
@@ -140,7 +146,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ALL_SKILLS[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'SKILL', rarity, itemData: chosen });
           onObtainSkill(chosen);
-          if (onBlessingPull && ['UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
             onBlessingPull({ itemType: 'SKILL', name: chosen.name, rarity });
           }
         }
@@ -166,7 +172,12 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <span>竜神の秘宝召喚（11段階レアリティ）</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            <strong className="text-fuchsia-300">INF: 0.03%</strong> · GOD+: <strong className="text-rose-400">0.05%</strong> · GOD: <strong className="text-amber-400">0.2%</strong> · SEC: 0.72% · LR: 1.5%
+            <strong className="text-fuchsia-300">INF: {(0.03 * gachaMult).toFixed(2)}%</strong> · GOD+: <strong className="text-rose-400">{(0.05 * gachaMult).toFixed(2)}%</strong> · GOD: <strong className="text-amber-400">{(0.2 * gachaMult).toFixed(2)}%</strong> · SEC: {(0.72 * gachaMult).toFixed(2)}% · LR: {(1.5 * gachaMult).toFixed(2)}%
+            {(hasGacha5x || gachaLuckPct > 0) && (
+              <span className="ml-2 text-emerald-300 font-bold">
+                (確率×{gachaMult.toFixed(2)}発動中!)
+              </span>
+            )}
           </p>
         </div>
 

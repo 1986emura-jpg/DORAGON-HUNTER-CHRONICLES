@@ -18,12 +18,15 @@ import { ChatView } from './components/ChatView';
 import { PvpView } from './components/PvpView';
 import { GuildView } from './components/GuildView';
 import { FloatingMiniChat } from './components/FloatingMiniChat';
-import { SheetsManagerView } from './components/SheetsManagerView';
+import { CookingView } from './components/CookingView';
+import { CasinoView } from './components/CasinoView';
+import { DungeonMilestoneModal } from './components/DungeonMilestoneModal';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
 import { LoginBonusModal, LoginReward } from './components/LoginBonusModal';
 import { ReleaseBonusModal } from './components/ReleaseBonusModal';
 import { UniqueSkillRevealModal } from './components/UniqueSkillRevealModal';
+import { TitlesModal } from './components/TitlesModal';
 import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill, UniqueSkill, Rarity } from './types/game';
 import {
   MONSTERS_DATABASE,
@@ -33,7 +36,14 @@ import {
   INITIAL_STARTER_ARMOR,
   INITIAL_INVENTORY,
 } from './data/gameData';
-import { generateDungeonFloorMonster, getDungeonFloorInfo, DUNGEON_MAX_FLOOR, DungeonMode } from './data/dungeonData';
+import {
+  generateDungeonFloorMonster,
+  getDungeonFloorInfo,
+  DUNGEON_MAX_FLOOR,
+  DungeonMode,
+  DungeonMilestoneReward,
+  rollDungeonMilestoneReward,
+} from './data/dungeonData';
 import { getApologyRewardForName } from './data/apologyRewards';
 import { useOnlineSync } from './utils/useOnlineSync';
 import { sound } from './utils/audio';
@@ -94,6 +104,9 @@ function createInitialHunter(): HunterState {
     apologyRewardClaimed: false,
     dungeonFloorReached: 1,
     uraDungeonFloorReached: 1,
+    totalKills: 0,
+    foodHiddenBonus: {},
+    cookedCountMap: {},
   };
 }
 
@@ -149,6 +162,7 @@ export default function App() {
   const [saveStatus, setSaveStatus] = useState<'IDLE' | 'SAVING' | 'SAVED' | 'ERROR'>('IDLE');
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [showAccountModal, setShowAccountModal] = useState<boolean>(false);
+  const [showTitlesModal, setShowTitlesModal] = useState<boolean>(false);
   const [friendsState, setFriendsState] = useState<FriendsState>({
     friends: [],
     incoming: [],
@@ -162,6 +176,20 @@ export default function App() {
   const [activeQuest, setActiveQuest] = useState<Quest | null>(null);
   const [activeDungeonFloor, setActiveDungeonFloor] = useState<number | null>(null);
   const [activeDungeonMode, setActiveDungeonMode] = useState<DungeonMode>('NORMAL');
+  const [battleKey, setBattleKey] = useState<number>(0);
+  const [dungeonRunState, setDungeonRunState] = useState<{
+    mode: DungeonMode;
+    startFloor: number;
+    endFloor: number;
+    totalGold: number;
+    totalGems: number;
+  } | null>(null);
+  const [milestoneModalData, setMilestoneModalData] = useState<{
+    reward: DungeonMilestoneReward;
+    totalGold: number;
+    totalGems: number;
+    exclusiveWeaponName?: string | null;
+  } | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [showLoginBonusModal, setShowLoginBonusModal] = useState<boolean>(false);
   const [showReleaseBonusModal, setShowReleaseBonusModal] = useState<boolean>(false);
@@ -639,18 +667,38 @@ export default function App() {
   };
 
   const handleStartDungeonFloor = (floor: number, mode: DungeonMode = 'NORMAL') => {
-    const monster = generateDungeonFloorMonster(floor, mode);
+    const startFloor = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
+    const blockEnd = Math.min(DUNGEON_MAX_FLOOR, Math.ceil(startFloor / 10) * 10);
+    const monster = generateDungeonFloorMonster(startFloor, mode);
     sound.playFanfare();
     setActiveQuest(null);
-    setActiveDungeonFloor(floor);
+    setActiveDungeonFloor(startFloor);
     setActiveDungeonMode(mode);
+    setDungeonRunState({
+      mode,
+      startFloor,
+      endFloor: blockEnd,
+      totalGold: 0,
+      totalGems: 0,
+    });
+    setBattleKey(k => k + 1);
     setBattleMonster(monster);
     setCurrentTab('battle');
+    const prefix = mode === 'URA' ? '裏' : '';
     showToast(
       mode === 'URA'
-        ? `裏ダンジョン 裏${floor}F（敵5倍）へ突入！`
-        : `深淵百層ダンジョン ${floor}F へ突入！`
+        ? `裏ダンジョン ${prefix}${startFloor}F〜${prefix}${blockEnd}F（連続バトル・敵5倍）へ突入！`
+        : `深淵百層ダンジョン ${startFloor}F〜${blockEnd}F 連続バトルへ突入！`
     );
+  };
+
+  const handleRetreatDungeon = () => {
+    sound.playClick();
+    setBattleMonster(null);
+    setActiveDungeonFloor(null);
+    setDungeonRunState(null);
+    setCurrentTab('dungeon');
+    showToast('連続バトルから帰還しました。');
   };
 
   const handleBattleEnd = (
@@ -708,13 +756,91 @@ export default function App() {
         }
       }
 
+      let bonusGold = 0;
+      let bonusGems = 0;
+      let milestoneReward: DungeonMilestoneReward | null = null;
+      const updatedOwnedArmors = [...hunter.ownedArmors];
+      const updatedOwnedSkills = [...hunter.ownedSkills];
+      const updatedEquippedSkills = [...hunter.equippedSkills];
+
+      const currentRun = completedFloor && dungeonRunState ? dungeonRunState : null;
+      const isContinuingRun = Boolean(currentRun && completedFloor && completedFloor < currentRun.endFloor);
+      const isMilestoneComplete = Boolean(currentRun && completedFloor && completedFloor === currentRun.endFloor);
+
+      if (isMilestoneComplete && currentRun) {
+        milestoneReward = rollDungeonMilestoneReward(currentRun.startFloor, currentRun.endFloor, completedMode);
+        bonusGold = milestoneReward.bonusGold;
+        bonusGems = milestoneReward.bonusGems;
+        milestoneReward.bonusItems.forEach(it => {
+          const existing = updatedInv.find(x => x.id === it.id || x.name === it.name);
+          if (existing) {
+            updatedInv = updatedInv.map(x =>
+              x.id === existing.id ? { ...x, count: x.count + it.count } : x
+            );
+          } else {
+            updatedInv.push({
+              id: it.id,
+              name: it.name,
+              count: it.count,
+              type: it.type,
+              description: it.description,
+              sellPrice: 25,
+            });
+          }
+        });
+        if (milestoneReward.bonusWeapon) {
+          updatedOwnedWeapons.push(milestoneReward.bonusWeapon);
+          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(milestoneReward.bonusWeapon.rarity)) {
+            void handleBlessingPull({
+              itemType: 'WEAPON',
+              name: milestoneReward.bonusWeapon.name,
+              rarity: milestoneReward.bonusWeapon.rarity,
+              sourceLabel: '迷宮10階層突破報酬',
+            });
+          }
+        }
+        if (milestoneReward.bonusArmor) {
+          updatedOwnedArmors.push(milestoneReward.bonusArmor);
+          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(milestoneReward.bonusArmor.rarity)) {
+            void handleBlessingPull({
+              itemType: 'ARMOR',
+              name: milestoneReward.bonusArmor.name,
+              rarity: milestoneReward.bonusArmor.rarity,
+              sourceLabel: '迷宮10階層突破報酬',
+            });
+          }
+        }
+        if (milestoneReward.bonusSkill) {
+          updatedOwnedSkills.push(milestoneReward.bonusSkill);
+          if (updatedEquippedSkills.length < 4) updatedEquippedSkills.push(milestoneReward.bonusSkill);
+          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(milestoneReward.bonusSkill.rarity)) {
+            void handleBlessingPull({
+              itemType: 'SKILL',
+              name: milestoneReward.bonusSkill.name,
+              rarity: milestoneReward.bonusSkill.rarity,
+              sourceLabel: '迷宮10階層突破報酬',
+            });
+          }
+        }
+      }
+
       if (unlockedExclusiveName) {
         sound.playFanfare();
+        void handleBlessingPull({
+          itemType: 'WEAPON',
+          name: unlockedExclusiveName,
+          rarity: 'INFINITY',
+          sourceLabel: completedMode === 'URA' ? '裏ダンジョン100F制覇' : 'ダンジョン100F制覇',
+        });
         showToast(
           completedMode === 'URA'
             ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 5000)」を入手！`
             : `100F完全制覇！限定武器「${unlockedExclusiveName}」を入手！`
         );
+      } else if (isMilestoneComplete && milestoneReward) {
+        sound.playFanfare();
+        const prefix = completedMode === 'URA' ? '裏' : '';
+        showToast(`${prefix}${completedFloor}F突破！10階層ランダム報酬「${milestoneReward.summaryLabel}」を獲得！`);
       } else if (result === 'SCOUTED' && newMonster) {
         const uniquePet: Monster = {
           ...newMonster,
@@ -745,27 +871,80 @@ export default function App() {
         ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentUraReached, completedFloor + 1))
         : currentUraReached;
 
-      setHunter(prev => ({
-        ...prev,
-        gold: prev.gold + rewardGold,
-        gems: prev.gems + rewardGems,
-        tension: 0,
-        ownedWeapons: updatedOwnedWeapons,
-        activePartyIds: updatedPartyIds,
-        recruitedMonsters: updatedRecruited,
-        inventory: updatedInv,
-        clearedQuestIds: newClearedIds,
-        dungeonFloorReached: nextFloorReached,
-        uraDungeonFloorReached: nextUraReached,
-      }));
+      const defeatedBaseId = battleMonster?.id?.replace(/_dg_\d+$/, '');
+      const nextNormalCleared = Boolean(hunter.dungeonNormalCleared) || (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'NORMAL');
+      const nextUraCleared = Boolean(hunter.dungeonUraCleared) || (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'URA');
+
+      setHunter(prev => {
+        const nextDefeated = new Set(prev.defeatedMonsterIds || []);
+        if (result === 'VICTORY' && defeatedBaseId) {
+          nextDefeated.add(defeatedBaseId);
+          if (completedFloor === DUNGEON_MAX_FLOOR) nextDefeated.add('boss_omega_chronicle');
+        }
+        const recoverHp = isContinuingRun ? Math.min(prev.maxHp, prev.hp + Math.round(prev.maxHp * 0.15)) : prev.hp;
+        const recoverMp = isContinuingRun ? Math.min(prev.maxMp, prev.mp + Math.round(prev.maxMp * 0.2)) : prev.mp;
+        return {
+          ...prev,
+          hp: recoverHp,
+          mp: recoverMp,
+          gold: prev.gold + rewardGold + bonusGold,
+          gems: prev.gems + rewardGems + bonusGems,
+          tension: 0,
+          ownedWeapons: updatedOwnedWeapons,
+          ownedArmors: updatedOwnedArmors,
+          ownedSkills: updatedOwnedSkills,
+          equippedSkills: updatedEquippedSkills,
+          activePartyIds: updatedPartyIds,
+          recruitedMonsters: updatedRecruited,
+          inventory: updatedInv,
+          clearedQuestIds: newClearedIds,
+          dungeonFloorReached: nextFloorReached,
+          uraDungeonFloorReached: nextUraReached,
+          dungeonNormalCleared: nextNormalCleared,
+          dungeonUraCleared: nextUraCleared,
+          totalKills: Math.max(prev.totalKills || 0, prev.clearedQuestIds.length) + 1,
+          totalBattles: (Number(prev.totalBattles) || 0) + 1,
+          defeatedMonsterIds: Array.from(nextDefeated),
+        };
+      });
+
+      if (isContinuingRun && currentRun && completedFloor) {
+        const nextFloor = completedFloor + 1;
+        setDungeonRunState({
+          ...currentRun,
+          totalGold: currentRun.totalGold + rewardGold,
+          totalGems: currentRun.totalGems + rewardGems,
+        });
+        setActiveDungeonFloor(nextFloor);
+        setBattleKey(k => k + 1);
+        setBattleMonster(generateDungeonFloorMonster(nextFloor, completedMode));
+        setCurrentTab('battle');
+        return;
+      }
+
+      if (isMilestoneComplete && currentRun && milestoneReward) {
+        setMilestoneModalData({
+          reward: milestoneReward,
+          totalGold: currentRun.totalGold + rewardGold,
+          totalGems: currentRun.totalGems + rewardGems,
+          exclusiveWeaponName: unlockedExclusiveName,
+        });
+      }
     } else {
       showToast('力尽きてしまった……キャンプで態勢を整えました。');
-      setHunter(prev => ({ ...prev, hp: prev.maxHp, mp: prev.maxMp, tension: 0 }));
+      setHunter(prev => ({
+        ...prev,
+        hp: prev.maxHp,
+        mp: prev.maxMp,
+        tension: 0,
+        totalBattles: (Number(prev.totalBattles) || 0) + 1,
+      }));
     }
 
     setBattleMonster(null);
     setActiveQuest(null);
     setActiveDungeonFloor(null);
+    setDungeonRunState(null);
     setCurrentTab(completedFloor ? 'dungeon' : 'hub');
   };
 
@@ -814,7 +993,12 @@ export default function App() {
     });
   };
 
-  const handleBlessingPull = async (item: { itemType: 'WEAPON' | 'ARMOR' | 'SKILL'; name: string; rarity: Rarity }) => {
+  const handleBlessingPull = async (item: {
+    itemType: 'WEAPON' | 'ARMOR' | 'SKILL' | 'UNIQUE_SKILL';
+    name: string;
+    rarity: Rarity;
+    sourceLabel?: string;
+  }) => {
     try {
       await fetch('/api/chat/blessing', {
         method: 'POST',
@@ -824,6 +1008,30 @@ export default function App() {
           itemType: item.itemType,
           itemName: item.name,
           rarity: item.rarity,
+          sourceLabel: item.sourceLabel,
+        }),
+      });
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
+  const handleCasinoBlessing = async (payload: {
+    itemType: 'CASINO_GOLD' | 'CASINO_GEMS';
+    amount: number;
+    gameName: string;
+    multiplier?: number;
+  }) => {
+    try {
+      await fetch('/api/chat/blessing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          senderName: hunter.name,
+          itemType: payload.itemType,
+          amount: payload.amount,
+          gameName: payload.gameName,
+          multiplier: payload.multiplier,
         }),
       });
     } catch {
@@ -884,6 +1092,7 @@ export default function App() {
         isMuted={isMuted}
         onToggleMute={handleToggleMute}
         onOpenLoginBonus={() => setShowLoginBonusModal(true)}
+        onOpenTitles={() => setShowTitlesModal(true)}
         onOpenAccount={() => setShowAccountModal(true)}
         account={account}
         saveStatus={saveStatus}
@@ -992,6 +1201,7 @@ export default function App() {
               setLoadoutInitialTab('UNIQUE_SKILLS');
               setCurrentTab('loadout');
             }}
+            onOpenTitles={() => setShowTitlesModal(true)}
           />
         )}
 
@@ -1047,9 +1257,22 @@ export default function App() {
 
         {currentTab === 'battle' && battleMonster && (
           <BattleView
+            key={`btl_${battleKey}`}
             monster={battleMonster}
             hunter={hunter}
             dungeonFloor={activeDungeonFloor}
+            dungeonRunProgress={
+              activeDungeonFloor && dungeonRunState
+                ? {
+                    currentStep: activeDungeonFloor - dungeonRunState.startFloor + 1,
+                    totalSteps: dungeonRunState.endFloor - dungeonRunState.startFloor + 1,
+                    startFloor: dungeonRunState.startFloor,
+                    endFloor: dungeonRunState.endFloor,
+                    mode: dungeonRunState.mode,
+                  }
+                : null
+            }
+            onRetreatDungeon={handleRetreatDungeon}
             onBattleEnd={handleBattleEnd}
             onUpdateHunter={handleUpdateHunter}
           />
@@ -1091,6 +1314,7 @@ export default function App() {
           <ForgeView
             hunter={hunter}
             onUpdateHunter={handleUpdateHunter}
+            onBlessingPull={handleBlessingPull}
           />
         )}
 
@@ -1122,6 +1346,7 @@ export default function App() {
             friendsState={friendsState}
             onRefreshRanking={setRanking}
             onSyncServerState={handleSyncServerState}
+            onUpdateHunter={handleUpdateHunter}
             onOpenAccount={() => setShowAccountModal(true)}
             onSendFriendRequest={handleSendFriendRequest}
             onOpenFriends={() => setCurrentTab('friends')}
@@ -1152,7 +1377,20 @@ export default function App() {
           />
         )}
 
-        {currentTab === 'sheets' && <SheetsManagerView />}
+        {currentTab === 'cooking' && (
+          <CookingView
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
+          />
+        )}
+
+        {currentTab === 'casino' && (
+          <CasinoView
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
+            onCasinoBlessing={handleCasinoBlessing}
+          />
+        )}
       </main>
 
       {currentTab !== 'chat' && (
@@ -1209,6 +1447,33 @@ export default function App() {
               setShowReleaseBonusModal(true);
             }
           }}
+        />
+      )}
+
+      {showTitlesModal && (
+        <TitlesModal
+          hunter={hunter}
+          onClose={() => setShowTitlesModal(false)}
+          onEquipTitle={titleId => {
+            handleUpdateHunter({ equippedTitleId: titleId });
+            showToast(titleId ? '称号を装備しました！' : '称号を外しました。');
+          }}
+        />
+      )}
+
+      {milestoneModalData && (
+        <DungeonMilestoneModal
+          reward={milestoneModalData.reward}
+          totalGold={milestoneModalData.totalGold}
+          totalGems={milestoneModalData.totalGems}
+          exclusiveWeaponName={milestoneModalData.exclusiveWeaponName}
+          onContinueNext={() => {
+            const nextStart = milestoneModalData.reward.endFloor + 1;
+            const nextMode = milestoneModalData.reward.mode;
+            setMilestoneModalData(null);
+            handleStartDungeonFloor(nextStart, nextMode);
+          }}
+          onClose={() => setMilestoneModalData(null)}
         />
       )}
 

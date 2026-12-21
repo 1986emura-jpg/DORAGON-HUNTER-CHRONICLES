@@ -11,6 +11,7 @@ import { getMonstersDroppingMaterial } from '../data/monstersData';
 interface ForgeViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
+  onBlessingPull?: (item: { itemType: 'WEAPON' | 'ARMOR'; name: string; rarity: Rarity; sourceLabel?: string }) => void;
 }
 
 const getForgeDifficulty = (rarity: Rarity): { label: string; cls: string } => {
@@ -21,7 +22,7 @@ const getForgeDifficulty = (rarity: Rarity): { label: string; cls: string } => {
   return { label: '禁忌', cls: 'bg-rose-950/70 text-rose-300 border-rose-600/60' };
 };
 
-export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) => {
+export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter, onBlessingPull }) => {
   const [tab, setTab] = useState<'WEAPONS' | 'ARMOR'>('WEAPONS');
   const [filterType, setFilterType] = useState<string>('ALL');
   const [filterRarity, setFilterRarity] = useState<string>('ALL');
@@ -60,6 +61,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
       ownedWeapons: hunter.ownedWeapons.some(w => w.id === weapon.id) ? hunter.ownedWeapons : [...hunter.ownedWeapons, weapon],
       inventory: updatedInv,
     });
+    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(weapon.rarity)) {
+      onBlessingPull({ itemType: 'WEAPON', name: weapon.name, rarity: weapon.rarity, sourceLabel: '武具錬成' });
+    }
   };
 
   const handleCraftArmor = (armor: Armor) => {
@@ -82,6 +86,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter }) 
       ownedArmors: hunter.ownedArmors.some(a => a.id === armor.id) ? hunter.ownedArmors : [...hunter.ownedArmors, armor],
       inventory: updatedInv,
     });
+    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(armor.rarity)) {
+      onBlessingPull({ itemType: 'ARMOR', name: armor.name, rarity: armor.rarity, sourceLabel: '武具錬成' });
+    }
   };
 
   // Strictly exclude limited/exclusive items from craftable filtering

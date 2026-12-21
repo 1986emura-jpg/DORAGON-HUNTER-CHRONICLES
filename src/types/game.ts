@@ -211,6 +211,7 @@ export interface HiddenStats {
   doubleAction: number;  // 2回行動率 (%)
   mpRegen: number;       // 毎ターンMP回復
   dropLuck: number;      // レアドロップ運 (%)
+  gachaLuck?: number;    // ガチャ運 (%)
   ivGrade: 'S+' | 'S' | 'A' | 'B' | 'C'; // 個体値補正ランク
   ivTotal: number;       // 個体値合計
 }
@@ -248,6 +249,16 @@ export interface JobDefinition {
 
 export type UniqueSkillCategory = 'OFFENSE' | 'DEFENSE' | 'SPEED' | 'MAGIC' | 'SUPPORT' | 'FORTUNE' | 'SLAYER' | 'LEGEND';
 
+export type UniqueSkillSpecialEffect =
+  | 'REGEN_HP_15'
+  | 'STACK_ATK_15'
+  | 'STACK_DEF_15'
+  | 'INFLICT_POISON_ON_HIT'
+  | 'BOSS_DMG_100'
+  | 'STATUS_IMMUNE'
+  | 'GACHA_RATE_5X'
+  | 'CRIT_BOOST';
+
 export interface UniqueSkill {
   id: string;
   name: string;
@@ -264,6 +275,7 @@ export interface UniqueSkill {
   damageMult: number; // multiplier e.g. 1.05
   description: string;
   isUniqueSkill: true;
+  specialEffect?: UniqueSkillSpecialEffect;
 }
 
 export interface HunterState {
@@ -307,6 +319,18 @@ export interface HunterState {
   apologyRewardClaimed?: boolean;
   dungeonFloorReached?: number;
   uraDungeonFloorReached?: number;
+  dungeonNormalCleared?: boolean;
+  dungeonUraCleared?: boolean;
+  totalKills?: number;
+  totalBattles?: number;
+  defeatedMonsterIds?: string[];
+  equippedTitleId?: string | null;
+  achievedRank1Power?: boolean;
+  achievedRank1Dungeon?: boolean;
+  achievedRank1Pvp?: boolean;
+  achievedAllRank1?: boolean;
+  foodHiddenBonus?: Partial<Omit<HiddenStats, 'ivGrade' | 'ivTotal'>>;
+  cookedCountMap?: Record<string, number>;
 }
 
 export type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK' | 'BLESSING';
@@ -379,6 +403,39 @@ export interface FriendProfile {
   hr: number;
   jobName: string;
   powerScore: number;
+  updatedAt: number;
+}
+
+export interface PlayerPublicProfile {
+  name: string;
+  nameKey: string;
+  avatarUrl?: string;
+  level: number;
+  hr: number;
+  jobName: string;
+  powerScore: number;
+  totalKills: number;
+  equippedTitleId?: string | null;
+  equippedTitleName?: string | null;
+  equippedWeapon: Weapon | null;
+  subWeapon?: Weapon | null;
+  equippedArmor: Armor | null;
+  equippedSkills: Skill[];
+  equippedUniqueSkill?: UniqueSkill | null;
+  partyMonsters: Array<{
+    id: string;
+    name: string;
+    species: string;
+    element: ElementType;
+    rarity: Rarity;
+    level: number;
+    atk: number;
+    def: number;
+    spd: number;
+    iconSymbol: string;
+    equippedWeapon?: { name: string; rarity: Rarity; atk: number } | null;
+    equippedArmor?: { name: string; rarity: Rarity; def: number } | null;
+  }>;
   updatedAt: number;
 }
 
@@ -494,6 +551,7 @@ export interface GuildMember {
   hr: number;
   jobName: string;
   powerScore: number;
+  totalKills?: number;
   role: 'LEADER' | 'MEMBER';
   joinedAt: number;
 }
@@ -534,6 +592,7 @@ export interface GuildSummary {
   memberCount: number;
   maxMembers: number;
   totalPower: number;
+  totalKills?: number;
   wins: number;
   losses: number;
   points: number;

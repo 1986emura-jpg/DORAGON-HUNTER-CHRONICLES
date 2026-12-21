@@ -1208,6 +1208,67 @@ app.get('/api/ranking', (_req: Request, res: Response) => {
   });
 });
 
+app.get('/api/players/:name/profile', (req: Request, res: Response) => {
+  const rawName = String(req.params.name || '').trim();
+  const key = normalizeName(rawName);
+  if (!key) {
+    return res.status(400).json({ error: 'プレイヤー名が指定されていません。' });
+  }
+  const account = store.accounts[key];
+  if (!account || !account.hunterState) {
+    return res.status(404).json({ error: 'プレイヤーの装備データが見つかりませんでした。' });
+  }
+  const s = account.hunterState;
+  const activeIds: string[] = Array.isArray(s.activePartyIds) ? s.activePartyIds : [];
+  const recruited: any[] = Array.isArray(s.recruitedMonsters) ? s.recruitedMonsters : [];
+  const partyMonsters = activeIds
+    .map(id => recruited.find(m => m && m.id === id))
+    .filter(Boolean)
+    .slice(0, 3)
+    .map(m => ({
+      id: String(m.id || ''),
+      name: String(m.name || ''),
+      species: String(m.species || ''),
+      element: m.element || 'NONE',
+      rarity: m.rarity || 'N',
+      level: Math.max(1, Number(m.level) || 1),
+      atk: Number(m.atk) || 0,
+      def: Number(m.def) || 0,
+      spd: Number(m.spd) || 0,
+      iconSymbol: String(m.iconSymbol || 'pets'),
+      equippedWeapon: m.equippedWeapon
+        ? { name: String(m.equippedWeapon.name || ''), rarity: m.equippedWeapon.rarity || 'N', atk: Number(m.equippedWeapon.atk) || 0 }
+        : null,
+      equippedArmor: m.equippedArmor
+        ? { name: String(m.equippedArmor.name || ''), rarity: m.equippedArmor.rarity || 'N', def: Number(m.equippedArmor.def) || 0 }
+        : null,
+    }));
+
+  const clearedCount = Array.isArray(s.clearedQuestIds) ? s.clearedQuestIds.length : 0;
+  const totalKills = Math.max(Number(s.totalKills) || 0, clearedCount);
+
+  return res.json({
+    profile: {
+      name: account.name,
+      nameKey: account.nameKey,
+      avatarUrl: account.avatarUrl || '',
+      level: Math.max(1, Number(s.level) || 1),
+      hr: Math.max(1, Number(s.hr) || 1),
+      jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+      powerScore: computeServerPowerScore(s),
+      totalKills,
+      equippedTitleId: s.equippedTitleId || null,
+      equippedWeapon: s.equippedWeapon || null,
+      subWeapon: s.subWeapon || null,
+      equippedArmor: s.equippedArmor || null,
+      equippedSkills: Array.isArray(s.equippedSkills) ? s.equippedSkills.slice(0, 4) : [],
+      equippedUniqueSkill: s.equippedUniqueSkill || null,
+      partyMonsters,
+      updatedAt: account.updatedAt,
+    },
+  });
+});
+
 app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) => {
   const account = req.account!;
   if (!account.hunterState) {
@@ -1794,6 +1855,21 @@ function computeGuildTotalPower(g: GuildRecord): number {
   }, 0);
 }
 
+function computeMemberKills(hunterState: any): number {
+  if (!hunterState || typeof hunterState !== 'object') return 0;
+  const rawKills = Number(hunterState.totalKills) || 0;
+  const clearedLen = Array.isArray(hunterState.clearedQuestIds) ? hunterState.clearedQuestIds.length : 0;
+  return Math.max(0, Math.floor(Math.max(rawKills, clearedLen)));
+}
+
+function computeGuildTotalKills(g: GuildRecord): number {
+  return g.members.reduce((sum, m) => {
+    const acc = store.accounts[m.nameKey];
+    if (!acc || !acc.hunterState) return sum;
+    return sum + computeMemberKills(acc.hunterState);
+  }, 0);
+}
+
 function summarizeGuild(g: GuildRecord) {
   const leader = store.accounts[g.leaderKey];
   return {
@@ -1807,6 +1883,7 @@ function summarizeGuild(g: GuildRecord) {
     memberCount: g.members.length,
     maxMembers: GUILD_MAX_MEMBERS,
     totalPower: computeGuildTotalPower(g),
+    totalKills: computeGuildTotalKills(g),
     wins: g.wins,
     losses: g.losses,
     points: g.points,
@@ -1828,22 +1905,19 @@ function detailGuild(g: GuildRecord) {
         hr: Math.max(1, Number(s.hr) || 1),
         jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
         powerScore: computeServerPowerScore(s),
+        totalKills: computeMemberKills(s),
         role: m.role,
         joinedAt: m.joinedAt,
       };
     })
     .filter(Boolean)
-    .sort((a: any, b: any) => (a.role === 'LEADER' ? -1 : b.role === 'LEADER' ? 1 : b.powerScore - a.powerScore));
-
-  const battleLogs = store.guildBattleLogs
-    .filter(l => l.challengerGuildId === g.id || l.defenderGuildId === g.id)
-    .slice(0, 20);
+    .sort((a: any, b: any) => (a.role === 'LEADER' ? -1 : b.role === 'LEADER' ? 1 : b.totalKills - a.totalKills || b.powerScore - a.powerScore));
 
   return {
     ...summarizeGuild(g),
     members,
     messages: g.messages.slice(-100),
-    battleLogs,
+    battleLogs: [],
   };
 }
 
@@ -1855,11 +1929,11 @@ function buildGuildOverview(meKey: string | null) {
   const myGuildRec = meKey ? findGuildByMember(meKey) : undefined;
   const guilds = [...store.guilds]
     .map(summarizeGuild)
-    .sort((a, b) => b.points - a.points || b.totalPower - a.totalPower);
+    .sort((a, b) => b.totalKills - a.totalKills || b.totalPower - a.totalPower);
   return {
     myGuild: myGuildRec ? detailGuild(myGuildRec) : null,
     guilds,
-    battleLogs: store.guildBattleLogs.slice(0, 25),
+    battleLogs: [],
   };
 }
 
@@ -2035,121 +2109,45 @@ app.post('/api/guilds/chat', requireAuth, (req: AuthedRequest, res: Response) =>
   });
 });
 
-app.post('/api/guilds/battle/:targetGuildId', requireAuth, (req: AuthedRequest, res: Response) => {
-  const account = req.account!;
-  const myGuild = findGuildByMember(account.nameKey);
-  if (!myGuild) {
-    return res.status(400).json({ error: 'ギルド対決に参加するにはギルドへの所属が必要です。' });
-  }
-  const targetGuild = store.guilds.find(g => g.id === req.params.targetGuildId);
-  if (!targetGuild) {
-    return res.status(404).json({ error: '対戦相手のギルドが見つかりません。' });
-  }
-  if (targetGuild.id === myGuild.id) {
-    return res.status(400).json({ error: '自ギルドとは対決できません。' });
-  }
-
-  const powerA = Math.max(100, computeGuildTotalPower(myGuild));
-  const powerB = Math.max(100, computeGuildTotalPower(targetGuild));
-  let hpA = powerA * 2.5 + myGuild.members.length * 400;
-  let hpB = powerB * 2.5 + targetGuild.members.length * 400;
-  const rounds: Array<{ round: number; text: string }> = [];
-
-  for (let r = 1; r <= 6 && hpA > 0 && hpB > 0; r++) {
-    const dmgA = Math.max(50, Math.floor((powerA * 0.42) * (0.8 + Math.random() * 0.45)));
-    const dmgB = Math.max(50, Math.floor((powerB * 0.42) * (0.8 + Math.random() * 0.45)));
-    hpB = Math.max(0, Math.floor(hpB - dmgA));
-    rounds.push({
-      round: r,
-      text: `第${r}波: 「${myGuild.name}」の総攻撃！ ${dmgA.toLocaleString()} ダメージ (敵残耐久 ${hpB.toLocaleString()})`,
-    });
-    if (hpB <= 0) break;
-    hpA = Math.max(0, Math.floor(hpA - dmgB));
-    rounds.push({
-      round: r,
-      text: `第${r}波: 「${targetGuild.name}」の反撃！ ${dmgB.toLocaleString()} ダメージ (味方残耐久 ${hpA.toLocaleString()})`,
-    });
-  }
-
-  const myWon = hpA >= hpB;
-  const winner = myWon ? myGuild : targetGuild;
-  const loser = myWon ? targetGuild : myGuild;
-  const ptsMove = Math.max(15, Math.min(50, 25 + Math.floor((loser.points - winner.points) / 25)));
-  const pointsTransferred = Math.min(ptsMove, loser.points);
-
-  winner.wins += 1;
-  winner.points += pointsTransferred;
-  loser.losses += 1;
-  loser.points = Math.max(0, loser.points - pointsTransferred);
-
-  const now = Date.now();
-  const battleLog: GuildBattleLogRecord = {
-    id: `gb_${now}_${crypto.randomBytes(3).toString('hex')}`,
-    challengerGuildId: myGuild.id,
-    challengerGuildName: myGuild.name,
-    defenderGuildId: targetGuild.id,
-    defenderGuildName: targetGuild.name,
-    winnerGuildId: winner.id,
-    winnerGuildName: winner.name,
-    challengerPower: powerA,
-    defenderPower: powerB,
-    pointsTransferred,
-    rounds,
-    timestamp: now,
-  };
-
-  store.guildBattleLogs.unshift(battleLog);
-  if (store.guildBattleLogs.length > 50) store.guildBattleLogs = store.guildBattleLogs.slice(0, 50);
-
-  myGuild.messages.push({
-    id: `gm_${now}_b1`,
-    guildId: myGuild.id,
-    senderName: 'ギルド対決',
-    senderHr: 99,
-    text: `【対決結果】VS「${targetGuild.name}」→ ${myWon ? `勝利！(+${pointsTransferred}pt)` : `敗北…(-${pointsTransferred}pt)`}`,
-    timestamp: now,
-    isSystem: true,
-  });
-  targetGuild.messages.push({
-    id: `gm_${now}_b2`,
-    guildId: targetGuild.id,
-    senderName: 'ギルド対決',
-    senderHr: 99,
-    text: `【防衛戦結果】VS「${myGuild.name}」→ ${!myWon ? `勝利！(+${pointsTransferred}pt)` : `敗北…(-${pointsTransferred}pt)`}`,
-    timestamp: now,
-    isSystem: true,
-  });
-
-  saveStore();
-  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: myGuild.id, timestamp: now } });
-
-  res.json({
-    ok: true,
-    won: myWon,
-    battleLog,
-    ...buildGuildOverview(account.nameKey),
-  });
-});
-
 // ==================== CHAT REST FALLBACK & BLESSING ====================
 
 app.post('/api/chat/blessing', (req: Request, res: Response) => {
   const rawName = typeof req.body?.senderName === 'string' ? req.body.senderName.trim().slice(0, 24) : '名無しの狩人';
+  const itemType = String(req.body?.itemType || 'WEAPON');
+
+  if (itemType === 'CASINO_GOLD' || itemType === 'CASINO_GEMS') {
+    const amount = Math.floor(Number(req.body?.amount) || 0);
+    const gameName = typeof req.body?.gameName === 'string' ? req.body.gameName.trim().slice(0, 24) : 'カジノ';
+    const mult = Number(req.body?.multiplier) || 0;
+    const minAmount = itemType === 'CASINO_GOLD' ? 5000 : 100;
+    if (amount < minAmount) {
+      return res.status(400).json({ error: '祝福報告の対象額未満です。' });
+    }
+    const unit = itemType === 'CASINO_GOLD' ? 'G' : '竜晶石';
+    const multText = mult > 0 ? `（配当×${mult}）` : '';
+    const msg = postBlessingMessage(
+      `「${rawName}」様が竜都カジノ・${gameName}で ${amount.toLocaleString()} ${unit}${multText} を大勝利しました！おめでとうございます！`
+    );
+    return res.json({ ok: true, message: msg });
+  }
+
   const itemName = typeof req.body?.itemName === 'string' ? req.body.itemName.trim().slice(0, 40) : '';
   const rarity = String(req.body?.rarity || '');
-  const itemType = String(req.body?.itemType || 'WEAPON');
-  const allowedRarities = new Set(['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY']);
+  const sourceLabel = typeof req.body?.sourceLabel === 'string' && req.body.sourceLabel.trim()
+    ? req.body.sourceLabel.trim().slice(0, 24)
+    : '召喚';
+  const allowedRarities = new Set(['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY']);
   if (!itemName || !allowedRarities.has(rarity)) {
     return res.status(400).json({ error: '祝福報告の対象外です。' });
   }
   const typeLabel =
     itemType === 'WEAPON' ? '武器' :
     itemType === 'ARMOR' ? '防具' :
-    itemType === 'SKILL' ? '秘技' :
+    itemType === 'SKILL' ? 'スキル' :
     itemType === 'UNIQUE_SKILL' ? '固有スキル' : 'アイテム';
   const rLabel = rarity === 'INFINITY' ? 'INF' : rarity;
   const msg = postBlessingMessage(
-    `「${rawName}」様が召喚で【${rLabel}】${typeLabel}「${itemName}」を引き当てました！おめでとうございます！`
+    `「${rawName}」様が${sourceLabel}で【${rLabel}】${typeLabel}「${itemName}」を獲得しました！おめでとうございます！`
   );
   res.json({ ok: true, message: msg });
 });
@@ -3348,8 +3346,28 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      },
       appType: 'spa',
+    });
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) return next();
+        const patched = result.code.replace(
+          'transport.connect(createHMRHandler(handleMessage));',
+          '/* HMR WebSocket disabled */'
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(patched);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   }

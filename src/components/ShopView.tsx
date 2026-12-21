@@ -54,8 +54,8 @@ export const SHOP_CATALOG: ShopProduct[] = [
     category: 'RECOVERY',
     cost: 100,
     currency: 'GOLD',
-    item: { id: 'item_steak', name: 'こんがり肉', count: 1, type: 'BUFF', effectPower: 20, description: 'テンションを1段階引き上げる。', sellPrice: 50 },
-    description: 'スタミナ満点！テンションを即座に上昇させる。',
+    item: { id: 'item_steak', name: 'こんがり肉', count: 1, type: 'BUFF', effectPower: 30, description: 'MPを30回復し共闘技を支える。', sellPrice: 50 },
+    description: 'スタミナ満点！MPを即座に30回復させる。',
   },
   {
     id: 'shop_leaf',

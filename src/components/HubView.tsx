@@ -11,6 +11,7 @@ import {
 import { Quest, Monster, HunterState, ChatMessage } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { ExpBar } from './ExpBar';
+import { getTitleById } from '../data/titlesData';
 import { sound } from '../utils/audio';
 
 interface HubViewProps {
@@ -27,6 +28,7 @@ interface HubViewProps {
   onOpenMaterials: () => void;
   onOpenLoginBonus?: () => void;
   onOpenUniqueSkills?: () => void;
+  onOpenTitles?: () => void;
 }
 
 type QuestFilter = 'ALL' | 'NOVICE' | 'LOW' | 'HIGH' | 'MASTER' | 'ELDER_RAID';
@@ -42,6 +44,7 @@ export const HubView: React.FC<HubViewProps> = ({
   onOpenMaterials,
   onOpenLoginBonus,
   onOpenUniqueSkills,
+  onOpenTitles,
 }) => {
   const [filterRank, setFilterRank] = useState<QuestFilter>('ALL');
   const [onlyUncleared, setOnlyUncleared] = useState<boolean>(false);
@@ -150,6 +153,30 @@ export const HubView: React.FC<HubViewProps> = ({
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-400 border border-slate-700">
                   HR {hunter.hr}
                 </span>
+                {(() => {
+                  const title = getTitleById(hunter.equippedTitleId);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onOpenTitles) {
+                          sound.playClick();
+                          onOpenTitles();
+                        }
+                      }}
+                      className={`text-[10px] px-2 py-0.5 rounded border flex items-center gap-1 font-bold transition-colors ${
+                        title
+                          ? title.rarity === 'MYTHIC'
+                            ? 'rarity-inf-badge'
+                            : 'bg-amber-950/70 border-amber-400/50 text-amber-200 hover:border-amber-300'
+                          : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-amber-200 hover:border-amber-500/40'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-xs">military_tech</span>
+                      <span>{title ? title.name : '称号設定'}</span>
+                    </button>
+                  );
+                })()}
                 <span className="text-[10px] text-slate-400">
                   討伐済: {hunter.clearedQuestIds.length}クエスト
                 </span>

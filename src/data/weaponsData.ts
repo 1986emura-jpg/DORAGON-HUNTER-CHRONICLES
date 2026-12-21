@@ -17,6 +17,30 @@ const WEAPON_TYPES: Array<{ type: WeaponType; typeName: string; icon: string }> 
   { type: 'BOW', typeName: '弓', icon: 'sports_kabaddi' },
 ];
 
+export const WEAPON_MAX_LEVEL = 100;
+
+const WEAPON_UPGRADE_RARITY_MULT: Record<Rarity, number> = {
+  N: 1.0,
+  UC: 1.8,
+  R: 3.2,
+  SR: 5.5,
+  SSR: 9.0,
+  UR: 15.0,
+  LR: 24.0,
+  SEC: 38.0,
+  GOD: 60.0,
+  'GOD+': 95.0,
+  INFINITY: 150.0,
+};
+
+/** Rarity & level scaled Gold cost for weapon leveling up to Lv.100 */
+export function getWeaponUpgradeGoldCost(rarity: Rarity, currentLevel: number): number {
+  const lv = Math.max(1, Math.min(WEAPON_MAX_LEVEL, currentLevel));
+  const mult = WEAPON_UPGRADE_RARITY_MULT[rarity] ?? 1;
+  const base = 80 + lv * 65 + lv * lv * 4;
+  return Math.round(base * mult);
+}
+
 export const STARTER_WEAPON: Weapon = {
   id: 'w_starter_stick',
   name: '木の棒',
@@ -24,7 +48,7 @@ export const STARTER_WEAPON: Weapon = {
   typeName: '棒',
   rarity: 'N',
   level: 1,
-  maxLevel: 10,
+  maxLevel: WEAPON_MAX_LEVEL,
   limitBreak: 0,
   atk: 3,
   spd: 1,
@@ -118,7 +142,7 @@ export function generate300Weapons(): Weapon[] {
       typeName: wt.typeName,
       rarity: spec.rarity,
       level: 1,
-      maxLevel: spec.rarity === 'INFINITY' ? 50 : spec.rarity.includes('GOD') ? 30 : 20,
+      maxLevel: WEAPON_MAX_LEVEL,
       limitBreak: 0,
       atk: spec.atk,
       spd: spec.spd,
@@ -228,7 +252,7 @@ export function generate300Weapons(): Weapon[] {
       typeName: wt.typeName,
       rarity,
       level: 1,
-      maxLevel: rarity === 'INFINITY' ? 50 : rarity.includes('GOD') ? 30 : 20,
+      maxLevel: WEAPON_MAX_LEVEL,
       limitBreak: 0,
       atk,
       spd,

@@ -30,7 +30,14 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
     setSlotBId('');
   };
 
-  const handlePickItem = (id: string) => {
+  const isAlreadySynthesized = (item: { isSynthesized?: boolean; name: string }): boolean =>
+    Boolean(item.isSynthesized) || item.name.startsWith('合成・');
+
+  const handlePickItem = (id: string, blocked?: boolean) => {
+    if (blocked) {
+      showNotice('合成済みの装備・技は2回目の合成に使用できません。');
+      return;
+    }
     sound.playClick();
     if (id === slotAId) {
       setSlotAId('');
@@ -52,12 +59,15 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
   const skillB = synthType === 'SKILL' ? hunter.ownedSkills.find(s => s.id === slotBId) : undefined;
 
   const canFuse =
-    (synthType === 'WEAPON' && weaponA && weaponB && weaponA.id !== weaponB.id) ||
-    (synthType === 'ARMOR' && armorA && armorB && armorA.id !== armorB.id) ||
-    (synthType === 'SKILL' && skillA && skillB && skillA.id !== skillB.id);
+    (synthType === 'WEAPON' && weaponA && weaponB && weaponA.id !== weaponB.id && !isAlreadySynthesized(weaponA) && !isAlreadySynthesized(weaponB)) ||
+    (synthType === 'ARMOR' && armorA && armorB && armorA.id !== armorB.id && !isAlreadySynthesized(armorA) && !isAlreadySynthesized(armorB)) ||
+    (synthType === 'SKILL' && skillA && skillB && skillA.id !== skillB.id && !isAlreadySynthesized(skillA) && !isAlreadySynthesized(skillB));
 
   const handleExecuteFusion = () => {
-    if (!canFuse) return;
+    if (!canFuse) {
+      showNotice('合成済みのアイテムは再合成できません。');
+      return;
+    }
 
     if (synthType === 'WEAPON' && weaponA && weaponB) {
       const fused = synthesizeWeapons(weaponA, weaponB);
@@ -122,6 +132,7 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
         </h2>
         <p className="text-xs text-slate-400 mt-1">
           同じ種類の2つを合成できます。合成後の各性能は <strong className="text-amber-300">(性能A + 性能B) × 1.5（小数点切り捨て）</strong> になります。
+          <strong className="text-rose-300 ml-1">※一度合成で強化されたものは再合成できません。</strong>
         </p>
       </div>
 
@@ -291,12 +302,18 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
           {synthType === 'WEAPON' &&
             hunter.ownedWeapons.map(w => {
               const tag = w.id === slotAId ? 'A' : w.id === slotBId ? 'B' : null;
+              const locked = isAlreadySynthesized(w);
               return (
                 <button
                   key={w.id}
-                  onClick={() => handlePickItem(w.id)}
+                  disabled={locked}
+                  onClick={() => handlePickItem(w.id, locked)}
                   className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                    tag ? 'bg-amber-950/40 border-amber-400 ring-1 ring-amber-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                    locked
+                      ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
+                      : tag
+                      ? 'bg-amber-950/40 border-amber-400 ring-1 ring-amber-400'
+                      : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                   }`}
                 >
                   <VisualBadge type="weapon" name={w.name} rarity={w.rarity} element={w.element} weaponType={w.type} size="sm" />
@@ -304,7 +321,11 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                     <div className="text-xs font-bold text-slate-100 truncate">{w.name}</div>
                     <div className="text-[10px] font-mono text-amber-300">ATK {w.atk} · SPD {w.spd}</div>
                   </div>
-                  {tag && <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px]">{tag}</span>}
+                  {locked ? (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
+                  ) : tag ? (
+                    <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px]">{tag}</span>
+                  ) : null}
                 </button>
               );
             })}
@@ -312,12 +333,18 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
           {synthType === 'ARMOR' &&
             hunter.ownedArmors.map(a => {
               const tag = a.id === slotAId ? 'A' : a.id === slotBId ? 'B' : null;
+              const locked = isAlreadySynthesized(a);
               return (
                 <button
                   key={a.id}
-                  onClick={() => handlePickItem(a.id)}
+                  disabled={locked}
+                  onClick={() => handlePickItem(a.id, locked)}
                   className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                    tag ? 'bg-cyan-950/40 border-cyan-400 ring-1 ring-cyan-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                    locked
+                      ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
+                      : tag
+                      ? 'bg-cyan-950/40 border-cyan-400 ring-1 ring-cyan-400'
+                      : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                   }`}
                 >
                   <VisualBadge type="armor" name={a.name} rarity={a.rarity} size="sm" />
@@ -325,7 +352,11 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                     <div className="text-xs font-bold text-slate-100 truncate">{a.name}</div>
                     <div className="text-[10px] font-mono text-cyan-300">DEF {a.def} · SPD {a.spd}</div>
                   </div>
-                  {tag && <span className="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-black text-[10px]">{tag}</span>}
+                  {locked ? (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
+                  ) : tag ? (
+                    <span className="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-black text-[10px]">{tag}</span>
+                  ) : null}
                 </button>
               );
             })}
@@ -338,12 +369,18 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
             ) : (
               hunter.ownedSkills.map(s => {
                 const tag = s.id === slotAId ? 'A' : s.id === slotBId ? 'B' : null;
+                const locked = isAlreadySynthesized(s);
                 return (
                   <button
                     key={s.id}
-                    onClick={() => handlePickItem(s.id)}
+                    disabled={locked}
+                    onClick={() => handlePickItem(s.id, locked)}
                     className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                      tag ? 'bg-purple-950/40 border-purple-400 ring-1 ring-purple-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      locked
+                        ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
+                        : tag
+                        ? 'bg-purple-950/40 border-purple-400 ring-1 ring-purple-400'
+                        : 'bg-slate-950 border-slate-800 hover:border-slate-700'
                     }`}
                   >
                     <VisualBadge type="skill" name={s.name} rarity={s.rarity} element={s.element} size="sm" />
@@ -351,7 +388,11 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                       <div className="text-xs font-bold text-slate-100 truncate">{s.name}</div>
                       <div className="text-[10px] font-mono text-purple-300">威力 {s.power} · MP {s.mpCost}</div>
                     </div>
-                    {tag && <span className="px-2 py-0.5 rounded bg-purple-400 text-slate-950 font-black text-[10px]">{tag}</span>}
+                    {locked ? (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
+                    ) : tag ? (
+                      <span className="px-2 py-0.5 rounded bg-purple-400 text-slate-950 font-black text-[10px]">{tag}</span>
+                    ) : null}
                   </button>
                 );
               })

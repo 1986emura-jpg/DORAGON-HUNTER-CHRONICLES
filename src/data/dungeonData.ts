@@ -1,5 +1,9 @@
-import { ElementType, Monster, Rarity } from '../types/game';
+import { Armor, ElementType, Monster, Rarity, Skill, Weapon } from '../types/game';
 import { OMEGA_CHRONICLE_BOSS, getMonsterSkills } from './monstersData';
+import { WEAPONS_DATABASE } from './weaponsData';
+import { ARMORS_DATABASE } from './armorsData';
+import { ALL_SKILLS } from './skillsData';
+import { FOOD_INGREDIENTS_100 } from './cookingData';
 
 export const DUNGEON_MAX_FLOOR = 100;
 export type DungeonMode = 'NORMAL' | 'URA';
@@ -210,3 +214,132 @@ export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = '
     ],
   };
 }
+
+export interface DungeonMilestoneReward {
+  mode: DungeonMode;
+  startFloor: number;
+  endFloor: number;
+  bonusGold: number;
+  bonusGems: number;
+  bonusItems: Array<{ id: string; name: string; count: number; description: string; type: 'TICKET' | 'HEAL' | 'MATERIAL' }>;
+  bonusWeapon?: Weapon;
+  bonusArmor?: Armor;
+  bonusSkill?: Skill;
+  summaryLabel: string;
+}
+
+function getMilestoneRarityPool(endFloor: number, mode: DungeonMode): Rarity[] {
+  if (mode === 'URA') {
+    if (endFloor >= 80) return ['SEC', 'GOD', 'GOD+', 'INFINITY'];
+    if (endFloor >= 50) return ['LR', 'SEC', 'GOD', 'GOD+'];
+    if (endFloor >= 30) return ['UR', 'LR', 'SEC', 'GOD'];
+    return ['SSR', 'UR', 'LR', 'SEC'];
+  }
+  if (endFloor >= 90) return ['LR', 'SEC', 'GOD', 'GOD+'];
+  if (endFloor >= 70) return ['UR', 'LR', 'SEC', 'GOD'];
+  if (endFloor >= 50) return ['SSR', 'UR', 'LR', 'SEC'];
+  if (endFloor >= 30) return ['SR', 'SSR', 'UR', 'LR'];
+  if (endFloor >= 20) return ['R', 'SR', 'SSR', 'UR'];
+  return ['UC', 'R', 'SR', 'SSR'];
+}
+
+export function rollDungeonMilestoneReward(
+  startFloor: number,
+  endFloor: number,
+  mode: DungeonMode
+): DungeonMilestoneReward {
+  const isUra = mode === 'URA';
+  const mult = isUra ? 3 : 1;
+  const tier = Math.max(1, Math.ceil(endFloor / 10));
+
+  const goldRoll = 0.85 + Math.random() * 0.6;
+  const gemRoll = 0.85 + Math.random() * 0.6;
+  const bonusGold = Math.round((2500 + tier * tier * 1200) * goldRoll * mult);
+  const bonusGems = Math.round((120 + tier * 95) * gemRoll * mult);
+
+  const bonusItems: DungeonMilestoneReward['bonusItems'] = [];
+  // Random gacha ticket or high potion
+  const rollTicket = Math.random() < (isUra ? 0.8 : 0.55);
+  if (rollTicket) {
+    bonusItems.push({
+      id: 'ticket_gacha',
+      name: '召喚チケット',
+      count: isUra ? 2 : 1,
+      type: 'TICKET',
+      description: '秘宝召喚（ガチャ）を1回引ける特別なチケット。',
+    });
+  } else {
+    bonusItems.push({
+      id: 'item_elixir',
+      name: '秘薬エリクサー',
+      count: isUra ? 3 : 2,
+      type: 'HEAL',
+      description: 'HP・MPを大きく回復する希少な秘薬。',
+    });
+  }
+
+  // Random food ingredient drop scaled to floor tier
+  const ingPool = FOOD_INGREDIENTS_100.filter(f =>
+    isUra
+      ? ['R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(f.rarity)
+      : tier >= 5
+      ? ['UC', 'R', 'SR', 'SSR', 'UR', 'LR'].includes(f.rarity)
+      : ['N', 'UC', 'R', 'SR'].includes(f.rarity)
+  );
+  if (ingPool.length > 0) {
+    const ing = ingPool[Math.floor(Math.random() * ingPool.length)];
+    bonusItems.push({
+      id: `food_${ing.id}`,
+      name: ing.name,
+      count: isUra ? 3 : 2,
+      type: 'MATERIAL',
+      description: `${ing.description}（迷宮10階層突破ランダム報酬）`,
+    });
+  }
+
+  // Rare gear/skill roll
+  const rarityPool = getMilestoneRarityPool(endFloor, mode);
+  const targetRarity = rarityPool[Math.floor(Math.random() * rarityPool.length)];
+  const gearRoll = Math.random();
+  let bonusWeapon: Weapon | undefined;
+  let bonusArmor: Armor | undefined;
+  let bonusSkill: Skill | undefined;
+  let summaryLabel = '黄金＆竜晶石宝箱';
+
+  if (gearRoll < 0.36) {
+    const pool = WEAPONS_DATABASE.filter(w => !w.isDungeonExclusive && w.rarity === targetRarity);
+    const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE.find(w => !w.isDungeonExclusive && w.rarity === 'SR');
+    if (chosen) {
+      bonusWeapon = { ...chosen, id: `${chosen.id}_ms_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
+      summaryLabel = `武器「${chosen.name}」`;
+    }
+  } else if (gearRoll < 0.68) {
+    const pool = ARMORS_DATABASE.filter(a => a.rarity === targetRarity);
+    const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ARMORS_DATABASE.find(a => a.rarity === 'SR');
+    if (chosen) {
+      bonusArmor = { ...chosen, id: `${chosen.id}_ms_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
+      summaryLabel = `防具「${chosen.name}」`;
+    }
+  } else if (gearRoll < 0.92) {
+    const pool = ALL_SKILLS.filter(s => s.rarity === targetRarity);
+    const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ALL_SKILLS[0];
+    if (chosen) {
+      bonusSkill = { ...chosen, id: `${chosen.id}_ms_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
+      summaryLabel = `スキル「${chosen.name}」`;
+    }
+  }
+
+  return {
+    mode,
+    startFloor,
+    endFloor,
+    bonusGold,
+    bonusGems,
+    bonusItems,
+    bonusWeapon,
+    bonusArmor,
+    bonusSkill,
+    summaryLabel,
+  };
+}
+

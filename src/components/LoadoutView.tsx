@@ -9,6 +9,7 @@ import { MonsterEquipModal } from './MonsterEquipModal';
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
 import { rollRandomUniqueSkill } from '../data/uniqueSkillsData';
+import { WEAPON_MAX_LEVEL, getWeaponUpgradeGoldCost } from '../data/weaponsData';
 import { sound } from '../utils/audio';
 
 export type LoadoutTab = 'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
@@ -167,25 +168,29 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
   };
 
   const handleLevelUpWeapon = (weapon: Weapon) => {
-    const cost = weapon.level * 100;
+    if (weapon.level >= WEAPON_MAX_LEVEL) {
+      return notify(`すでに最大レベル（Lv.${WEAPON_MAX_LEVEL}）に到達しています！`);
+    }
+    const cost = getWeaponUpgradeGoldCost(weapon.rarity, weapon.level);
     const upgradeOre = hunter.inventory.find(i => i.type === 'UPGRADE_MAT' && i.count > 0);
-    if (hunter.gold < cost) return notify('所持金（ゴールド）が不足しています！');
+    if (hunter.gold < cost) return notify(`所持金が不足しています（必要: ${cost.toLocaleString()} G）！`);
     if (!upgradeOre) return notify('強化素材（強化鉄鉱石または鎧玉）がありません！');
 
     sound.playSlash(true);
     const updatedInv = hunter.inventory.map(i =>
       i.id === upgradeOre.id ? { ...i, count: i.count - 1 } : i
     );
-    const newAtk = weapon.atk + Math.max(3, Math.floor(weapon.atk * 0.1));
-    const updatedWeapon = { ...weapon, level: weapon.level + 1, atk: newAtk };
+    const newAtk = weapon.atk + Math.max(3, Math.floor(weapon.atk * 0.06));
+    const updatedWeapon = { ...weapon, level: weapon.level + 1, maxLevel: WEAPON_MAX_LEVEL, atk: newAtk };
     const updatedOwned = hunter.ownedWeapons.map(w => w.id === weapon.id ? updatedWeapon : w);
     onUpdateHunter({
       gold: hunter.gold - cost,
       inventory: updatedInv,
       ownedWeapons: updatedOwned,
       equippedWeapon: hunter.equippedWeapon.id === weapon.id ? updatedWeapon : hunter.equippedWeapon,
+      subWeapon: hunter.subWeapon?.id === weapon.id ? updatedWeapon : hunter.subWeapon,
     });
-    notify(`「${weapon.name}」が Lv.${updatedWeapon.level} に強化！（ATK ${newAtk}）`);
+    notify(`「${weapon.name}」が Lv.${updatedWeapon.level}/${WEAPON_MAX_LEVEL} に強化！（ATK ${newAtk}）`);
   };
 
   const handleLimitBreakWeapon = (weapon: Weapon) => {
@@ -830,23 +835,41 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       {/* TAB 5: WEAPON UPGRADE */}
       {activeTab === 'UPGRADE_WEAPON' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
-          <h2 className="text-sm font-bold text-slate-100 font-serif">武器強化＆限界突破 (0〜5凸)</h2>
+          <h2 className="text-sm font-bold text-slate-100 font-serif">武器強化 (最大Lv.{WEAPON_MAX_LEVEL}) ＆ 限界突破 (0〜5凸)</h2>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             <div className="md:col-span-5 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
               <div className="flex items-center gap-3">
                 <SwordVisual weaponType={selectedWeapon.type} weaponName={selectedWeapon.name} element={selectedWeapon.element} rarity={selectedWeapon.rarity} size="lg" />
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-slate-100 truncate">{selectedWeapon.name}</div>
-                  <div className="text-xs text-amber-400 font-mono">Lv.{selectedWeapon.level} · {selectedWeapon.limitBreak}凸</div>
+                  <div className="text-xs text-amber-400 font-mono">
+                    {selectedWeapon.rarity === 'INFINITY' ? 'INF' : selectedWeapon.rarity} · Lv.{selectedWeapon.level}/{WEAPON_MAX_LEVEL} · {selectedWeapon.limitBreak}凸
+                  </div>
                 </div>
               </div>
               <div className="p-3 bg-slate-900/80 rounded-lg text-xs font-mono space-y-1">
                 <div className="flex justify-between"><span>ATK</span><span className="text-amber-400 font-bold">{selectedWeapon.atk}</span></div>
                 <div className="flex justify-between"><span>SPD</span><span className="text-purple-400 font-bold">{selectedWeapon.spd}</span></div>
+                {selectedWeapon.level < WEAPON_MAX_LEVEL && (
+                  <div className="flex justify-between pt-1 border-t border-slate-800">
+                    <span className="text-slate-400">強化必要G</span>
+                    <span className={hunter.gold >= getWeaponUpgradeGoldCost(selectedWeapon.rarity, selectedWeapon.level) ? 'text-amber-300 font-bold' : 'text-rose-400 font-bold'}>
+                      {getWeaponUpgradeGoldCost(selectedWeapon.rarity, selectedWeapon.level).toLocaleString()} G
+                    </span>
+                  </div>
+                )}
               </div>
-              <button onClick={() => handleLevelUpWeapon(selectedWeapon)} className="w-full py-2.5 px-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2">
+              <button
+                disabled={selectedWeapon.level >= WEAPON_MAX_LEVEL}
+                onClick={() => handleLevelUpWeapon(selectedWeapon)}
+                className="w-full py-2.5 px-3 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2"
+              >
                 <ArrowUpCircle className="w-4 h-4" />
-                <span>レベルアップ ({selectedWeapon.level * 100} G + 強化鉱石)</span>
+                <span>
+                  {selectedWeapon.level >= WEAPON_MAX_LEVEL
+                    ? `最大レベル到達 (Lv.${WEAPON_MAX_LEVEL})`
+                    : `レベルアップ (${getWeaponUpgradeGoldCost(selectedWeapon.rarity, selectedWeapon.level).toLocaleString()} G + 強化鉱石)`}
+                </span>
               </button>
               <button disabled={selectedWeapon.limitBreak >= 5} onClick={() => handleLimitBreakWeapon(selectedWeapon)} className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-500 to-rose-500 disabled:opacity-40 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-2">
                 <Sparkles className="w-4 h-4" />
@@ -859,7 +882,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                   <VisualBadge type="weapon" name={w.name} rarity={w.rarity} element={w.element} weaponType={w.type} size="sm" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-slate-200 truncate">{w.name}</div>
-                    <div className="text-[10px] text-amber-400 font-mono">Lv.{w.level} · {w.limitBreak}凸 · ATK {w.atk}</div>
+                    <div className="text-[10px] text-amber-400 font-mono">Lv.{w.level}/{WEAPON_MAX_LEVEL} · {w.limitBreak}凸 · ATK {w.atk}</div>
                   </div>
                 </div>
               ))}

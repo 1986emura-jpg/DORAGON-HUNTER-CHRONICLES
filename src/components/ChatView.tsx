@@ -17,7 +17,7 @@ const ROOMS: Array<{ id: ChatRoom; label: string; desc: string }> = [
   { id: 'TALK', label: '雑談', desc: '自由な交流スペース' },
   { id: 'GUIDE', label: '攻略情報', desc: '装備・ボス攻略の共有' },
   { id: 'FARM', label: '周回募集', desc: 'クエスト・ダンジョン周回仲間探し' },
-  { id: 'BLESSING', label: '祝福の報告', desc: 'レア武器・高レア固有スキル獲得の自動報告' },
+  { id: 'BLESSING', label: '祝福の報告', desc: '固有スキル・武器・防具・スキル・カジノ大勝利の自動報告' },
 ];
 
 const ROOM_BADGE: Record<ChatRoom, string> = {

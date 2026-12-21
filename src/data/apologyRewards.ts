@@ -23,6 +23,7 @@ export const APOLOGY_REWARD_LIST: ApologyRewardEntry[] = [
   { rank: 15, name: '！？', gems: 1500, gold: 5000 },
   { rank: 16, name: '終　了', gems: 1500, gold: 5000 },
   { rank: 17, name: 'ソ連', gems: 1500, gold: 5000 },
+  { rank: 18, name: 'adgjmptw', gems: 1500, gold: 5000 },
 ];
 
 export function normalizeApologyName(name: string): string {

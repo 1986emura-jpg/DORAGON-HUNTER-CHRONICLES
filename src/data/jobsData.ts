@@ -463,20 +463,24 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
     hunter.equippedWeapon.rarity === 'GOD' ? 8 : 0;
 
   const usk = hunter.equippedUniqueSkill;
+  const food = hunter.foodHiddenBonus || {};
+  const isCritBoostInf = usk?.specialEffect === 'CRIT_BOOST' || usk?.id?.startsWith('usk_208');
+  const isStatusImmuneInf = usk?.specialEffect === 'STATUS_IMMUNE' || usk?.id?.startsWith('usk_206');
 
   return {
-    critRate: Math.min(95, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0)),
-    critDamage: 150 + (b.critDamage || 0) + hrScale * 2 + weaponTierBonus,
-    evasion: Math.min(65, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3)),
-    spellPower: 100 + (b.spellPower || 0) + hrScale * 2 + ivMag,
-    healPower: 100 + (b.healPower || 0) + hrScale * 2 + ivMag,
-    statusInflict: Math.min(95, 10 + (b.statusInflict || 0) + Math.floor(hrScale * 1.5)),
-    statusResist: Math.min(90, 5 + (b.statusResist || 0) + hrScale + Math.floor(ivDef / 3)),
-    damageCut: Math.min(65, (b.damageCut || 0) + Math.floor(hrScale / 2)),
-    counterRate: Math.min(60, (b.counterRate || 0) + Math.floor(ivDef / 4)),
-    doubleAction: Math.min(55, (b.doubleAction || 0) + Math.floor(hrScale / 3)),
-    mpRegen: 2 + (b.mpRegen || 0) + Math.floor(hrScale / 2),
-    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0),
+    critRate: Math.min(98, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0) + (food.critRate || 0) + (isCritBoostInf ? 30 : 0)),
+    critDamage: 150 + (b.critDamage || 0) + hrScale * 2 + weaponTierBonus + (food.critDamage || 0),
+    evasion: Math.min(75, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3) + (food.evasion || 0)),
+    spellPower: 100 + (b.spellPower || 0) + hrScale * 2 + ivMag + (food.spellPower || 0),
+    healPower: 100 + (b.healPower || 0) + hrScale * 2 + ivMag + (food.healPower || 0),
+    statusInflict: Math.min(98, 10 + (b.statusInflict || 0) + Math.floor(hrScale * 1.5) + (food.statusInflict || 0)),
+    statusResist: isStatusImmuneInf ? 100 : Math.min(95, 5 + (b.statusResist || 0) + hrScale + Math.floor(ivDef / 3) + (food.statusResist || 0)),
+    damageCut: Math.min(75, (b.damageCut || 0) + Math.floor(hrScale / 2) + (food.damageCut || 0)),
+    counterRate: Math.min(70, (b.counterRate || 0) + Math.floor(ivDef / 4) + (food.counterRate || 0)),
+    doubleAction: Math.min(65, (b.doubleAction || 0) + Math.floor(hrScale / 3) + (food.doubleAction || 0)),
+    mpRegen: 2 + (b.mpRegen || 0) + Math.floor(hrScale / 2) + (food.mpRegen || 0),
+    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0) + (food.dropLuck || 0),
+    gachaLuck: food.gachaLuck || 0,
     ivGrade,
     ivTotal,
   };

@@ -3,7 +3,6 @@ import {
   Shield,
   Users,
   MessageSquare,
-  Swords,
   Send,
   Plus,
   LogOut,
@@ -12,9 +11,9 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle2,
-  X,
+  Skull,
 } from 'lucide-react';
-import { AccountInfo, GuildBattleLog, GuildOverview, GuildSummary } from '../types/game';
+import { AccountInfo, GuildOverview, GuildSummary } from '../types/game';
 import { AvatarImage } from './AvatarImage';
 import { sound } from '../utils/audio';
 
@@ -45,7 +44,7 @@ export const GuildView: React.FC<GuildViewProps> = ({
     guilds: [],
     battleLogs: [],
   });
-  const [tab, setTab] = useState<'HOME' | 'CHAT' | 'BATTLE' | 'LIST'>('HOME');
+  const [tab, setTab] = useState<'HOME' | 'CHAT' | 'KILLS' | 'LIST'>('HOME');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -59,9 +58,6 @@ export const GuildView: React.FC<GuildViewProps> = ({
   // Guild chat state
   const [chatInput, setChatInput] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
-
-  // Battle result modal
-  const [battleModal, setBattleModal] = useState<{ won: boolean; log: GuildBattleLog } | null>(null);
 
   const showNotice = (kind: 'ok' | 'err', text: string) => {
     setNotice({ kind, text });
@@ -218,36 +214,11 @@ export const GuildView: React.FC<GuildViewProps> = ({
     }
   };
 
-  const handleBattleGuild = async (target: GuildSummary) => {
-    if (!account || !sessionToken) {
-      onOpenAccount();
-      return;
-    }
-    setBusy(true);
-    sound.playTension();
-    try {
-      const res = await fetch(`/api/guilds/battle/${target.id}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${sessionToken}` },
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showNotice('err', data.error || 'ギルド対決を開始できませんでした。');
-        return;
-      }
-      if (data.won) sound.playFanfare();
-      else sound.playSlash(true);
-      setOverview({ myGuild: data.myGuild, guilds: data.guilds, battleLogs: data.battleLogs });
-      setBattleModal({ won: data.won, log: data.battleLog });
-    } catch {
-      showNotice('err', '通信エラーが発生しました。');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const myGuild = overview.myGuild;
-  const rivalGuilds = overview.guilds.filter(g => g.id !== myGuild?.id);
+  const rankedByKills = [...overview.guilds].sort(
+    (a, b) => (b.totalKills || 0) - (a.totalKills || 0) || b.totalPower - a.totalPower
+  );
+  const myGuildRank = myGuild ? rankedByKills.findIndex(g => g.id === myGuild.id) + 1 : 0;
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 py-6 space-y-5">
@@ -264,19 +235,19 @@ export const GuildView: React.FC<GuildViewProps> = ({
           <p className="text-xs text-stone-300 leading-relaxed max-w-xl">
             {myGuild
               ? myGuild.description
-              : 'ギルドを設立または参加して、仲間専用のギルドチャットや他ギルドとの総力戦「ギルド対決」に挑戦できます。'}
+              : 'ギルドを設立または参加して、仲間専用のギルドチャットやギルドメンバーの累計討伐数ランキングで競えます。'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           {myGuild && (
             <div className="bg-black/75 border border-[#c9a44c]/50 rounded-xl px-4 py-2 text-center">
-              <div className="text-[10px] text-[#d4af57]">ギルドPT</div>
+              <div className="text-[10px] text-[#d4af57]">累計討伐数</div>
               <div className="text-xl font-black font-mono royal-text-gold tabular-nums">
-                {myGuild.points.toLocaleString()}
+                {(myGuild.totalKills || 0).toLocaleString()}
               </div>
               <div className="text-[10px] font-mono text-stone-400">
-                {myGuild.wins}勝 {myGuild.losses}敗
+                {myGuildRank > 0 ? `現在 ${myGuildRank}位` : '-'}
               </div>
             </div>
           )}
@@ -310,7 +281,7 @@ export const GuildView: React.FC<GuildViewProps> = ({
       {!account && (
         <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-slate-300">
-            ギルドの作成・参加・チャット・ギルド対決を行うにはアカウントログインが必要です。
+            ギルドの作成・参加・チャット・累計討伐ランキングの確認にはアカウントログインが必要です。
           </p>
           <button
             type="button"
@@ -424,7 +395,7 @@ export const GuildView: React.FC<GuildViewProps> = ({
                           <div className="font-black text-sm text-slate-100 truncate">{g.name}</div>
                           <div className="text-[11px] text-slate-400 truncate">{g.description}</div>
                           <div className="text-[10px] font-mono text-slate-500 pt-0.5">
-                            長: {g.leaderName} · 人数 {g.memberCount}/{g.maxMembers} · 総戦力 {g.totalPower.toLocaleString()} · {g.points}PT
+                            長: {g.leaderName} · 人数 {g.memberCount}/{g.maxMembers} · 累計討伐 {(g.totalKills || 0).toLocaleString()}体 · 総戦力 {g.totalPower.toLocaleString()}
                           </div>
                         </div>
                       </div>
@@ -451,7 +422,7 @@ export const GuildView: React.FC<GuildViewProps> = ({
               {[
                 { id: 'HOME', label: `メンバー (${myGuild.memberCount})`, icon: <Users className="w-3.5 h-3.5" /> },
                 { id: 'CHAT', label: 'ギルドチャット', icon: <MessageSquare className="w-3.5 h-3.5" /> },
-                { id: 'BATTLE', label: 'ギルド対決', icon: <Swords className="w-3.5 h-3.5" /> },
+                { id: 'KILLS', label: '累計討伐ランキング', icon: <Skull className="w-3.5 h-3.5" /> },
                 { id: 'LIST', label: `全ギルド (${overview.guilds.length})`, icon: <Trophy className="w-3.5 h-3.5" /> },
               ].map(t => (
                 <button
@@ -494,12 +465,12 @@ export const GuildView: React.FC<GuildViewProps> = ({
                   <div className="text-lg font-black text-amber-300">{myGuild.totalPower.toLocaleString()}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">対決戦績</div>
-                  <div className="text-lg font-black text-emerald-300">{myGuild.wins}勝 {myGuild.losses}敗</div>
+                  <div className="text-[10px] text-slate-400">累計討伐数</div>
+                  <div className="text-lg font-black text-emerald-300">{(myGuild.totalKills || 0).toLocaleString()} 体</div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">ギルドPT</div>
-                  <div className="text-lg font-black text-cyan-300">{myGuild.points.toLocaleString()}</div>
+                  <div className="text-[10px] text-slate-400">討伐順位</div>
+                  <div className="text-lg font-black text-cyan-300">{myGuildRank > 0 ? `${myGuildRank}位` : '-'}</div>
                 </div>
               </div>
 
@@ -526,8 +497,13 @@ export const GuildView: React.FC<GuildViewProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="font-mono font-black text-sm text-amber-300 shrink-0">
-                      {m.powerScore.toLocaleString()} PT
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-black text-sm text-emerald-300">
+                        {(m.totalKills || 0).toLocaleString()} 討伐
+                      </div>
+                      <div className="font-mono text-[10px] text-amber-300">
+                        {m.powerScore.toLocaleString()} PT
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -600,78 +576,58 @@ export const GuildView: React.FC<GuildViewProps> = ({
             </div>
           )}
 
-          {/* BATTLE: Guild vs Guild */}
-          {tab === 'BATTLE' && (
-            <div className="space-y-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+          {/* KILLS: Guild Total Kills Competition Ranking */}
+          {tab === 'KILLS' && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <h2 className="text-sm font-black font-serif text-slate-100 flex items-center gap-2">
-                  <Swords className="w-4 h-4 text-rose-400" />
-                  <span>他のギルドとギルド対決</span>
+                  <Skull className="w-4 h-4 text-emerald-400" />
+                  <span>ギルド累計討伐数ランキング</span>
                 </h2>
-                {rivalGuilds.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-slate-400">
-                    まだ対戦相手のギルドが存在しません。他のプレイヤーがギルドを設立するとここで対決できます！
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {rivalGuilds.map(g => {
-                      const col = EMBLEM_COLORS[g.emblemColor] || EMBLEM_COLORS.amber;
-                      return (
-                        <div
-                          key={g.id}
-                          className={`p-4 rounded-xl bg-slate-950 border ${col.ring} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
-                        >
+                <span className="text-[11px] font-mono text-slate-400">
+                  メンバー全員の討伐合計で競います
+                </span>
+              </div>
+              {rankedByKills.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  まだギルドが登録されていません。
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {rankedByKills.map((g, i) => {
+                    const col = EMBLEM_COLORS[g.emblemColor] || EMBLEM_COLORS.amber;
+                    const topKills = Math.max(1, rankedByKills[0]?.totalKills || 1);
+                    const pct = Math.max(2, Math.min(100, Math.round(((g.totalKills || 0) / topKills) * 100)));
+                    const isMine = g.id === myGuild?.id;
+                    return (
+                      <div
+                        key={g.id}
+                        className={`p-3.5 rounded-xl space-y-2 ${
+                          i === 0 ? 'royal-rank-1' : i === 1 ? 'royal-rank-2' : i === 2 ? 'royal-rank-3' : 'royal-rank-row'
+                        } ${isMine ? 'ring-1 ring-amber-400' : ''}`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className={`px-2.5 py-1.5 rounded-lg border font-mono font-black text-xs shrink-0 ${col.badge}`}>
+                            <span className="w-7 text-center font-serif font-black text-base text-[#e5c670]">{i + 1}</span>
+                            <span className={`px-2 py-1 rounded border font-mono font-black text-[11px] shrink-0 ${col.badge}`}>
                               {g.tag}
                             </span>
                             <div className="min-w-0">
-                              <div className="font-black text-sm text-slate-100 truncate">{g.name}</div>
-                              <div className="text-[11px] font-mono text-slate-400">
-                                {g.memberCount}人 · 総戦力 {g.totalPower.toLocaleString()} · {g.wins}勝{g.losses}敗 · {g.points}PT
+                              <div className="font-bold text-sm text-slate-100 truncate">
+                                {g.name}{isMine && <span className="ml-1.5 text-[10px] text-amber-300">(自ギルド)</span>}
+                              </div>
+                              <div className="text-[10px] font-mono text-stone-400">
+                                {g.memberCount}人 · 総戦力 {g.totalPower.toLocaleString()}
                               </div>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleBattleGuild(g)}
-                            className="px-4 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 disabled:opacity-40 text-white font-black text-xs flex items-center gap-1.5 shrink-0"
-                          >
-                            <Swords className="w-3.5 h-3.5" />
-                            <span>対決を挑む</span>
-                          </button>
+                          <div className="font-mono font-black text-base text-emerald-300 shrink-0 tabular-nums">
+                            {(g.totalKills || 0).toLocaleString()} <span className="text-[11px] font-bold">体</span>
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {myGuild.battleLogs.length > 0 && (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2.5">
-                  <h3 className="text-xs font-bold text-slate-300">最近のギルド対決履歴</h3>
-                  {myGuild.battleLogs.map(log => {
-                    const isWin = log.winnerGuildId === myGuild.id;
-                    return (
-                      <div
-                        key={log.id}
-                        className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
-                      >
-                        <div>
-                          <span className={`font-black mr-2 ${isWin ? 'text-emerald-400' : 'text-rose-400'}`}>
-                            {isWin ? 'WIN' : 'LOSE'}
-                          </span>
-                          <span className="text-slate-200 font-bold">
-                            {log.challengerGuildName} VS {log.defenderGuildName}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-500 ml-2">
-                            {new Date(log.timestamp).toLocaleString('ja-JP')}
-                          </span>
+                        <div className="w-full h-1.5 rounded-full bg-slate-950/80 overflow-hidden">
+                          <div className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="font-mono font-bold text-amber-300">
-                          PT移動 ±{log.pointsTransferred}
-                        </span>
                       </div>
                     );
                   })}
@@ -683,7 +639,7 @@ export const GuildView: React.FC<GuildViewProps> = ({
           {/* LIST: All Guilds Ranking */}
           {tab === 'LIST' && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2.5">
-              {overview.guilds.map((g, i) => {
+              {rankedByKills.map((g, i) => {
                 const col = EMBLEM_COLORS[g.emblemColor] || EMBLEM_COLORS.amber;
                 return (
                   <div
@@ -700,64 +656,18 @@ export const GuildView: React.FC<GuildViewProps> = ({
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-slate-100 truncate">{g.name}</div>
                         <div className="text-[10px] font-mono text-stone-400">
-                          {g.memberCount}人 · 総戦力 {g.totalPower.toLocaleString()} · {g.wins}勝{g.losses}敗
+                          {g.memberCount}人 · 総戦力 {g.totalPower.toLocaleString()}
                         </div>
                       </div>
                     </div>
-                    <div className="font-mono font-black text-sm text-[#f5df9e] shrink-0">
-                      {g.points.toLocaleString()} PT
+                    <div className="font-mono font-black text-sm text-emerald-300 shrink-0 tabular-nums">
+                      {(g.totalKills || 0).toLocaleString()} 体
                     </div>
                   </div>
                 );
               })}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Guild Battle Result Modal */}
-      {battleModal && (
-        <div
-          className="fixed inset-0 z-[140] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setBattleModal(null)}
-        >
-          <div
-            className={`w-full max-w-lg rounded-2xl border p-6 space-y-4 shadow-2xl max-h-[85vh] flex flex-col ${
-              battleModal.won ? 'bg-[#12160f] border-amber-400' : 'bg-[#1a0d11] border-rose-500'
-            }`}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className={`text-xl font-black font-serif ${battleModal.won ? 'text-amber-300' : 'text-rose-300'}`}>
-                {battleModal.won ? 'ギルド対決 勝利！' : 'ギルド対決 敗北……'}
-              </h3>
-              <button onClick={() => setBattleModal(null)} className="text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-3 rounded-xl bg-black/50 border border-white/10 text-center space-y-1">
-              <div className="text-xs text-slate-300">
-                {battleModal.log.challengerGuildName} VS {battleModal.log.defenderGuildName}
-              </div>
-              <div className={`text-xl font-mono font-black ${battleModal.won ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {battleModal.won
-                  ? `+${battleModal.log.pointsTransferred} ギルドPT獲得！`
-                  : `-${battleModal.log.pointsTransferred} ギルドPT失陥…`}
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-1.5 bg-black/40 border border-white/10 rounded-xl p-3 font-mono text-[11px]">
-              {battleModal.log.rounds.map((r, i) => (
-                <div key={i} className="text-slate-200">{r.text}</div>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setBattleModal(null)}
-              className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs"
-            >
-              閉じる
-            </button>
-          </div>
         </div>
       )}
     </div>
