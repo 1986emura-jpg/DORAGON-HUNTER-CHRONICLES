@@ -18,6 +18,7 @@ import { ChatView } from './components/ChatView';
 import { PvpView } from './components/PvpView';
 import { GuildView } from './components/GuildView';
 import { FloatingMiniChat } from './components/FloatingMiniChat';
+import { SheetsManagerView } from './components/SheetsManagerView';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
 import { LoginBonusModal, LoginReward } from './components/LoginBonusModal';
@@ -858,6 +859,9 @@ export default function App() {
             hunter={hunter}
             onUpdateHunter={handleUpdateHunter}
             initialTab={loadoutInitialTab}
+            sessionToken={sessionToken}
+            onSyncServerState={handleSyncServerState}
+            onUniqueSkillRevealed={setRevealedUniqueSkill}
           />
         )}
 
@@ -946,6 +950,8 @@ export default function App() {
             onBlessingPull={handleBlessingPull}
           />
         )}
+
+        {currentTab === 'sheets' && <SheetsManagerView />}
       </main>
 
       {currentTab !== 'chat' && (

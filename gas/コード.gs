@@ -179,26 +179,46 @@ function gasApi(method, path, body, authHeader) {
   const payload = (body && typeof body === 'object') ? body : {};
   const token = extractBearerToken_(authHeader);
 
+  const isRtPvpPoll = (m === 'GET' && cleanPath === '/api/rtpvp/poll');
   const lock = LockService.getScriptLock();
-  const needsLock = (m !== 'GET');
+  const needsLock = (m !== 'GET') && !isRtPvpPoll;
 
   try {
-    if (needsLock) lock.waitLock(15000);
+    if (needsLock) lock.waitLock(12000);
 
-    // ---------- 初期一括同期 ----------
+    // ---------- 初期一括同期（CacheServiceでシート読込を大幅削減） ----------
     if (m === 'GET' && cleanPath === '/api/state') {
+      const cache = CacheService.getScriptCache();
+      try {
+        const cached = cache.get('dhc_state_v2');
+        if (cached) return ok_(JSON.parse(cached));
+      } catch (_) {}
       const accountsMap = readAccountsMap_();
-      return ok_({
-        onlineCount: Math.max(1, countActiveSessions_()),
+      const statePayload = {
+        onlineCount: Math.max(1, countActiveSessions_(), countRtLobbyOnline_()),
         messages: readChatMessages_(),
         listings: readMarketListings_().map(publicListing_),
         ranking: buildTop50Ranking_(accountsMap),
-      });
+      };
+      try {
+        const json = JSON.stringify(statePayload);
+        if (json.length < 95000) cache.put('dhc_state_v2', json, 10);
+      } catch (_) {}
+      return ok_(statePayload);
     }
 
-    // ---------- チャット送信 ----------
+    // ---------- 軽量リアルタイムPvP（CacheService中心・ターンごとのシート書込ゼロ） ----------
+    if (m === 'GET' && cleanPath === '/api/rtpvp/poll') {
+      return ok_(handleRtPvpPoll_(token));
+    }
+    if (m === 'POST' && cleanPath === '/api/rtpvp/event') {
+      return ok_(handleRtPvpEvent_(token, payload));
+    }
+
+    // ---------- チャット送信（重複防止＆キャッシュ即時反映） ----------
     if (m === 'POST' && cleanPath === '/api/chat') {
       const saved = appendChatMessage_(payload);
+      invalidateStateCache_();
       return ok_({ ok: true, message: saved });
     }
 
@@ -352,7 +372,7 @@ function gasApi(method, path, body, authHeader) {
       });
     }
 
-    // ---------- 公開: 総合＆PvPランキング ----------
+    // ---------- 公開: 総合＆PvP＆ダンジョン(表+裏)ランキング ----------
     if (m === 'GET' && cleanPath === '/api/ranking') {
       const accountsMap = readAccountsMap_();
       const settled = ensureSeasonsSettled_(accountsMap);
@@ -361,6 +381,7 @@ function gasApi(method, path, body, authHeader) {
         season: getRankingSeasonPayload_(settled.rankingSeason),
         pvpRanking: buildPvpRanking_(accountsMap),
         pvpSeason: getPvpSeasonPayload_(settled.pvpSeason),
+        dungeonRanking: buildDungeonRanking_(accountsMap),
       });
     }
 
@@ -437,11 +458,58 @@ function gasApi(method, path, body, authHeader) {
       upsertAccount_(account);
       writeHunterState_(account.nameKey, state);
       syncRankingSheet_(readAccountsMap_());
+      invalidateStateCache_();
 
       return ok_({
         ok: true,
         bonusGold: 10000,
         bonusGems: 1500,
+        hunterState: state,
+      });
+    }
+
+    // 固有スキル変更（50,000 G）
+    if (m === 'POST' && cleanPath === '/api/account/reroll-unique-skill') {
+      const state = readHunterState_(account.nameKey);
+      if (!state) return err_(400, '先にセーブデータを読み込んでください。');
+      const REROLL_COST = 50000;
+      const currentGold = Number(state.gold) || 0;
+      if (currentGold < REROLL_COST) {
+        return err_(400, 'ゴールドが不足しています（必要: 50,000 G）。');
+      }
+      const prevName = (state.equippedUniqueSkill && state.equippedUniqueSkill.name) || '';
+      let rolled = rollRandomUniqueSkill_();
+      for (let i = 0; i < 10 && prevName && rolled.name === prevName; i++) {
+        rolled = rollRandomUniqueSkill_();
+      }
+      state.gold = currentGold - REROLL_COST;
+      const owned = Array.isArray(state.ownedUniqueSkills) ? state.ownedUniqueSkills : [];
+      state.ownedUniqueSkills = owned.concat([rolled]);
+      state.equippedUniqueSkill = rolled;
+      account.updatedAt = Date.now();
+      upsertAccount_(account);
+      writeHunterState_(account.nameKey, state);
+      syncRankingSheet_(readAccountsMap_());
+      invalidateStateCache_();
+
+      if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].indexOf(rolled.rarity) !== -1) {
+        appendChatMessage_({
+          id: 'bls_usk_' + Date.now() + '_' + Utilities.getUuid().slice(0, 5),
+          senderName: '祝福の鐘',
+          senderHr: 99,
+          text: '✨ ' + account.name + ' が [' + rolled.rarity + '] 固有スキル「' + rolled.name + '」を覚醒しました！',
+          timestamp: Date.now(),
+          source: 'CHAT',
+          isSystem: true,
+          isBlessing: true,
+          room: 'BLESSING',
+        });
+      }
+
+      return ok_({
+        ok: true,
+        cost: REROLL_COST,
+        rolledUniqueSkill: rolled,
         hunterState: state,
       });
     }
@@ -1335,6 +1403,37 @@ function buildTop50Ranking_(accountsMap) {
     });
 }
 
+function buildDungeonRanking_(accountsMap) {
+  const statesMap = readAllHunterStatesMap_();
+  return Object.keys(accountsMap)
+    .map(function (k) {
+      const a = accountsMap[k], s = statesMap[k];
+      if (!s) return null;
+      const normalFloor = Math.max(1, Number(s.dungeonFloorReached) || 1);
+      const uraFloor = Math.max(1, Number(s.uraDungeonFloorReached) || 1);
+      return {
+        name: a.name,
+        avatarUrl: a.avatarUrl || '',
+        normalFloor: normalFloor,
+        uraFloor: uraFloor,
+        totalFloor: normalFloor + uraFloor,
+        level: Math.max(1, Number(s.level) || 1),
+        hr: Math.max(1, Number(s.hr) || 1),
+        jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+        powerScore: computePowerScore_(s),
+        updatedAt: a.updatedAt,
+      };
+    })
+    .filter(Boolean)
+    .sort(function (a, b) {
+      return b.totalFloor - a.totalFloor || b.uraFloor - a.uraFloor || b.normalFloor - a.normalFloor || b.powerScore - a.powerScore;
+    })
+    .slice(0, 50)
+    .map(function (e, i) {
+      return Object.assign({ rank: i + 1 }, e);
+    });
+}
+
 function buildPvpRanking_(accountsMap, includeAll) {
   const statesMap = readAllHunterStatesMap_();
   const list = Object.keys(accountsMap)
@@ -1595,10 +1694,523 @@ function appendChatMessage_(msg) {
     source: String(msg.source || 'CHAT'), isSystem: Boolean(msg.isSystem),
     room: isBlessing ? 'BLESSING' : sanitizeRoom_(msg.room), isBlessing: isBlessing,
   };
-  sheet.appendRow([entry.id, entry.senderName, entry.senderHr, entry.text, entry.timestamp, entry.source, entry.isSystem, entry.room, entry.isBlessing]);
+  // Deduplicate by message ID against recent rows
   const lastRow = sheet.getLastRow();
-  if (lastRow > 220) sheet.deleteRows(2, lastRow - 201);
+  if (lastRow > 1) {
+    const startRow = Math.max(2, lastRow - 30);
+    const ids = sheet.getRange(startRow, 1, lastRow - startRow + 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) === entry.id) return entry;
+    }
+  }
+  sheet.appendRow([entry.id, entry.senderName, entry.senderHr, entry.text, entry.timestamp, entry.source, entry.isSystem, entry.room, entry.isBlessing]);
+  const nextLastRow = sheet.getLastRow();
+  if (nextLastRow > 220) sheet.deleteRows(2, nextLastRow - 201);
+  invalidateStateCache_();
   return entry;
+}
+
+function invalidateStateCache_() {
+  try { CacheService.getScriptCache().remove('dhc_state_v2'); } catch (_) {}
+}
+
+// ==================== 軽量リアルタイムPvP（CacheServiceベース・低負荷） ====================
+
+const RTPVP_TURN_MS = 25000;
+const RTPVP_LOBBY_TTL_MS = 45000;
+
+function rtCacheGet_(key, fallback) {
+  try {
+    const raw = CacheService.getScriptCache().get(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function rtCachePut_(key, value, ttlSec) {
+  try {
+    const json = JSON.stringify(value);
+    if (json.length < 95000) CacheService.getScriptCache().put(key, json, ttlSec || 600);
+  } catch (_) {}
+}
+
+function rtCacheRemove_(key) {
+  try { CacheService.getScriptCache().remove(key); } catch (_) {}
+}
+
+function countRtLobbyOnline_() {
+  const lobby = rtCacheGet_('rtpvp_lobby_v1', {});
+  const now = Date.now();
+  return Object.keys(lobby).filter(function (k) {
+    return lobby[k] && (now - (lobby[k].lastSeen || 0)) < RTPVP_LOBBY_TTL_MS;
+  }).length;
+}
+
+function pruneRtLobby_(lobby) {
+  const now = Date.now();
+  const out = {};
+  Object.keys(lobby || {}).forEach(function (k) {
+    if (lobby[k] && (now - (lobby[k].lastSeen || 0)) < RTPVP_LOBBY_TTL_MS) {
+      out[k] = lobby[k];
+    }
+  });
+  return out;
+}
+
+function buildRtLobbyPayload_() {
+  const lobby = pruneRtLobby_(rtCacheGet_('rtpvp_lobby_v1', {}));
+  const queue = rtCacheGet_('rtpvp_queue_v1', []);
+  const now = Date.now();
+  const activeQueue = queue.filter(function (q) { return q && (now - q.joinedAt) < 120000; });
+  const list = Object.keys(lobby).map(function (k) {
+    const p = lobby[k];
+    return {
+      name: p.name,
+      nameKey: p.nameKey,
+      avatarUrl: p.avatarUrl || '',
+      level: p.level || 1,
+      hr: p.hr || 1,
+      jobName: p.jobName || '戦士',
+      pvpPoints: typeof p.pvpPoints === 'number' ? p.pvpPoints : 1000,
+      status: p.status || 'IDLE',
+    };
+  });
+  return { onlinePlayers: list, queueCount: activeQueue.length };
+}
+
+function buildRtFighter_(account, state) {
+  const s = state || {};
+  const subAtk = (s.currentJobId === 'MAJIN' && s.subWeapon) ? Math.floor((Number(s.subWeapon.atk) || 0) * 0.85) : 0;
+  const usk = s.equippedUniqueSkill || {};
+  const maxHp = Math.max(120, Math.floor(((Number(s.maxHp) || 45) + (Number(usk.hpBonus) || 0)) * 4 + 100));
+  const maxMp = Math.max(30, Math.floor((Number(s.maxMp) || 15) * 2 + 20));
+  const skills = (Array.isArray(s.equippedSkills) ? s.equippedSkills : []).slice(0, 4).map(function (sk) {
+    return {
+      id: String(sk.id || 'sk'),
+      name: String(sk.name || '技'),
+      rarity: sk.rarity || 'N',
+      mpCost: Number(sk.mpCost) || 5,
+      power: Number(sk.power) || 20,
+      type: sk.type || 'ATTACK',
+      element: sk.element || 'NONE',
+      inflictsStatus: sk.inflictsStatus || undefined,
+      statusChance: Number(sk.statusChance) || undefined,
+      debuffAtkPct: Number(sk.debuffAtkPct) || undefined,
+      debuffTurns: Number(sk.debuffTurns) || undefined,
+      sealEnemySkills: Boolean(sk.sealEnemySkills) || undefined,
+      sealTurns: Number(sk.sealTurns) || undefined,
+    };
+  });
+  return {
+    name: account.name,
+    nameKey: account.nameKey,
+    avatarUrl: account.avatarUrl || '',
+    level: Math.max(1, Number(s.level) || 1),
+    hr: Math.max(1, Number(s.hr) || 1),
+    jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+    weaponName: String((s.equippedWeapon && s.equippedWeapon.name) || '木の棒'),
+    pvpPoints: typeof account.pvpPoints === 'number' ? account.pvpPoints : 1000,
+    hp: maxHp,
+    maxHp: maxHp,
+    mp: maxMp,
+    maxMp: maxMp,
+    atk: Math.max(10, Math.floor((Number(s.baseAtk) || 5) + (Number(s.equippedWeapon && s.equippedWeapon.atk) || 0) + subAtk + (Number(usk.atkBonus) || 0))),
+    def: Math.max(5, Math.floor((Number(s.baseDef) || 3) + (Number(s.equippedArmor && s.equippedArmor.def) || 0) + (Number(usk.defBonus) || 0))),
+    spd: Math.max(1, Math.floor((Number(s.baseSpd) || 4) + (Number(s.equippedWeapon && s.equippedWeapon.spd) || 0) + (Number(s.equippedArmor && s.equippedArmor.spd) || 0) + (Number(usk.spdBonus) || 0))),
+    guarding: false,
+    atkDebuffPct: 0,
+    atkDebuffTurns: 0,
+    sealTurns: 0,
+    status: null,
+    skills: skills,
+  };
+}
+
+function createRtRoom_(accA, stateA, accB, stateB, roomCode) {
+  const fA = buildRtFighter_(accA, stateA);
+  const fB = buildRtFighter_(accB, stateB);
+  const now = Date.now();
+  const roomId = 'rt_' + now + '_' + Utilities.getUuid().slice(0, 6);
+  const firstSide = fA.spd >= fB.spd ? 'A' : 'B';
+  const room = {
+    roomId: roomId,
+    roomCode: roomCode || undefined,
+    status: 'ACTIVE',
+    turn: 1,
+    activeSide: firstSide,
+    turnDeadline: now + RTPVP_TURN_MS,
+    fighterA: fA,
+    fighterB: fB,
+    logs: [],
+    lastEvent: null,
+    nextLogId: 1,
+  };
+  rtCachePut_('rtpvp_room_' + roomId, room, 900);
+  rtCachePut_('rtpvp_user_room_' + fA.nameKey, roomId, 900);
+  rtCachePut_('rtpvp_user_room_' + fB.nameKey, roomId, 900);
+  return room;
+}
+
+function finalizeRtRoom_(room, winnerSide, reason) {
+  if (room.status === 'FINISHED') return room;
+  room.status = 'FINISHED';
+  room.winnerSide = winnerSide;
+  room.finishReason = reason;
+  const winF = winnerSide === 'A' ? room.fighterA : room.fighterB;
+  const loseF = winnerSide === 'A' ? room.fighterB : room.fighterA;
+  const pts = Math.max(12, Math.min(35, 22 + Math.round((loseF.pvpPoints - winF.pvpPoints) / 40)));
+  room.pointsTransferred = pts;
+
+  // Persist result ONCE to Google Sheets when match finishes
+  try {
+    const accountsMap = readAccountsMap_();
+    const wAcc = accountsMap[winF.nameKey];
+    const lAcc = accountsMap[loseF.nameKey];
+    if (wAcc && lAcc) {
+      wAcc.pvpPoints = (typeof wAcc.pvpPoints === 'number' ? wAcc.pvpPoints : 1000) + pts;
+      wAcc.pvpWins = (Number(wAcc.pvpWins) || 0) + 1;
+      lAcc.pvpPoints = Math.max(0, (typeof lAcc.pvpPoints === 'number' ? lAcc.pvpPoints : 1000) - pts);
+      lAcc.pvpLosses = (Number(lAcc.pvpLosses) || 0) + 1;
+      wAcc.updatedAt = Date.now();
+      lAcc.updatedAt = Date.now();
+      upsertAccount_(wAcc);
+      upsertAccount_(lAcc);
+      winF.pvpPoints = wAcc.pvpPoints;
+      loseF.pvpPoints = lAcc.pvpPoints;
+      appendPvpLog_({
+        id: 'rtpvp_' + Date.now() + '_' + Utilities.getUuid().slice(0, 5),
+        challengerName: room.fighterA.name,
+        defenderName: room.fighterB.name,
+        winnerName: winF.name,
+        loserName: loseF.name,
+        pointsTransferred: pts,
+        challengerPointsAfter: room.fighterA.pvpPoints,
+        defenderPointsAfter: room.fighterB.pvpPoints,
+        rounds: room.turn,
+        timestamp: Date.now(),
+      });
+    }
+  } catch (_) {}
+  rtCachePut_('rtpvp_room_' + room.roomId, room, 180);
+  return room;
+}
+
+function resolveRtTurn_(room, side, actionType, skillId) {
+  if (room.status !== 'ACTIVE' || room.activeSide !== side) return room;
+  const actor = side === 'A' ? room.fighterA : room.fighterB;
+  const target = side === 'A' ? room.fighterB : room.fighterA;
+  const targetSide = side === 'A' ? 'B' : 'A';
+  const now = Date.now();
+  actor.guarding = false;
+
+  // Tick debuffs/seal at start of turn
+  let skipAction = false;
+  if (actor.status && (actor.status.type === 'PARALYSIS' || actor.status.type === 'FREEZE' || actor.status.type === 'SLEEP' || actor.status.type === 'STUN')) {
+    if (actor.status.type !== 'PARALYSIS' || Math.random() < 0.45) {
+      skipAction = true;
+      const evSkip = {
+        id: room.nextLogId++, turn: room.turn, actorSide: side, actorName: actor.name,
+        targetSide: side, targetName: actor.name, actionType: 'SKIP', actionName: actor.status.type,
+        text: actor.name + ' は状態異常で動けない！', timestamp: now,
+      };
+      room.logs.push(evSkip); room.lastEvent = evSkip;
+    }
+  }
+
+  if (!skipAction) {
+    const atkMult = actor.atkDebuffTurns > 0 ? Math.max(0.3, 1 - (actor.atkDebuffPct || 0) / 100) : 1;
+    const effAtk = Math.max(5, Math.floor(actor.atk * atkMult));
+
+    if (actionType === 'GUARD') {
+      actor.guarding = true;
+      actor.mp = Math.min(actor.maxMp, actor.mp + Math.max(4, Math.floor(actor.maxMp * 0.12)));
+      const ev = {
+        id: room.nextLogId++, turn: room.turn, actorSide: side, actorName: actor.name,
+        targetSide: side, targetName: actor.name, actionType: 'GUARD', actionName: '防御',
+        text: actor.name + ' は身を守り MP を回復した！', timestamp: now,
+      };
+      room.logs.push(ev); room.lastEvent = ev;
+    } else if (actionType === 'SKILL') {
+      const sk = (actor.skills || []).find(function (x) { return x.id === skillId; });
+      if (!sk || actor.sealTurns > 0 || actor.mp < sk.mpCost) {
+        actionType = 'ATTACK';
+      } else {
+        actor.mp = Math.max(0, actor.mp - sk.mpCost);
+        if (sk.type === 'HEAL') {
+          const heal = Math.max(25, Math.floor(sk.power * 1.4));
+          actor.hp = Math.min(actor.maxHp, actor.hp + heal);
+          const evH = {
+            id: room.nextLogId++, turn: room.turn, actorSide: side, actorName: actor.name,
+            targetSide: side, targetName: actor.name, actionType: 'SKILL', actionName: sk.name,
+            amount: heal, isHeal: true, text: actor.name + ' の「' + sk.name + '」！ HPが ' + heal + ' 回復！', timestamp: now,
+          };
+          room.logs.push(evH); room.lastEvent = evH;
+        } else {
+          let dmg = 0;
+          if (sk.type === 'ATTACK' || sk.power > 0) {
+            const raw = Math.max(8, Math.floor(effAtk * (0.8 + sk.power / 100) - target.def * 0.38));
+            dmg = target.guarding ? Math.max(4, Math.floor(raw * 0.5)) : raw;
+            dmg = Math.floor(dmg * (0.9 + Math.random() * 0.2));
+            target.hp = Math.max(0, target.hp - dmg);
+          }
+          const tags = [];
+          if (sk.debuffAtkPct && sk.debuffAtkPct > 0) {
+            target.atkDebuffPct = Math.max(target.atkDebuffPct || 0, sk.debuffAtkPct);
+            target.atkDebuffTurns = Math.max(target.atkDebuffTurns || 0, sk.debuffTurns || 3);
+            tags.push('ATK-' + sk.debuffAtkPct + '%');
+          }
+          if (sk.sealEnemySkills) {
+            target.sealTurns = Math.max(target.sealTurns || 0, sk.sealTurns || 2);
+            tags.push('技封印');
+          }
+          if (sk.inflictsStatus && (!sk.statusChance || Math.random() * 100 < sk.statusChance)) {
+            target.status = { type: sk.inflictsStatus, turnsRemaining: 3 };
+            tags.push(sk.inflictsStatus);
+          }
+          const tagText = tags.length > 0 ? ' [' + tags.join('/') + ']' : '';
+          const evS = {
+            id: room.nextLogId++, turn: room.turn, actorSide: side, actorName: actor.name,
+            targetSide: targetSide, targetName: target.name, actionType: 'SKILL', actionName: sk.name,
+            amount: dmg, tag: tags.join('/') || undefined,
+            text: actor.name + ' の「' + sk.name + '」！ ' + target.name + ' に ' + dmg + ' ダメージ！' + tagText,
+            timestamp: now,
+          };
+          room.logs.push(evS); room.lastEvent = evS;
+        }
+      }
+    }
+
+    if (actionType === 'ATTACK' || actionType === 'TIMEOUT') {
+      const isCrit = Math.random() < 0.14;
+      const base = Math.max(6, Math.floor(effAtk * (isCrit ? 1.5 : 1.0) - target.def * 0.4));
+      const dmg = Math.floor((target.guarding ? Math.max(3, Math.floor(base * 0.5)) : base) * (0.9 + Math.random() * 0.2));
+      target.hp = Math.max(0, target.hp - dmg);
+      const evA = {
+        id: room.nextLogId++, turn: room.turn, actorSide: side, actorName: actor.name,
+        targetSide: targetSide, targetName: target.name, actionType: actionType, actionName: actionType === 'TIMEOUT' ? '時間切れ攻撃' : '通常攻撃',
+        amount: dmg, isCrit: isCrit,
+        text: actor.name + ' の' + (isCrit ? '会心の' : '') + '攻撃！ ' + target.name + ' に ' + dmg + ' ダメージ！',
+        timestamp: now,
+      };
+      room.logs.push(evA); room.lastEvent = evA;
+    }
+  }
+
+  // Decrement actor's active debuffs/seal/status
+  if (actor.atkDebuffTurns > 0) actor.atkDebuffTurns--;
+  if (actor.atkDebuffTurns <= 0) actor.atkDebuffPct = 0;
+  if (actor.sealTurns > 0) actor.sealTurns--;
+  if (actor.status && actor.status.turnsRemaining > 0) {
+    actor.status.turnsRemaining--;
+    if (actor.status.turnsRemaining <= 0) actor.status = null;
+  }
+
+  if (room.logs.length > 40) room.logs = room.logs.slice(-40);
+
+  if (target.hp <= 0) {
+    return finalizeRtRoom_(room, side, 'HPが0になりました');
+  }
+  room.turn++;
+  room.activeSide = targetSide;
+  room.turnDeadline = now + RTPVP_TURN_MS;
+  rtCachePut_('rtpvp_room_' + room.roomId, room, 900);
+  return room;
+}
+
+function handleRtPvpPoll_(token) {
+  const lobbyPayload = buildRtLobbyPayload_();
+  if (!token) return { lobby: lobbyPayload, room: null, invite: null, roomCode: null };
+  const auth = requireAuth_(token);
+  if (!auth.ok) return { lobby: lobbyPayload, room: null, invite: null, roomCode: null };
+  const acc = auth.account;
+  const now = Date.now();
+
+  // Lightweight heartbeat refresh in cache
+  const lobby = pruneRtLobby_(rtCacheGet_('rtpvp_lobby_v1', {}));
+  const roomId = rtCacheGet_('rtpvp_user_room_' + acc.nameKey, '');
+  let room = roomId ? rtCacheGet_('rtpvp_room_' + roomId, null) : null;
+  if (room && room.status === 'ACTIVE' && now >= room.turnDeadline) {
+    room = resolveRtTurn_(room, room.activeSide, 'TIMEOUT', '');
+  }
+  if (lobby[acc.nameKey]) {
+    lobby[acc.nameKey].lastSeen = now;
+    lobby[acc.nameKey].status = (room && room.status === 'ACTIVE') ? 'IN_BATTLE' : lobby[acc.nameKey].status;
+    rtCachePut_('rtpvp_lobby_v1', lobby, 120);
+  }
+
+  const invites = rtCacheGet_('rtpvp_invites_v1', []);
+  const myInvite = invites.find(function (inv) { return inv && inv.toKey === acc.nameKey && (now - inv.createdAt) < 60000; }) || null;
+  const myCode = rtCacheGet_('rtpvp_mycode_' + acc.nameKey, null);
+
+  return {
+    lobby: buildRtLobbyPayload_(),
+    room: room,
+    roomCode: (room && room.status === 'ACTIVE') ? null : myCode,
+    invite: myInvite,
+  };
+}
+
+function handleRtPvpEvent_(token, payload) {
+  const type = String(payload.type || '');
+  if (type === 'RTPVP_LOBBY_REQUEST' && !token) {
+    return { lobby: buildRtLobbyPayload_() };
+  }
+  if (!token) return { error: 'リアルタイム対戦にはログインが必要です。' };
+  const auth = requireAuth_(token);
+  if (!auth.ok) return { error: auth.error || 'ログインが必要です。' };
+  const acc = auth.account;
+  const now = Date.now();
+  const state = readHunterState_(acc.nameKey) || {};
+
+  // Update player presence
+  const lobby = pruneRtLobby_(rtCacheGet_('rtpvp_lobby_v1', {}));
+  lobby[acc.nameKey] = {
+    name: acc.name,
+    nameKey: acc.nameKey,
+    avatarUrl: acc.avatarUrl || '',
+    level: Math.max(1, Number(state.level) || 1),
+    hr: Math.max(1, Number(state.hr) || 1),
+    jobName: JOB_LABELS[String(state.currentJobId || 'WARRIOR')] || '戦士',
+    pvpPoints: typeof acc.pvpPoints === 'number' ? acc.pvpPoints : 1000,
+    status: (lobby[acc.nameKey] && lobby[acc.nameKey].status) || 'IDLE',
+    lastSeen: now,
+  };
+  rtCachePut_('rtpvp_lobby_v1', lobby, 120);
+
+  if (type === 'RTPVP_AUTH' || type === 'RTPVP_LOBBY_REQUEST') {
+    return handleRtPvpPoll_(token);
+  }
+
+  if (type === 'RTPVP_QUEUE_JOIN') {
+    let queue = rtCacheGet_('rtpvp_queue_v1', []).filter(function (q) { return q && q.nameKey !== acc.nameKey && (now - q.joinedAt) < 120000; });
+    if (queue.length > 0) {
+      const oppEntry = queue.shift();
+      rtCachePut_('rtpvp_queue_v1', queue, 180);
+      const accountsMap = readAccountsMap_();
+      const oppAcc = accountsMap[oppEntry.nameKey];
+      if (oppAcc) {
+        const oppState = readHunterState_(oppAcc.nameKey) || {};
+        const room = createRtRoom_(oppAcc, oppState, acc, state, null);
+        return { room: room, lobby: buildRtLobbyPayload_() };
+      }
+    }
+    queue.push({ nameKey: acc.nameKey, joinedAt: now });
+    rtCachePut_('rtpvp_queue_v1', queue, 180);
+    lobby[acc.nameKey].status = 'QUEUED';
+    rtCachePut_('rtpvp_lobby_v1', lobby, 120);
+    return { lobby: buildRtLobbyPayload_(), notice: 'マッチング待機中です…' };
+  }
+
+  if (type === 'RTPVP_QUEUE_LEAVE') {
+    const queue = rtCacheGet_('rtpvp_queue_v1', []).filter(function (q) { return q && q.nameKey !== acc.nameKey; });
+    rtCachePut_('rtpvp_queue_v1', queue, 180);
+    lobby[acc.nameKey].status = 'IDLE';
+    rtCachePut_('rtpvp_lobby_v1', lobby, 120);
+    return { lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_CREATE_ROOM') {
+    const codes = rtCacheGet_('rtpvp_codes_v1', {});
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    codes[code] = { hostKey: acc.nameKey, createdAt: now };
+    rtCachePut_('rtpvp_codes_v1', codes, 600);
+    rtCachePut_('rtpvp_mycode_' + acc.nameKey, code, 600);
+    return { roomCode: code, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_CANCEL_ROOM') {
+    const myCode = rtCacheGet_('rtpvp_mycode_' + acc.nameKey, null);
+    if (myCode) {
+      const codes = rtCacheGet_('rtpvp_codes_v1', {});
+      delete codes[myCode];
+      rtCachePut_('rtpvp_codes_v1', codes, 600);
+      rtCacheRemove_('rtpvp_mycode_' + acc.nameKey);
+    }
+    return { roomCode: null, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_JOIN_ROOM') {
+    const code = String(payload.code || '').trim();
+    const codes = rtCacheGet_('rtpvp_codes_v1', {});
+    const entry = codes[code];
+    if (!entry || entry.hostKey === acc.nameKey) return { error: '有効なルームコードが見つかりません。' };
+    delete codes[code];
+    rtCachePut_('rtpvp_codes_v1', codes, 600);
+    rtCacheRemove_('rtpvp_mycode_' + entry.hostKey);
+    const accountsMap = readAccountsMap_();
+    const hostAcc = accountsMap[entry.hostKey];
+    if (!hostAcc) return { error: 'ホストが見つかりません。' };
+    const hostState = readHunterState_(hostAcc.nameKey) || {};
+    const room = createRtRoom_(hostAcc, hostState, acc, state, code);
+    return { room: room, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_INVITE_SEND') {
+    const targetKey = normalizeName_(payload.targetNameKey || payload.targetName || '');
+    if (!targetKey || targetKey === acc.nameKey) return { error: '招待先が無効です。' };
+    const accountsMap = readAccountsMap_();
+    const targetAcc = accountsMap[targetKey];
+    if (!targetAcc) return { error: '相手が見つかりません。' };
+    const invites = rtCacheGet_('rtpvp_invites_v1', []).filter(function (i) { return i && (now - i.createdAt) < 60000; });
+    invites.push({
+      inviteId: 'inv_' + now + '_' + Utilities.getUuid().slice(0, 5),
+      fromName: acc.name,
+      fromKey: acc.nameKey,
+      fromPowerScore: computePowerScore_(state),
+      toKey: targetKey,
+      createdAt: now,
+    });
+    rtCachePut_('rtpvp_invites_v1', invites, 120);
+    return { notice: targetAcc.name + ' に挑戦状を送りました！', lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_INVITE_ACCEPT') {
+    const invId = String(payload.inviteId || '');
+    const invites = rtCacheGet_('rtpvp_invites_v1', []);
+    const idx = invites.findIndex(function (i) { return i && i.inviteId === invId && i.toKey === acc.nameKey; });
+    if (idx === -1) return { error: '挑戦状の有効期限が切れました。' };
+    const inv = invites.splice(idx, 1)[0];
+    rtCachePut_('rtpvp_invites_v1', invites, 120);
+    const accountsMap = readAccountsMap_();
+    const fromAcc = accountsMap[inv.fromKey];
+    if (!fromAcc) return { error: '対戦相手が見つかりません。' };
+    const fromState = readHunterState_(fromAcc.nameKey) || {};
+    const room = createRtRoom_(fromAcc, fromState, acc, state, null);
+    return { room: room, invite: null, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_INVITE_DECLINE') {
+    const invId = String(payload.inviteId || '');
+    const invites = rtCacheGet_('rtpvp_invites_v1', []).filter(function (i) { return i && i.inviteId !== invId; });
+    rtCachePut_('rtpvp_invites_v1', invites, 120);
+    return { invite: null, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_ACTION') {
+    const roomId = rtCacheGet_('rtpvp_user_room_' + acc.nameKey, '');
+    let room = roomId ? rtCacheGet_('rtpvp_room_' + roomId, null) : null;
+    if (!room || room.status !== 'ACTIVE') return { error: 'アクティブな対戦が見つかりません。' };
+    const mySide = room.fighterA.nameKey === acc.nameKey ? 'A' : 'B';
+    room = resolveRtTurn_(room, mySide, String(payload.actionType || 'ATTACK'), String(payload.skillId || ''));
+    return { room: room, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_SURRENDER') {
+    const roomId = rtCacheGet_('rtpvp_user_room_' + acc.nameKey, '');
+    let room = roomId ? rtCacheGet_('rtpvp_room_' + roomId, null) : null;
+    if (!room || room.status !== 'ACTIVE') return { error: 'アクティブな対戦が見つかりません。' };
+    const oppSide = room.fighterA.nameKey === acc.nameKey ? 'B' : 'A';
+    room = finalizeRtRoom_(room, oppSide, acc.name + ' が降参しました');
+    return { room: room, lobby: buildRtLobbyPayload_() };
+  }
+
+  if (type === 'RTPVP_LEAVE_ROOM') {
+    rtCacheRemove_('rtpvp_user_room_' + acc.nameKey);
+    return { room: null, lobby: buildRtLobbyPayload_() };
+  }
+
+  return { lobby: buildRtLobbyPayload_() };
 }
 
 // ==================== スプレッドシート初期化（Apps Scriptエディタから実行） ====================

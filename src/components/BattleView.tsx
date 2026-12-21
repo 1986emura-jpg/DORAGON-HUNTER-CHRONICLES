@@ -1353,27 +1353,68 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       {hunter.inventory.filter(i => i.type !== 'MATERIAL' && i.type !== 'UPGRADE_MAT' && i.type !== 'LIMIT_MAT' && i.type !== 'TICKET').map(item => (
                         <button
                           key={item.id}
-                          disabled={item.count <= 0}
+                          disabled={(Number(item.count) || 0) <= 0}
                           onClick={() => {
+                            const currentCount = Number(item.count) || 0;
+                            if (currentCount <= 0) return;
+                            if (item.type === 'BALL') {
+                              sound.playClick();
+                              addLog('スカウトボールはメインメニューの「スカウト」コマンドで使用できます！');
+                              setActionMenu('MAIN');
+                              return;
+                            }
                             const updatedInv = hunter.inventory.map(i =>
-                              i.id === item.id ? { ...i, count: i.count - 1 } : i
+                              i.id === item.id ? { ...i, count: Math.max(0, (Number(i.count) || 0) - 1) } : i
                             );
-                            if (item.id === 'item_herb' || item.id === 'item_great_herb' || item.id === 'item_elixir') {
-                              const heal = item.effectPower || 60;
-                              onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal), inventory: updatedInv });
+                            const isHealItem =
+                              item.type === 'HEAL' ||
+                              item.id === 'item_herb' ||
+                              item.id === 'item_great_herb' ||
+                              item.id === 'item_elixir' ||
+                              item.id === 'item_leaf' ||
+                              item.name.includes('やくそう') ||
+                              item.name.includes('回復薬') ||
+                              item.name.includes('特効薬') ||
+                              item.name.includes('せかいじゅ');
+
+                            if (isHealItem) {
+                              const curHp = Number(hunter.hp) || 0;
+                              const maxHp = Math.max(1, Number(hunter.maxHp) || 1);
+                              const rawPower =
+                                Number(item.effectPower) ||
+                                (item.id === 'item_leaf' || item.name.includes('せかいじゅ')
+                                  ? maxHp
+                                  : item.id === 'item_elixir' || item.name.includes('特効薬')
+                                  ? 400
+                                  : item.id === 'item_great_herb' || item.name.includes('上やくそう')
+                                  ? 180
+                                  : item.name.includes('グレート')
+                                  ? 120
+                                  : 60);
+                              const nextHp = Math.min(maxHp, curHp + rawPower);
+                              const healedAmount = Math.max(0, nextHp - curHp);
+                              const displayHeal = healedAmount > 0 ? healedAmount : rawPower;
+                              onUpdateHunter({ hp: nextHp, inventory: updatedInv });
                               sound.playMagic('heal');
-                              pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', item.name);
-                              setLastHunterDmg({ amount: heal, isHeal: true, label: item.name });
-                              addLog(`${item.name} を使用した！ HPが ${heal} 回復！`);
-                            } else if (item.id === 'item_steak') {
-                              onUpdateHunter({ tension: Math.min(100, (hunter.tension || 0) + 20), inventory: updatedInv });
+                              pushHunterPopup(`+${displayHeal.toLocaleString()}`, 'text-emerald-300', item.name);
+                              setLastHunterDmg({ amount: displayHeal, isHeal: true, label: item.name });
+                              addLog(`${item.name} を使用した！ HPが ${displayHeal.toLocaleString()} 回復！`);
+                            } else if (item.id === 'item_steak' || item.name.includes('こんがり肉')) {
+                              onUpdateHunter({ tension: Math.min(100, (Number(hunter.tension) || 0) + 20), inventory: updatedInv });
                               sound.playTension();
                               addLog(`こんがり肉を食べた！ テンションアップ！`);
-                            } else if (item.id === 'item_flash_bomb') {
+                            } else if (item.id === 'item_flash_bomb' || item.name.includes('閃光玉')) {
                               setIsBlinded(2);
                               onUpdateHunter({ inventory: updatedInv });
                               sound.playMagic('thunder');
                               addLog(`閃光玉を投げた！ まばゆい光でモンスターの目が眩んだ！`);
+                            } else if (item.type === 'BUFF') {
+                              onUpdateHunter({ tension: Math.min(100, (Number(hunter.tension) || 0) + 20), inventory: updatedInv });
+                              sound.playTension();
+                              addLog(`${item.name} を使用した！ 気合が高まった！`);
+                            } else {
+                              onUpdateHunter({ inventory: updatedInv });
+                              addLog(`${item.name} を使用した！`);
                             }
                             setActionMenu('MAIN');
                             executeTurnEnd(enemy.hp, enemy.parts || []);

@@ -23,6 +23,7 @@ import {
   Castle,
   MessageSquare,
   Swords,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { sound } from '../utils/audio';
 import { AccountInfo } from '../types/game';
@@ -46,7 +47,8 @@ export type NavTab =
   | 'chat'
   | 'ranking'
   | 'friends'
-  | 'gacha';
+  | 'gacha'
+  | 'sheets';
 
 interface HeaderProps {
   currentTab: NavTab;
@@ -122,6 +124,7 @@ export const Header: React.FC<HeaderProps> = ({
       badge: pendingFriendCount > 0 ? pendingFriendCount : undefined,
     },
     { id: 'gacha', label: '秘宝召喚', sub: '10連1,500・INF武具', icon: <Sparkles className="w-4 h-4 text-cyan-300" />, accent: 'text-cyan-200' },
+    { id: 'sheets', label: 'シート管理', sub: 'Googleスプレッドシート操作', icon: <FileSpreadsheet className="w-4 h-4 text-emerald-300" />, accent: 'text-emerald-200' },
   ];
 
   const totalNotif = (pendingFriendCount > 0 ? 1 : 0) + (hasUnclaimedLoginBonus ? 1 : 0);

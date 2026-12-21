@@ -75,7 +75,7 @@ export const SHOP_CATALOG: ShopProduct[] = [
     cost: 120,
     currency: 'GOLD',
     item: { id: 'item_scout_orb', name: 'スカウトオーブ', count: 1, type: 'BALL', effectPower: 30, description: 'モンスター捕獲成功率を大幅加算。', sellPrice: 60 },
-    description: '魔物を仲間に引き寄せる魔導球。スカウト率+30%。',
+    description: '魔物を仲間に引き寄せる魔導球。',
   },
   {
     id: 'shop_flash_bomb',

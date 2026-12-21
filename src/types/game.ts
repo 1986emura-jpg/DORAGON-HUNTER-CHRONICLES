@@ -356,6 +356,20 @@ export interface LeaderboardEntry {
   rewardGems: number;
 }
 
+export interface DungeonRankingEntry {
+  rank: number;
+  name: string;
+  avatarUrl?: string;
+  normalFloor: number;
+  uraFloor: number;
+  totalFloor: number;
+  level: number;
+  hr: number;
+  jobName: string;
+  powerScore: number;
+  updatedAt: number;
+}
+
 export interface FriendProfile {
   name: string;
   nameKey: string;

@@ -281,6 +281,36 @@ function buildTop50Ranking() {
   });
 }
 
+function buildDungeonRanking() {
+  const entries = Object.values(store.accounts)
+    .filter(a => a.hunterState)
+    .map(a => {
+      const s = a.hunterState;
+      const normalFloor = Math.max(1, Number(s.dungeonFloorReached) || 1);
+      const uraFloor = Math.max(1, Number(s.uraDungeonFloorReached) || 1);
+      const totalFloor = normalFloor + uraFloor;
+      return {
+        name: a.name,
+        avatarUrl: a.avatarUrl || '',
+        normalFloor,
+        uraFloor,
+        totalFloor,
+        level: Math.max(1, Number(s.level) || 1),
+        hr: Math.max(1, Number(s.hr) || 1),
+        jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+        powerScore: computeServerPowerScore(s),
+        updatedAt: a.updatedAt,
+      };
+    })
+    .sort((a, b) => b.totalFloor - a.totalFloor || b.uraFloor - a.uraFloor || b.normalFloor - a.normalFloor || b.powerScore - a.powerScore || b.updatedAt - a.updatedAt)
+    .slice(0, 50);
+
+  return entries.map((e, i) => ({
+    rank: i + 1,
+    ...e,
+  }));
+}
+
 interface PersistedStore {
   accounts: Record<string, AccountRecord>;
   messages: ChatMessage[];
@@ -906,6 +936,61 @@ app.post('/api/account/claim-release-bonus', requireAuth, (req: AuthedRequest, r
   });
 });
 
+app.post('/api/account/reroll-unique-skill', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (!account.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを読み込んでください。' });
+  }
+  const REROLL_COST = 50000;
+  const currentGold = Number(account.hunterState.gold) || 0;
+  if (currentGold < REROLL_COST) {
+    return res.status(400).json({ error: `ゴールドが不足しています（必要: ${REROLL_COST.toLocaleString()} G）。` });
+  }
+
+  const prevName = account.hunterState.equippedUniqueSkill?.name || '';
+  let rolled = rollRandomUniqueSkill();
+  for (let i = 0; i < 10 && prevName && rolled.name === prevName; i++) {
+    rolled = rollRandomUniqueSkill();
+  }
+
+  account.hunterState.gold = currentGold - REROLL_COST;
+  const owned = Array.isArray(account.hunterState.ownedUniqueSkills) ? account.hunterState.ownedUniqueSkills : [];
+  account.hunterState.ownedUniqueSkills = [...owned, rolled];
+  account.hunterState.equippedUniqueSkill = rolled;
+  account.updatedAt = Date.now();
+  saveStore();
+
+  if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rolled.rarity)) {
+    const blsMsg: ChatMessage = {
+      id: `bls_usk_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      senderName: '祝福の鐘',
+      senderHr: 99,
+      text: `✨ ${account.name} が [${rolled.rarity}] 固有スキル「${rolled.name}」を覚醒しました！`,
+      timestamp: Date.now(),
+      source: 'CHAT',
+      isSystem: true,
+      isBlessing: true,
+      room: 'BLESSING',
+    };
+    store.messages.push(blsMsg);
+    if (store.messages.length > 200) store.messages = store.messages.slice(-200);
+    saveStore();
+    broadcast({ type: 'NEW_CHAT_MESSAGE', payload: blsMsg });
+  }
+
+  broadcast({
+    type: 'LEADERBOARD_UPDATE',
+    payload: { ranking: buildTop50Ranking() },
+  });
+
+  res.json({
+    ok: true,
+    cost: REROLL_COST,
+    rolledUniqueSkill: rolled,
+    hunterState: account.hunterState,
+  });
+});
+
 // ==================== FRIEND ROUTES ====================
 
 app.get('/api/friends', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -1085,6 +1170,7 @@ app.get('/api/ranking', (_req: Request, res: Response) => {
     season: getRankingSeasonPayload(),
     pvpRanking: allPvp,
     pvpSeason: getPvpSeasonPayload(),
+    dungeonRanking: buildDungeonRanking(),
   });
 });
 

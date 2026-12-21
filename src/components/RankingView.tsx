@@ -11,9 +11,11 @@ import {
   Clock,
   Award,
   Swords,
+  Castle,
 } from 'lucide-react';
 import {
   AccountInfo,
+  DungeonRankingEntry,
   FriendsState,
   HunterState,
   LeaderboardEntry,
@@ -88,19 +90,24 @@ export const RankingView: React.FC<RankingViewProps> = ({
   onSendFriendRequest,
   onOpenFriends,
 }) => {
-  const [mode, setMode] = useState<'POWER' | 'PVP'>('POWER');
+  const [mode, setMode] = useState<'POWER' | 'PVP' | 'DUNGEON'>('POWER');
   const [season, setSeason] = useState<RankingSeasonInfo | null>(null);
   const [pvpRanking, setPvpRanking] = useState<PvpOpponent[]>([]);
   const [pvpSeason, setPvpSeason] = useState<PvpSeasonInfo | null>(null);
+  const [dungeonRanking, setDungeonRanking] = useState<DungeonRankingEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [requestingName, setRequestingName] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const myScore = calculatePowerScore(hunter);
+  const myNormalFloor = Math.max(1, Number(hunter.dungeonFloorReached) || 1);
+  const myUraFloor = Math.max(1, Number(hunter.uraDungeonFloorReached) || 1);
+  const myTotalFloor = myNormalFloor + myUraFloor;
   const myKey = account ? normalizeNameKey(account.name) : '';
   const myEntry = account ? ranking.find(r => normalizeNameKey(r.name) === myKey) : undefined;
   const myPvpIndex = account ? pvpRanking.findIndex(r => r.nameKey === myKey) : -1;
   const myPvpEntry = myPvpIndex >= 0 ? pvpRanking[myPvpIndex] : undefined;
+  const myDungeonEntry = account ? dungeonRanking.find(r => normalizeNameKey(r.name) === myKey) : undefined;
 
   const todayStr = getDailyKey();
   const isSettledPowerWinner = !!(
@@ -134,6 +141,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
       if (data.season) setSeason(data.season);
       if (Array.isArray(data.pvpRanking)) setPvpRanking(data.pvpRanking);
       if (data.pvpSeason) setPvpSeason(data.pvpSeason);
+      if (Array.isArray(data.dungeonRanking)) setDungeonRanking(data.dungeonRanking);
       if (notifyOk) showNotice('ok', '最新順位へ更新しました。');
     } catch {
       if (notifyOk) showNotice('err', 'ランキング取得に失敗しました。');
@@ -230,6 +238,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
     return { rank, entry, reward };
   });
 
+  const dungeonSlots50 = Array.from({ length: 50 }, (_, idx) => {
+    const rank = idx + 1;
+    const entry = dungeonRanking.find(e => e.rank === rank) || dungeonRanking[idx] || null;
+    return { rank, entry };
+  });
+
   const renderFriendButton = (targetName: string, compact = false) => {
     const targetKey = normalizeNameKey(targetName);
     if (account && targetKey === myKey) {
@@ -285,22 +299,22 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
   return (
     <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 py-6 space-y-5">
-      {/* Mode Switcher Tabs: 総合ランキング / PVPランキング */}
-      <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#0e0c09] border border-[#c9a44c]/40">
+      {/* Mode Switcher Tabs: 総合ランキング / PVPランキング / ダンジョン */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#0e0c09] border border-[#c9a44c]/40">
         <button
           type="button"
           onClick={() => {
             sound.playClick();
             setMode('POWER');
           }}
-          className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+          className={`py-2.5 px-2 sm:px-4 rounded-xl text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 transition-all ${
             mode === 'POWER'
               ? 'bg-gradient-to-b from-[#e5c874] to-[#b58d34] text-[#141008] shadow-lg'
               : 'text-stone-300 hover:bg-stone-900'
           }`}
         >
-          <Trophy className="w-4 h-4" />
-          <span>総合ランキング</span>
+          <Trophy className="w-4 h-4 shrink-0" />
+          <span className="truncate">総合</span>
         </button>
         <button
           type="button"
@@ -308,14 +322,29 @@ export const RankingView: React.FC<RankingViewProps> = ({
             sound.playClick();
             setMode('PVP');
           }}
-          className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+          className={`py-2.5 px-2 sm:px-4 rounded-xl text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 transition-all ${
             mode === 'PVP'
               ? 'bg-gradient-to-r from-rose-600 to-amber-500 text-white shadow-lg'
               : 'text-stone-300 hover:bg-stone-900'
           }`}
         >
-          <Swords className="w-4 h-4" />
-          <span>PVPランキング</span>
+          <Swords className="w-4 h-4 shrink-0" />
+          <span className="truncate">PVP</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setMode('DUNGEON');
+          }}
+          className={`py-2.5 px-2 sm:px-4 rounded-xl text-[11px] sm:text-sm font-black flex items-center justify-center gap-1.5 transition-all ${
+            mode === 'DUNGEON'
+              ? 'bg-gradient-to-r from-fuchsia-600 to-indigo-500 text-white shadow-lg'
+              : 'text-stone-300 hover:bg-stone-900'
+          }`}
+        >
+          <Castle className="w-4 h-4 shrink-0" />
+          <span className="truncate">ダンジョン</span>
         </button>
       </div>
 
@@ -440,7 +469,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
               })}
             </div>
           </div>
-        ) : (
+        ) : mode === 'PVP' ? (
           <div className="space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
               <div className="space-y-2">
@@ -524,6 +553,43 @@ export const RankingView: React.FC<RankingViewProps> = ({
               })}
             </div>
           </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-fuchsia-300">
+                  <Castle className="w-3.5 h-3.5" />
+                  <span>DUNGEON REACH RANKING · 表＋裏</span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-black font-serif tracking-wide royal-text-gold">
+                  ダンジョン到達ランキング（表＋裏）
+                </h1>
+                <p className="text-xs sm:text-sm text-stone-300 leading-relaxed max-w-xl">
+                  通常ダンジョン（表・最大100F）と裏ダンジョン（裏・最大100F）の<strong className="text-fuchsia-200">合計到達階層（最大200F）</strong>で競い合います。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div className="bg-[#0a0907]/90 border border-fuchsia-500/45 rounded-xl px-4 py-2 min-w-[190px]">
+                  <div className="text-[10px] tracking-[0.12em] text-fuchsia-300">YOUR REACH (表＋裏)</div>
+                  <div className="text-xl font-black font-mono text-[#f7ebd0] tabular-nums flex items-baseline gap-2">
+                    <span>{myTotalFloor} F</span>
+                    {myDungeonEntry && <span className="text-xs font-bold text-fuchsia-300">第{myDungeonEntry.rank}位</span>}
+                  </div>
+                  <div className="text-[11px] font-mono text-stone-400">
+                    表 {myNormalFloor}F ＋ 裏 {myUraFloor}F
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { sound.playClick(); fetchAllRanking(true); }}
+                  className="p-3 bg-[#110f0c] hover:bg-[#1c1812] border border-[#c9a44c]/40 rounded-xl text-[#dfbc67]"
+                  title="更新"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
@@ -553,11 +619,17 @@ export const RankingView: React.FC<RankingViewProps> = ({
           <div className="flex items-center gap-2">
             {mode === 'POWER' ? (
               <Trophy className="w-4 h-4 text-[#d4af57]" />
-            ) : (
+            ) : mode === 'PVP' ? (
               <Swords className="w-4 h-4 text-rose-400" />
+            ) : (
+              <Castle className="w-4 h-4 text-fuchsia-400" />
             )}
             <h2 className="text-sm font-black font-serif tracking-wider text-[#ebd494]">
-              {mode === 'POWER' ? '総合序列一覧（1位〜50位）' : 'PVP序列一覧（1位〜50位）'}
+              {mode === 'POWER'
+                ? '総合序列一覧（1位〜50位）'
+                : mode === 'PVP'
+                ? 'PVP序列一覧（1位〜50位）'
+                : 'ダンジョン到達一覧（表＋裏・1位〜50位）'}
             </h2>
           </div>
         </div>
@@ -624,7 +696,8 @@ export const RankingView: React.FC<RankingViewProps> = ({
                   </div>
                 );
               })
-            : pvpSlots50.map(({ rank, entry, reward }) => {
+            : mode === 'PVP'
+            ? pvpSlots50.map(({ rank, entry, reward }) => {
                 const isMine = !!(entry && account && entry.nameKey === myKey);
                 const isTop1 = rank === 1;
                 const isTop2 = rank === 2;
@@ -671,6 +744,63 @@ export const RankingView: React.FC<RankingViewProps> = ({
                             <DragonGemIcon className="w-3.5 h-3.5" />
                             <span>{reward.gems.toLocaleString()}</span>
                           </div>
+                        </div>
+                        {entry && renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            : dungeonSlots50.map(({ rank, entry }) => {
+                const isMine = !!(entry && account && normalizeNameKey(entry.name) === myKey);
+                const isTop1 = rank === 1;
+                const isTop2 = rank === 2;
+                const isTop3 = rank === 3;
+                const cardClass = isTop1
+                  ? 'royal-rank-1 rounded-2xl p-4'
+                  : isTop2
+                  ? 'royal-rank-2 rounded-2xl p-3.5'
+                  : isTop3
+                  ? 'royal-rank-3 rounded-2xl p-3.5'
+                  : rank <= 10
+                  ? 'royal-rank-row-top10 rounded-xl px-3.5 py-3'
+                  : 'royal-rank-row rounded-xl px-3.5 py-2.5';
+                return (
+                  <div
+                    key={rank}
+                    className={`${cardClass} ${isMine ? 'ring-1 ring-fuchsia-400' : ''}`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl font-serif font-black flex items-center justify-center shrink-0 bg-stone-950 border border-fuchsia-500/40 text-fuchsia-200">
+                          {isTop1 ? <Crown className="w-4 h-4 text-[#f5df9e]" /> : rank}
+                        </div>
+                        {entry ? (
+                          <>
+                            <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
+                            <div className="min-w-0">
+                              <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
+                              <div className="text-[11px] text-stone-400 font-mono">
+                                {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="text-xs font-bold text-stone-500">空席</div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                        <div className="text-right font-mono tabular-nums">
+                          <div className="font-black text-base text-fuchsia-200">
+                            {entry ? `合計 ${entry.totalFloor}F` : '—'}
+                          </div>
+                          {entry && (
+                            <div className="text-[11px] text-stone-300 mt-0.5">
+                              表 <span className="text-amber-300 font-bold">{entry.normalFloor}F</span>
+                              <span className="mx-1 text-stone-500">＋</span>
+                              裏 <span className="text-rose-300 font-bold">{entry.uraFloor}F</span>
+                            </div>
+                          )}
                         </div>
                         {entry && renderFriendButton(entry.name, !isTop1 && !isTop2 && !isTop3)}
                       </div>

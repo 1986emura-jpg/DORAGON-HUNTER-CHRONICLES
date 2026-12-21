@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine } from 'lucide-react';
+import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine, RefreshCw } from 'lucide-react';
 import { HunterState, Weapon, Armor, Skill, Monster, TacticMode, UniqueSkill, Rarity } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { SwordVisual } from './SwordVisual';
@@ -8,6 +8,7 @@ import { SynthesisView } from './SynthesisView';
 import { MonsterEquipModal } from './MonsterEquipModal';
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
+import { rollRandomUniqueSkill } from '../data/uniqueSkillsData';
 import { sound } from '../utils/audio';
 
 export type LoadoutTab = 'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
@@ -16,11 +17,14 @@ interface LoadoutViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
   initialTab?: LoadoutTab;
+  sessionToken?: string | null;
+  onSyncServerState?: (nextState: HunterState) => void;
+  onUniqueSkillRevealed?: (skill: UniqueSkill) => void;
 }
 
 type DragPayload = { kind: 'WEAPON'; id: string } | { kind: 'ARMOR'; id: string };
 
-export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter, initialTab }) => {
+export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter, initialTab, sessionToken, onSyncServerState, onUniqueSkillRevealed }) => {
   const [activeTab, setActiveTab] = useState<LoadoutTab>(initialTab || 'EQUIP');
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
@@ -32,6 +36,8 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
   const [dragging, setDragging] = useState<DragPayload | null>(null);
   const [overSlot, setOverSlot] = useState<'WEAPON' | 'SUB_WEAPON' | 'ARMOR' | null>(null);
   const [equipModalMonster, setEquipModalMonster] = useState<Monster | null>(null);
+  const [rerollConfirm, setRerollConfirm] = useState(false);
+  const [rerolling, setRerolling] = useState(false);
 
   const selectedWeapon = hunter.ownedWeapons.find(w => w.id === selectedWeaponId) || hunter.equippedWeapon;
   const selectedArmor = hunter.ownedArmors.find(a => a.id === selectedArmorId) || hunter.equippedArmor;
@@ -971,6 +977,55 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
           onUpdateHunter({ equippedUniqueSkill: null });
           notify('固有スキルを外しました。');
         };
+        const REROLL_COST = 50000;
+        const canAffordReroll = (Number(hunter.gold) || 0) >= REROLL_COST;
+        const handleRerollUnique = async () => {
+          if (rerolling || !canAffordReroll) {
+            notify(`ゴールドが不足しています（必要: ${REROLL_COST.toLocaleString()} G）。`);
+            return;
+          }
+          setRerolling(true);
+          try {
+            if (sessionToken) {
+              const res = await fetch('/api/account/reroll-unique-skill', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${sessionToken}` },
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                notify(data.error || '固有スキルの変更に失敗しました。');
+                return;
+              }
+              if (data.hunterState && onSyncServerState) {
+                onSyncServerState(data.hunterState);
+              }
+              const rolled = data.rolledUniqueSkill as UniqueSkill;
+              sound.playFanfare();
+              setRerollConfirm(false);
+              notify(`固有スキルを「${rolled.name} (${rolled.rarity === 'INFINITY' ? 'INF' : rolled.rarity})」に変更しました！`);
+              if (onUniqueSkillRevealed && rolled) onUniqueSkillRevealed(rolled);
+            } else {
+              const prevName = equippedUnique?.name || '';
+              let rolled = rollRandomUniqueSkill();
+              for (let i = 0; i < 10 && prevName && rolled.name === prevName; i++) {
+                rolled = rollRandomUniqueSkill();
+              }
+              onUpdateHunter({
+                gold: (Number(hunter.gold) || 0) - REROLL_COST,
+                ownedUniqueSkills: [...ownedUnique, rolled],
+                equippedUniqueSkill: rolled,
+              });
+              sound.playFanfare();
+              setRerollConfirm(false);
+              notify(`固有スキルを「${rolled.name} (${rolled.rarity === 'INFINITY' ? 'INF' : rolled.rarity})」に変更しました！`);
+              if (onUniqueSkillRevealed) onUniqueSkillRevealed(rolled);
+            }
+          } catch {
+            notify('サーバー通信に失敗しました。');
+          } finally {
+            setRerolling(false);
+          }
+        };
         return (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -980,13 +1035,56 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                   <span>固有スキル装備（全200種・N〜INF）</span>
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  アカウント作成時に運で授与される特別なスキルです。マーケットで他のプレイヤーと売買することもできます。
+                  アカウント作成時の授与や、50,000 Gで新しい固有スキルへ変更できます。
                 </p>
               </div>
-              <div className="text-[11px] font-mono text-amber-300 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-lg shrink-0">
-                所持: {ownedUnique.length}個
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <div className="text-[11px] font-mono text-amber-300 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-lg">
+                  所持: {ownedUnique.length}個
+                </div>
+                <button
+                  type="button"
+                  disabled={rerolling || !canAffordReroll}
+                  onClick={() => {
+                    sound.playClick();
+                    setRerollConfirm(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black bg-gradient-to-b from-[#e5c874] to-[#b58d34] hover:from-[#f0d88d] hover:to-[#c59b3e] disabled:opacity-40 text-[#141008] border border-[#f5e4b2]"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${rerolling ? 'animate-spin' : ''}`} />
+                  <span>50,000 Gで変更</span>
+                </button>
               </div>
             </div>
+
+            {rerollConfirm && (
+              <div className="p-3.5 rounded-xl bg-amber-950/35 border border-amber-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 text-amber-100">
+                  <GoldCoinIcon className="w-4 h-4 shrink-0" />
+                  <span>
+                    <strong>50,000 G</strong> を消費して新しい固有スキルを抽選・装備します（元のスキルは所持一覧に残ります）。よろしいですか？
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={rerolling || !canAffordReroll}
+                    onClick={handleRerollUnique}
+                    className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-black"
+                  >
+                    {rerolling ? '抽選中…' : '変更を実行'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rerolling}
+                    onClick={() => setRerollConfirm(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Active Unique Skill Slot */}
             <div className={`p-4 rounded-xl border ${

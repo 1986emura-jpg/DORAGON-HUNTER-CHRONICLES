@@ -1,6 +1,26 @@
 import { Quest } from '../types/game';
 import { MONSTERS_DATABASE, BOARD_EXPANSION_MONSTERS, OMEGA_CHRONICLE_BOSS } from './monstersData';
 
+export function computeRecommendedHr(m: { maxHp: number; atk: number; def: number }): number {
+  const hp = Math.max(1, Number(m.maxHp) || 20);
+  const atk = Math.max(1, Number(m.atk) || 4);
+  const def = Math.max(0, Number(m.def) || 1);
+
+  for (let h = 1; h <= 250; h++) {
+    const pHp = 45 + (h - 1) * 20 + Math.floor((h - 1) * (h - 1) * 0.28);
+    const pAtk = 10 + (h - 1) * 9 + Math.floor((h - 1) * (h - 1) * 0.24);
+    const pDef = 6 + (h - 1) * 6 + Math.floor((h - 1) * (h - 1) * 0.14);
+
+    const enemyDmgPerTurn = Math.max(1, atk - pDef * 0.5);
+    const playerDmgPerTurn = Math.max(1, pAtk - def * 0.4);
+
+    if (pHp / enemyDmgPerTurn >= 5 && hp / playerDmgPerTurn <= 12) {
+      return h;
+    }
+  }
+  return 250;
+}
+
 export function generateQuests(): Quest[] {
   const quests: Quest[] = [];
 
@@ -19,7 +39,7 @@ export function generateQuests(): Quest[] {
     rewardExp: 80000,
     rewardGems: 5000,
     difficultyStars: 99,
-    recommendedHr: 99,
+    recommendedHr: computeRecommendedHr(OMEGA_CHRONICLE_BOSS),
   });
 
   // 1. Novice Quests (★1 駆け出し・Nランク雑魚狩り - 15 quests)
@@ -39,7 +59,7 @@ export function generateQuests(): Quest[] {
       rewardExp: 20 + i * 5,
       rewardGems: 25,
       difficultyStars: 1,
-      recommendedHr: 1,
+      recommendedHr: computeRecommendedHr(monster),
     });
   });
 
@@ -61,7 +81,7 @@ export function generateQuests(): Quest[] {
       rewardExp: 80 + i * 20,
       rewardGems: 50,
       difficultyStars: stars,
-      recommendedHr: 2 + Math.floor(i / 5),
+      recommendedHr: computeRecommendedHr(monster),
     });
   });
 
@@ -83,7 +103,7 @@ export function generateQuests(): Quest[] {
       rewardExp: 350 + i * 50,
       rewardGems: 100,
       difficultyStars: stars,
-      recommendedHr: 6 + Math.floor(i / 3),
+      recommendedHr: computeRecommendedHr(monster),
     });
   });
 
@@ -105,7 +125,7 @@ export function generateQuests(): Quest[] {
       rewardExp: 1500 + i * 180,
       rewardGems: 200,
       difficultyStars: stars,
-      recommendedHr: 16 + Math.floor(i / 2),
+      recommendedHr: computeRecommendedHr(monster),
     });
   });
 
@@ -128,7 +148,7 @@ export function generateQuests(): Quest[] {
       rewardExp: 6000 + i * 800,
       rewardGems: isGodPlus ? 1200 : 600,
       difficultyStars: stars,
-      recommendedHr: 30 + i * 2,
+      recommendedHr: computeRecommendedHr(monster),
     });
   });
 
@@ -170,7 +190,7 @@ export function generateQuests(): Quest[] {
       rewardExp: 60 + i * 95,
       rewardGems: 35 + Math.floor(i / 5) * 35,
       difficultyStars: stars,
-      recommendedHr: Math.max(1, Math.floor(i * 0.7) + 1),
+      recommendedHr: computeRecommendedHr(monster),
     });
   });
 
