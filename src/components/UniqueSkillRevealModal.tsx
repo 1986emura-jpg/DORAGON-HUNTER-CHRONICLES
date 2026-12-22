@@ -9,6 +9,9 @@ interface UniqueSkillRevealModalProps {
 
 const RARITY_STYLE: Record<Rarity, string> = {
   INFINITY: 'rarity-inf-badge',
+  ULTIMATE: 'rarity-ultimate-badge',
+  UNIVERSE: 'rarity-universe-badge',
+  EARTH: 'rarity-earth-badge',
   'GOD+': 'from-amber-300 via-rose-400 to-yellow-200 text-slate-950 border-amber-200',
   GOD: 'from-amber-400 to-yellow-200 text-slate-950 border-amber-300',
   SEC: 'from-cyan-400 to-indigo-400 text-slate-950 border-cyan-200',

@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner-only metadata for a player's lightweight Firestore cloud save.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable)."
+        },
+        "hunterName": {
+          "type": "string",
+          "description": "Display name of the linked hunter character."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Hunter level snapshot."
+        },
+        "hr": {
+          "type": "integer",
+          "description": "Hunter rank snapshot."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Split-save schema version."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud profile was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest save update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "hunterName",
+        "level",
+        "hr",
+        "version",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavePart": {
+      "title": "SavePart",
+      "description": "Bounded native-Map chunk of a player's HunterState (core, weapons, armors, skills, monsters, inventory, cooking) so only changed parts are written.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable)."
+        },
+        "partId": {
+          "type": "string",
+          "enum": [
+            "core",
+            "weapons",
+            "armors",
+            "skills",
+            "monsters",
+            "inventory",
+            "cooking"
+          ],
+          "description": "Fixed save partition identifier matching document ID (immutable)."
+        },
+        "hash": {
+          "type": "string",
+          "description": "Short content hash used to skip unchanged writes."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Number of entries contained in this partition."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured native-Map data for this save partition (no serialized JSON strings or binary blobs)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this partition was first created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update to this partition."
+        }
+      },
+      "required": [
+        "ownerId",
+        "partId",
+        "hash",
+        "itemCount",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Public immutable real-time chat message synced via Firestore onSnapshot for ultra-low-latency rooms.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Message ID matching document ID."
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the message author (immutable)."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the hunter."
+        },
+        "senderHr": {
+          "type": "integer",
+          "description": "Hunter rank snapshot."
+        },
+        "text": {
+          "type": "string",
+          "description": "Chat message body."
+        },
+        "room": {
+          "type": "string",
+          "enum": ["ALL", "TALK", "GUIDE", "FARM", "BLESSING"],
+          "description": "Room identifier."
+        },
+        "timestamp": {
+          "type": "integer",
+          "description": "Client epoch millisecond timestamp for display ordering."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Public visibility marker (always true)."
+        },
+        "isBlessing": {
+          "type": "boolean",
+          "description": "Whether message is a blessing broadcast."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (immutable)."
+        }
+      },
+      "required": [
+        "id",
+        "authorUid",
+        "senderName",
+        "senderHr",
+        "text",
+        "room",
+        "timestamp",
+        "isPublic",
+        "isBlessing",
+        "createdAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "google.com"
+    ]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private owner-only metadata record for split cloud saves."
+    },
+    "/users/{userId}/saveParts/{partId}": {
+      "schema": {
+        "$ref": "#/entities/SavePart"
+      },
+      "description": "Owner-only split save partitions keeping every document well under 1 MB."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/ChatMessage"
+      },
+      "description": "Public signed-in read, verified author create, immutable real-time chat room messages."
+    }
+  }
+}

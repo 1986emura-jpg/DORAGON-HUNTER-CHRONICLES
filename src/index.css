@@ -147,6 +147,49 @@
   color: transparent;
 }
 
+/* EARTH Rarity (GOD+ < EARTH < UNIVERSE < ULTIMATE < INFINITY) */
+.rarity-earth-badge {
+  background: linear-gradient(125deg, #052e16 0%, #15803d 48%, #a16207 100%);
+  color: #ecfdf5;
+  border: 1px solid rgba(110, 231, 183, 0.85);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45);
+}
+.rarity-earth-card {
+  background: radial-gradient(ellipse at top left, rgba(16, 185, 129, 0.2) 0%, transparent 55%), linear-gradient(160deg, #061b12 0%, #09130f 55%, #1c1508 100%);
+  border: 1.5px solid rgba(52, 211, 153, 0.72);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.22);
+}
+
+/* UNIVERSE Rarity */
+.rarity-universe-badge {
+  background: linear-gradient(125deg, #0f172a 0%, #312e81 42%, #0284c7 80%, #c084fc 100%);
+  background-size: 220% 220%;
+  animation: infinityShimmer 4.5s ease-in-out infinite;
+  color: #f0f9ff;
+  border: 1px solid rgba(147, 197, 253, 0.9);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+.rarity-universe-card {
+  background: radial-gradient(ellipse at top right, rgba(99, 102, 241, 0.25) 0%, transparent 55%), linear-gradient(160deg, #050819 0%, #0d1033 55%, #150b2b 100%);
+  border: 1.5px solid rgba(129, 140, 248, 0.78);
+  box-shadow: 0 0 22px rgba(99, 102, 241, 0.28);
+}
+
+/* ULTIMATE Rarity */
+.rarity-ultimate-badge {
+  background: linear-gradient(125deg, #450a0a 0%, #b91c1c 38%, #d97706 72%, #fef08a 100%);
+  background-size: 220% 220%;
+  animation: infinityShimmer 3.8s ease-in-out infinite;
+  color: #fff7ed;
+  border: 1px solid rgba(253, 224, 71, 0.9);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+}
+.rarity-ultimate-card {
+  background: radial-gradient(ellipse at top left, rgba(244, 63, 94, 0.24) 0%, transparent 55%), linear-gradient(160deg, #1d0609 0%, #120806 55%, #241705 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.8);
+  box-shadow: 0 0 24px rgba(244, 63, 94, 0.28), 0 0 18px rgba(251, 191, 36, 0.2);
+}
+
 @keyframes goldPulse {
   0%, 100% {
     box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);

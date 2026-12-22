@@ -46,8 +46,8 @@ export const FloatingMiniChat: React.FC<FloatingMiniChatProps> = ({
     .filter(m => {
       const isBlessingMsg = m.room === 'BLESSING' || Boolean(m.isBlessing);
       if (room === 'BLESSING') return isBlessingMsg;
-      if (room === 'ALL') return !isBlessingMsg;
-      return (m.room || 'ALL') === room || (m.isSystem && !isBlessingMsg);
+      if (isBlessingMsg) return false;
+      return (m.room || 'ALL') === room || Boolean(m.isSystem);
     })
     .slice(-35);
 

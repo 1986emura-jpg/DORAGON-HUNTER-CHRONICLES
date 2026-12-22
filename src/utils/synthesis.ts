@@ -1,6 +1,6 @@
 import { Weapon, Armor, Skill, Rarity } from '../types/game';
 
-const RARITY_ORDER: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+const RARITY_ORDER: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
 
 function pickHigherRarity(a: Rarity, b: Rarity): Rarity {
   return RARITY_ORDER.indexOf(a) >= RARITY_ORDER.indexOf(b) ? a : b;

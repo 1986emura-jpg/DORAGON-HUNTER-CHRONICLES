@@ -202,9 +202,12 @@
   "friendRequests": [],
   "pvpLogs": [],
   "rankingSeason": {
-    "seasonId": "S1_2026-12-20",
-    "startedAt": 1797768524621,
-    "endsAt": 1798373324621,
+    "seasonId": "D1_2026-12-22",
+    "startedAt": 1797944996346,
+    "endsAt": 1797951600000,
+    "baselines": {
+      "あか": 121
+    },
     "settledWinner": null
   },
   "pvpSeason": {
@@ -215,5 +218,21 @@
     "settledAt": null
   },
   "guilds": [],
-  "guildBattleLogs": []
+  "guildBattleLogs": [],
+  "mail": {},
+  "arenaBets": {},
+  "lastArenaRound": null,
+  "worldRaid": {
+    "cycleId": 749143,
+    "bossName": "蒼雷天帝・テンペストゼノ",
+    "bossTitle": "全ハンター協力レイド · 雷鳴災厄（防御貫通500 / DEF 5,000）",
+    "bossElement": "THUNDER",
+    "hp": 10000000,
+    "maxHp": 10000000,
+    "defeated": false,
+    "defeatedAt": null,
+    "contributors": {},
+    "claimedKeys": [],
+    "lastRoundWinner": null
+  }
 }

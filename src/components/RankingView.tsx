@@ -27,6 +27,7 @@ import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { AvatarImage } from './AvatarImage';
 import { PlayerProfileModal } from './PlayerProfileModal';
 import { calculatePowerScore } from '../data/jobsData';
+import { getTitleById } from '../data/titlesData';
 import { getDailyKey } from '../utils/dateKey';
 import { sound } from '../utils/audio';
 
@@ -389,17 +390,17 @@ export const RankingView: React.FC<RankingViewProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-[#c9a44c]">
                   <Crown className="w-3.5 h-3.5" />
-                  <span>ROYAL RANKING · 1週間決算</span>
+                  <span>CUMULATIVE RANKING · 討伐数×10 ＋ HR×100</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black font-serif tracking-wide royal-text-gold">
-                  竜都覇者ランキング（総合）
+                  竜都総合ランキング（累計PT）
                 </h1>
                 <p className="text-xs sm:text-sm text-stone-300 leading-relaxed max-w-xl">
-                  第1位報酬は<strong className="text-[#f5df9e]">1週間経過後の決算時にその時点の1位のみ</strong>受取可能。
+                  ポイントは <strong className="text-[#f5df9e]">討伐数 × 10 ＋ HR × 100</strong> の合計！リセットなしで純粋なやり込みを競います。
                   {season && (
                     <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/70 border border-[#c9a44c]/40 font-mono text-[11px] text-[#f5df9e]">
                       <Clock className="w-3 h-3" />
-                      決算まで {formatCountdown(season.remainingMs)}
+                      1位決算まで {formatCountdown(season.remainingMs)}
                     </span>
                   )}
                 </p>
@@ -407,7 +408,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <div className="bg-[#0a0907]/90 border border-[#c9a44c]/40 rounded-xl px-4 py-2 min-w-[155px]">
-                  <div className="text-[10px] tracking-[0.12em] text-[#c9a44c]">YOUR SCORE</div>
+                  <div className="text-[10px] tracking-[0.12em] text-[#c9a44c]">YOUR PT</div>
                   <div className="text-xl font-black font-mono text-[#f7ebd0] tabular-nums flex items-baseline gap-2">
                     <span>{myScore.toLocaleString()}</span>
                     {myEntry && <span className="text-xs font-bold text-[#d4af57]">第{myEntry.rank}位</span>}
@@ -432,9 +433,9 @@ export const RankingView: React.FC<RankingViewProps> = ({
                     {!account
                       ? 'ログインして受取'
                       : isSettledPowerWinner
-                      ? '先週1位報酬を受け取る！'
+                      ? '週間1位報酬を受け取る！'
                       : isRank1
-                      ? `1週間決算待ち`
+                      ? `1位決算待ち`
                       : alreadyClaimedDaily
                       ? '本日受取済'
                       : myEntry
@@ -469,7 +470,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               {[
-                { rank: 1, label: '第1位 (1週間後)', border: 'border-[#d4af57]/80 bg-[#1a150c]', titleColor: 'text-[#f6e3aa]' },
+                { rank: 1, label: '第1位 (週間決算)', border: 'border-[#d4af57]/80 bg-[#1a150c]', titleColor: 'text-[#f6e3aa]' },
                 { rank: 2, label: '第2位 (毎日)', border: 'border-slate-400/50 bg-[#14161a]', titleColor: 'text-slate-200' },
                 { rank: 3, label: '第3位 (毎日)', border: 'border-[#b57a49]/60 bg-[#18120e]', titleColor: 'text-[#e3b58e]' },
                 { rank: 4, label: '4〜10位 (毎日)', border: 'border-[#c9a44c]/30 bg-[#12100d]', titleColor: 'text-[#dfbc67]' },
@@ -692,6 +693,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <>
                             <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
                             <div className="min-w-0">
+                              {(entry.equippedTitleName || entry.equippedTitleId) && (
+                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-amber-950/70 border border-[#d4af57]/55 text-[#f5df9e] truncate max-w-[210px]">
+                                  <span className="material-symbols-outlined text-[11px] leading-none">military_tech</span>
+                                  <span className="truncate">{entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name}</span>
+                                </div>
+                              )}
                               <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
@@ -765,6 +772,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <>
                             <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
                             <div className="min-w-0">
+                              {(entry.equippedTitleName || entry.equippedTitleId) && (
+                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-rose-950/70 border border-rose-400/50 text-rose-200 truncate max-w-[210px]">
+                                  <span className="material-symbols-outlined text-[11px] leading-none">military_tech</span>
+                                  <span className="truncate">{entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name}</span>
+                                </div>
+                              )}
                               <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · {entry.pvpWins}勝 {entry.pvpLosses}敗
@@ -831,6 +844,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <>
                             <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
                             <div className="min-w-0">
+                              {(entry.equippedTitleName || entry.equippedTitleId) && (
+                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-fuchsia-950/70 border border-fuchsia-400/50 text-fuchsia-200 truncate max-w-[210px]">
+                                  <span className="material-symbols-outlined text-[11px] leading-none">military_tech</span>
+                                  <span className="truncate">{entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name}</span>
+                                </div>
+                              )}
                               <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
@@ -851,6 +870,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                               表 <span className="text-amber-300 font-bold">{entry.normalFloor}F</span>
                               <span className="mx-1 text-stone-500">＋</span>
                               裏 <span className="text-rose-300 font-bold">{entry.uraFloor}F</span>
+                              {(entry.dangerFloor || 1) > 1 && (
+                                <>
+                                  <span className="mx-1 text-stone-500">＋</span>
+                                  危 <span className="text-red-300 font-bold">{entry.dangerFloor}F</span>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>

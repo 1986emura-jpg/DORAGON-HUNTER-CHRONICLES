@@ -27,6 +27,7 @@ const CAT_LABELS: Record<'ALL' | TitleDefinition['category'], string> = {
   LEVEL: 'レベル',
   RANKING: 'ランキング',
   COOKING: '料理',
+  CASINO: 'カジノ',
 };
 
 export const TitlesModal: React.FC<TitlesModalProps> = ({ hunter, onClose, onEquipTitle }) => {

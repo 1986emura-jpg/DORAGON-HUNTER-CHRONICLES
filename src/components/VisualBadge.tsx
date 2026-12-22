@@ -58,6 +58,24 @@ export const VisualBadge: React.FC<VisualBadgeProps> = ({
           tag: 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950 font-black tracking-wider',
           label: 'INF',
         };
+      case 'ULTIMATE':
+        return {
+          borderRing: 'ring-2 ring-amber-300 shadow-xl shadow-rose-500/45',
+          tag: 'rarity-ultimate-badge font-black tracking-wider',
+          label: 'ULT',
+        };
+      case 'UNIVERSE':
+        return {
+          borderRing: 'ring-2 ring-indigo-300 shadow-xl shadow-sky-500/40',
+          tag: 'rarity-universe-badge font-black tracking-wider',
+          label: 'UNI',
+        };
+      case 'EARTH':
+        return {
+          borderRing: 'ring-2 ring-emerald-300 shadow-lg shadow-emerald-500/40',
+          tag: 'rarity-earth-badge font-black tracking-wider',
+          label: 'EARTH',
+        };
       case 'GOD+':
         return {
           borderRing: 'ring-2 ring-rose-400 shadow-xl shadow-rose-500/40',

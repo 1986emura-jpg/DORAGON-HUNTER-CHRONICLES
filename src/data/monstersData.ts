@@ -90,9 +90,11 @@ export function getMonsterSkills(species: string, element: ElementType, rarity: 
       skills.push(mela);
     }
 
-    if (rarity === 'GOD+' || rarity === 'GOD') {
-      const godSkill = ALL_SKILLS.find(s => s.rarity === 'GOD+' || s.rarity === 'GOD')!;
-      skills.unshift(godSkill);
+    if (rarity === 'INFINITY' || rarity === 'ULTIMATE' || rarity === 'UNIVERSE' || rarity === 'EARTH' || rarity === 'GOD+' || rarity === 'GOD') {
+      const topSkill =
+        ALL_SKILLS.find(s => s.rarity === rarity) ||
+        ALL_SKILLS.find(s => s.rarity === 'INFINITY' || s.rarity === 'GOD+' || s.rarity === 'GOD')!;
+      skills.unshift(topSkill);
     } else if (rarity === 'LR' || rarity === 'SEC') {
       const fatalis = ALL_SKILLS.find(s => s.id === 'sk_lr_fatalis_inferno') || ALL_SKILLS.find(s => s.id === 'sk_lr_dragon_burst')!;
       skills.unshift(fatalis);
@@ -134,21 +136,21 @@ export function getMonsterSkills(species: string, element: ElementType, rarity: 
 
 // 1. Initial 15 N-Rank "クソ雑魚" Starting Monsters (for beginner progression)
 const NOVICE_N_MONSTERS = [
-  { name: 'クソ雑魚スライム', title: '路傍の最弱ゲル生物 (Weak Slime)', species: 'スライム系', element: 'WATER' as ElementType, hp: 28, atk: 5, def: 2, spd: 3, icon: 'water_drop' },
-  { name: '毛玉ネズミ', title: '草むらに潜む小齧歯 (Furry Mouse)', species: '牙獣種', element: 'NONE' as ElementType, hp: 32, atk: 6, def: 3, spd: 7, icon: 'pets' },
-  { name: 'よたよた草トカゲ', title: '足元を這う無害な小蜥蜴 (Grass Lizard)', species: 'ドラゴン系', element: 'NONE' as ElementType, hp: 36, atk: 7, def: 4, spd: 4, icon: 'eco' },
-  { name: '弱小バット', title: '昼間にふらつく小蝙蝠 (Tiny Bat)', species: '鳥竜種', element: 'DARK' as ElementType, hp: 26, atk: 6, def: 2, spd: 8, icon: 'flutter_dash' },
-  { name: 'ぬめぬめミミズ', title: '土中の鈍足小虫 (Slime Worm)', species: 'スライム系', element: 'WATER' as ElementType, hp: 40, atk: 4, def: 5, spd: 2, icon: 'water_drop' },
-  { name: '迷子のひよこ鳥', title: '巣から落ちた小鳥 (Lost Chick)', species: '鳥竜種', element: 'NONE' as ElementType, hp: 30, atk: 5, def: 3, spd: 6, icon: 'flutter_dash' },
-  { name: 'モグラ小僧', title: '砂山を掘る小動物 (Mole Kid)', species: '牙獣種', element: 'NONE' as ElementType, hp: 38, atk: 8, def: 5, spd: 4, icon: 'pets' },
-  { name: 'ヒョロヒョロきのこ', title: '胞子をまき散らす菌類 (Fungus)', species: '物質系', element: 'WATER' as ElementType, hp: 34, atk: 6, def: 4, spd: 3, icon: 'spa' },
-  { name: '錆びた小カニ', title: '水たまりに棲む甲殻小ガニ (Tiny Crab)', species: '海竜種', element: 'WATER' as ElementType, hp: 40, atk: 7, def: 7, spd: 3, icon: 'tsunami' },
-  { name: 'プヨプヨくらげ', title: '波打ち際を漂う小クラゲ (Puyo Jelly)', species: 'スライム系', element: 'WATER' as ElementType, hp: 32, atk: 5, def: 3, spd: 5, icon: 'water_drop' },
-  { name: 'ノロマなカタツムリ', title: '殻にこもる弱小軟体 (Slow Snail)', species: '物質系', element: 'WATER' as ElementType, hp: 42, atk: 4, def: 8, spd: 1, icon: 'eco' },
-  { name: 'ピョンピョン蛙', title: '小川で跳ねる小蛙 (Jumping Frog)', species: '海竜種', element: 'WATER' as ElementType, hp: 33, atk: 6, def: 3, spd: 7, icon: 'tsunami' },
-  { name: 'トゲトゲ小ハリネズミ', title: '丸まって威嚇する小獣 (Hedgehog)', species: '牙獣種', element: 'NONE' as ElementType, hp: 35, atk: 8, def: 6, spd: 4, icon: 'pets' },
-  { name: 'フニャフニャ毛虫', title: '葉っぱをかじる芋虫 (Caterpillar)', species: 'スライム系', element: 'NONE' as ElementType, hp: 28, atk: 5, def: 2, spd: 2, icon: 'eco' },
-  { name: '迷走ダンゴムシ', title: '転がる丸虫 (Pillbug)', species: '物質系', element: 'NONE' as ElementType, hp: 38, atk: 5, def: 9, spd: 2, icon: 'shield' },
+  { name: 'クソ雑魚スライム', title: '路傍の最弱ゲル生物 (Weak Slime)', species: 'スライム系', element: 'WATER' as ElementType, hp: 38, atk: 6, def: 10, spd: 3, icon: 'water_drop' },
+  { name: '毛玉ネズミ', title: '草むらに潜む小齧歯 (Furry Mouse)', species: '牙獣種', element: 'NONE' as ElementType, hp: 42, atk: 7, def: 12, spd: 7, icon: 'pets' },
+  { name: 'よたよた草トカゲ', title: '足元を這う無害な小蜥蜴 (Grass Lizard)', species: 'ドラゴン系', element: 'NONE' as ElementType, hp: 48, atk: 9, def: 15, spd: 4, icon: 'eco' },
+  { name: '弱小バット', title: '昼間にふらつく小蝙蝠 (Tiny Bat)', species: '鳥竜種', element: 'DARK' as ElementType, hp: 36, atk: 8, def: 11, spd: 8, icon: 'flutter_dash' },
+  { name: 'ぬめぬめミミズ', title: '土中の鈍足小虫 (Slime Worm)', species: 'スライム系', element: 'WATER' as ElementType, hp: 50, atk: 6, def: 18, spd: 2, icon: 'water_drop' },
+  { name: '迷子のひよこ鳥', title: '巣から落ちた小鳥 (Lost Chick)', species: '鳥竜種', element: 'NONE' as ElementType, hp: 38, atk: 7, def: 11, spd: 6, icon: 'flutter_dash' },
+  { name: 'モグラ小僧', title: '砂山を掘る小動物 (Mole Kid)', species: '牙獣種', element: 'NONE' as ElementType, hp: 48, atk: 10, def: 17, spd: 4, icon: 'pets' },
+  { name: 'ヒョロヒョロきのこ', title: '胞子をまき散らす菌類 (Fungus)', species: '物質系', element: 'WATER' as ElementType, hp: 42, atk: 8, def: 14, spd: 3, icon: 'spa' },
+  { name: '錆びた小カニ', title: '水たまりに棲む甲殻小ガニ (Tiny Crab)', species: '海竜種', element: 'WATER' as ElementType, hp: 52, atk: 9, def: 24, spd: 3, icon: 'tsunami' },
+  { name: 'プヨプヨくらげ', title: '波打ち際を漂う小クラゲ (Puyo Jelly)', species: 'スライム系', element: 'WATER' as ElementType, hp: 40, atk: 7, def: 12, spd: 5, icon: 'water_drop' },
+  { name: 'ノロマなカタツムリ', title: '殻にこもる弱小軟体 (Slow Snail)', species: '物質系', element: 'WATER' as ElementType, hp: 56, atk: 6, def: 28, spd: 1, icon: 'eco' },
+  { name: 'ピョンピョン蛙', title: '小川で跳ねる小蛙 (Jumping Frog)', species: '海竜種', element: 'WATER' as ElementType, hp: 42, atk: 8, def: 13, spd: 7, icon: 'tsunami' },
+  { name: 'トゲトゲ小ハリネズミ', title: '丸まって威嚇する小獣 (Hedgehog)', species: '牙獣種', element: 'NONE' as ElementType, hp: 46, atk: 10, def: 20, spd: 4, icon: 'pets' },
+  { name: 'フニャフニャ毛虫', title: '葉っぱをかじる芋虫 (Caterpillar)', species: 'スライム系', element: 'NONE' as ElementType, hp: 36, atk: 6, def: 10, spd: 2, icon: 'eco' },
+  { name: '迷走ダンゴムシ', title: '転がる丸虫 (Pillbug)', species: '物質系', element: 'NONE' as ElementType, hp: 50, atk: 7, def: 30, spd: 2, icon: 'shield' },
 ];
 
 export function generate200Monsters(): Monster[] {
@@ -189,13 +191,13 @@ export function generate200Monsters(): Monster[] {
 
   // Flagship monsters (UC, R, SR, SSR, UR, LR, SEC, GOD, GOD+)
   const FLAGSHIPS = [
-    { name: 'キングスライム', title: '合体スライムの王 (King Slime)', species: 'スライム系', element: 'WATER' as ElementType, rarity: 'SR' as Rarity, hp: 950, atk: 45, def: 55, spd: 25 },
-    { name: 'リオレウス', title: '大空の王者 (King of the Skies)', species: '飛竜種', element: 'FIRE' as ElementType, rarity: 'SSR' as Rarity, hp: 2200, atk: 120, def: 85, spd: 90 },
-    { name: 'ジンオウガ', title: '雷狼竜 (Thunder Wolf Wyvern)', species: '牙竜種', element: 'THUNDER' as ElementType, rarity: 'SSR' as Rarity, hp: 2400, atk: 135, def: 90, spd: 110 },
-    { name: '黒龍 ミラボレアス', title: '災厄の黒龍 (Fatalis)', species: '古龍種', element: 'DRAGON' as ElementType, rarity: 'LR' as Rarity, hp: 12000, atk: 450, def: 320, spd: 220 },
-    { name: '竜王', title: '悪魔を統べる魔竜の覇王 (Dragonlord)', species: 'ドラゴン系', element: 'DARK' as ElementType, rarity: 'SEC' as Rarity, hp: 15000, atk: 520, def: 380, spd: 250 },
-    { name: '滅尽の絶竜 バハムート', title: '世界破滅を司る終焉古龍 (Bahamut)', species: '古龍種', element: 'DRAGON' as ElementType, rarity: 'GOD' as Rarity, hp: 25000, atk: 680, def: 500, spd: 320 },
-    { name: '終焉創世竜 アポカリプス・ゼノ', title: '全宇宙の頂点に君臨する超越原初神竜', species: '古龍種', element: 'HOLY' as ElementType, rarity: 'GOD+' as Rarity, hp: 50000, atk: 990, def: 750, spd: 450 },
+    { name: 'キングスライム', title: '合体スライムの王 (King Slime)', species: 'スライム系', element: 'WATER' as ElementType, rarity: 'SR' as Rarity, hp: 1400, atk: 70, def: 180, spd: 25 },
+    { name: 'リオレウス', title: '大空の王者 (King of the Skies)', species: '飛竜種', element: 'FIRE' as ElementType, rarity: 'SSR' as Rarity, hp: 3200, atk: 165, def: 320, spd: 90 },
+    { name: 'ジンオウガ', title: '雷狼竜 (Thunder Wolf Wyvern)', species: '牙竜種', element: 'THUNDER' as ElementType, rarity: 'SSR' as Rarity, hp: 3500, atk: 185, def: 340, spd: 110 },
+    { name: '黒龍 ミラボレアス', title: '災厄の黒龍 (Fatalis)', species: '古龍種', element: 'DRAGON' as ElementType, rarity: 'LR' as Rarity, hp: 16000, atk: 580, def: 860, spd: 220 },
+    { name: '竜王', title: '悪魔を統べる魔竜の覇王 (Dragonlord)', species: 'ドラゴン系', element: 'DARK' as ElementType, rarity: 'SEC' as Rarity, hp: 21000, atk: 680, def: 1050, spd: 250 },
+    { name: '滅尽の絶竜 バハムート', title: '世界破滅を司る終焉古龍 (Bahamut)', species: '古龍種', element: 'DRAGON' as ElementType, rarity: 'GOD' as Rarity, hp: 36000, atk: 880, def: 1450, spd: 320 },
+    { name: '終焉創世竜 アポカリプス・ゼノ', title: '全宇宙の頂点に君臨する超越原初神竜', species: '古龍種', element: 'HOLY' as ElementType, rarity: 'GOD+' as Rarity, hp: 75000, atk: 1300, def: 2100, spd: 450 },
   ];
 
   FLAGSHIPS.forEach((f, idx) => {
@@ -261,9 +263,9 @@ export function generate200Monsters(): Monster[] {
     const rarity = RARITIES[rIdx >= 0 ? rIdx : 0];
 
     const level = rarity === 'GOD+' ? 95 : rarity === 'GOD' ? 75 : rarity === 'SEC' ? 65 : rarity === 'LR' ? 50 : rarity === 'UR' ? 40 : rarity === 'SSR' ? 28 : rarity === 'SR' ? 16 : rarity === 'R' ? 8 : 4;
-    const hp = level * 120 + 80;
-    const atk = level * 8 + 15;
-    const def = level * 6 + 10;
+    const hp = level * 150 + 120;
+    const atk = level * 10 + 20;
+    const def = level * 16 + 45;
     const spd = level * 4 + 10;
 
     monsters.push({
@@ -316,8 +318,8 @@ export const OMEGA_CHRONICLE_BOSS: Monster = {
   maxHp: 250000,
   mp: 9999,
   maxMp: 9999,
-  atk: 2400,
-  def: 1100,
+  atk: 2600,
+  def: 2800,
   spd: 680,
   friendship: 0,
   iconSymbol: 'local_fire_department',
@@ -417,9 +419,9 @@ function generate100BoardMonsters(): Monster[] {
       rarity === 'R' ? 1.25 :
       rarity === 'UC' ? 0.95 : 0.7;
 
-    const hp = Math.floor((90 + level * 55) * mult);
-    const atk = Math.floor((10 + level * 5.2) * mult * 0.55);
-    const def = Math.floor((6 + level * 3.8) * mult * 0.5);
+    const hp = Math.floor((110 + level * 65) * mult);
+    const atk = Math.floor((14 + level * 6.5) * mult * 0.65);
+    const def = Math.floor((22 + level * 10.5) * mult * 0.85);
     const spd = Math.floor((8 + level * 2.5) * Math.min(3.5, mult));
 
     list.push({
@@ -464,11 +466,249 @@ function generate100BoardMonsters(): Monster[] {
 
 export const BOARD_EXPANSION_MONSTERS: Monster[] = generate100BoardMonsters();
 
-const _BASE_MONSTERS: Monster[] = [
+// +200 Brand-New Expansion Monsters (covering N..GOD+ plus EARTH, UNIVERSE, ULTIMATE & buffed INFINITY!)
+function generate200AdditionalMonsters(): Monster[] {
+  const PREFIXES = [
+    '創世', '星海', '銀河', '地殻', '蒼翠', '天災', '終極', '無限', '光年', '神話',
+    '虚空', '紅星', '冥界', '雷嵐', '永劫', '聖域', '覇王', '超新星', '混沌', '原初',
+  ];
+  const ARCHETYPES: Array<{ name: string; species: string; element: ElementType; icon: string }> = [
+    { name: 'ガイアドラゴン', species: '古龍種', element: 'DRAGON', icon: 'public' },
+    { name: 'コズミックリヴァイアサン', species: '海竜種', element: 'WATER', icon: 'tsunami' },
+    { name: 'アストラルベヒーモス', species: '牙獣種', element: 'DARK', icon: 'auto_awesome' },
+    { name: 'ラグナロクワイバーン', species: '飛竜種', element: 'FIRE', icon: 'local_fire_department' },
+    { name: 'ネビュラグリフォン', species: '鳥竜種', element: 'THUNDER', icon: 'bolt' },
+    { name: 'テクトニックゴーレム', species: '物質系', element: 'NONE', icon: 'terrain' },
+    { name: 'インフィニットスライム', species: 'スライム系', element: 'HOLY', icon: 'water_drop' },
+    { name: 'エクリプスウルフ', species: '牙竜種', element: 'ICE', icon: 'ac_unit' },
+    { name: 'アルティマヒドラ', species: 'ドラゴン系', element: 'DARK', icon: 'storm' },
+    { name: 'クロノスフェニックス', species: '鳥竜種', element: 'HOLY', icon: 'wb_sunny' },
+  ];
+  // Heavy representation of GOD+, EARTH, UNIVERSE, ULTIMATE, INFINITY plus full N..GOD progression
+  const TIER_LIST: Rarity[] = [
+    'N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+',
+    'EARTH', 'EARTH', 'EARTH', 'UNIVERSE', 'UNIVERSE', 'UNIVERSE',
+    'ULTIMATE', 'ULTIMATE', 'INFINITY', 'INFINITY',
+  ];
+
+  const list: Monster[] = [];
+  for (let i = 0; i < 200; i++) {
+    const ep = PREFIXES[i % PREFIXES.length];
+    const arch = ARCHETYPES[Math.floor(i / 20) % ARCHETYPES.length];
+    const rarity = TIER_LIST[Math.floor(i / 10) % TIER_LIST.length];
+    const variantNum = Math.floor(i / 20) + 1;
+    const isHigh = rarity === 'EARTH' || rarity === 'UNIVERSE' || rarity === 'ULTIMATE' || rarity === 'INFINITY';
+    const level =
+      rarity === 'INFINITY' ? 180 + (i % 40) :
+      rarity === 'ULTIMATE' ? 150 + (i % 25) :
+      rarity === 'UNIVERSE' ? 130 + (i % 20) :
+      rarity === 'EARTH' ? 110 + (i % 18) :
+      rarity === 'GOD+' ? 95 :
+      rarity === 'GOD' ? 80 :
+      rarity === 'SEC' ? 68 :
+      rarity === 'LR' ? 54 :
+      rarity === 'UR' ? 42 :
+      rarity === 'SSR' ? 30 :
+      rarity === 'SR' ? 20 :
+      rarity === 'R' ? 12 :
+      rarity === 'UC' ? 6 : 2;
+
+    const mult =
+      rarity === 'INFINITY' ? 42 :
+      rarity === 'ULTIMATE' ? 26 :
+      rarity === 'UNIVERSE' ? 19 :
+      rarity === 'EARTH' ? 15 :
+      rarity === 'GOD+' ? 12 :
+      rarity === 'GOD' ? 8.5 :
+      rarity === 'SEC' ? 6.0 :
+      rarity === 'LR' ? 4.5 :
+      rarity === 'UR' ? 3.3 :
+      rarity === 'SSR' ? 2.4 :
+      rarity === 'SR' ? 1.7 :
+      rarity === 'R' ? 1.3 :
+      rarity === 'UC' ? 1.0 : 0.75;
+
+    const hp = Math.floor((140 + level * 82) * mult);
+    const atk = Math.floor((18 + level * 7.8) * mult * 0.72);
+    const def = Math.floor((28 + level * 12.5) * mult * 0.9);
+    const spd = Math.floor((10 + level * 3.0) * Math.min(4.8, mult));
+    const displayRarity = rarity === 'INFINITY' ? 'INF' : rarity;
+
+    list.push({
+      id: `m_exp200_${i + 1}`,
+      name: `${ep}${arch.name}${variantNum > 1 ? `·${variantNum}式` : ''}`,
+      title: `${displayRarity}級 · 新種追加魔物 (${arch.species})`,
+      species: arch.species,
+      element: arch.element,
+      rarity,
+      level,
+      exp: 0,
+      maxExp: level * 75,
+      hp,
+      maxHp: hp,
+      mp: 60 + level * 10,
+      maxMp: 60 + level * 10,
+      atk,
+      def,
+      spd,
+      friendship: 50,
+      iconSymbol: arch.icon,
+      scoutRate: isHigh ? (rarity === 'INFINITY' ? 1 : rarity === 'ULTIMATE' ? 1 : 2) : (rarity === 'GOD+' ? 2 : 18),
+      skills: getMonsterSkills(arch.species, arch.element, rarity),
+      parts: [
+        {
+          id: `p_exp200_${i + 1}_1`,
+          name: isHigh ? '星核の冠' : '外殻・頭部',
+          hp: Math.floor(hp * 0.28),
+          maxHp: Math.floor(hp * 0.28),
+          broken: false,
+          dropReward: { name: `${arch.name}の星核`, count: 1 },
+        },
+      ],
+      carveRewards: [
+        { name: `${arch.name}の鱗`, chance: 0.85, count: 2 },
+        { name: `${ep}の結晶`, chance: 0.5, count: 1 },
+      ],
+    });
+  }
+  return list;
+}
+
+export const EXPANSION_200_MONSTERS: Monster[] = generate200AdditionalMonsters();
+
+function ensure100HighTierMonsters(base: Monster[]): Monster[] {
+  const out = [...base];
+  const usedNames = new Set(out.map(m => m.name));
+  const SPECIES_LIST = [
+    { species: '古龍種', element: 'DRAGON' as ElementType, icon: 'local_fire_department' },
+    { species: '飛竜種', element: 'FIRE' as ElementType, icon: 'local_fire_department' },
+    { species: '海竜種', element: 'WATER' as ElementType, icon: 'tsunami' },
+    { species: '牙竜種', element: 'THUNDER' as ElementType, icon: 'bolt' },
+    { species: '氷竜種', element: 'ICE' as ElementType, icon: 'ac_unit' },
+    { species: '聖獣系', element: 'HOLY' as ElementType, icon: 'wb_sunny' },
+    { species: '暗黒竜種', element: 'DARK' as ElementType, icon: 'auto_awesome' },
+    { species: '星霊系', element: 'HOLY' as ElementType, icon: 'star' },
+    { species: '物質系', element: 'NONE' as ElementType, icon: 'shield' },
+    { species: 'スライム系', element: 'WATER' as ElementType, icon: 'water_drop' },
+  ];
+
+  const TIER_SPECS: Array<{
+    rarity: Rarity;
+    baseLv: number;
+    baseHp: number;
+    hpStep: number;
+    baseAtk: number;
+    baseDef: number;
+    baseSpd: number;
+    scoutRate: number;
+    prefixes: string[];
+    bodies: string[];
+  }> = [
+    {
+      rarity: 'EARTH',
+      baseLv: 175,
+      baseHp: 210000,
+      hpStep: 4200,
+      baseAtk: 1450,
+      baseDef: 1120,
+      baseSpd: 480,
+      scoutRate: 2,
+      prefixes: ['大地', 'ガイア', '翠岩', '地脈', '泰山', '大陸', '玄土', '剛脈', '山嶽', '大樹'],
+      bodies: ['ドラゴン', 'ゴーレム', 'ワイバーン', 'レヴァイア', 'ベヒーモス', 'フェンリル', 'キマイラ', 'ティターン', 'ガーディアン', 'スライムキング'],
+    },
+    {
+      rarity: 'UNIVERSE',
+      baseLv: 205,
+      baseHp: 340000,
+      hpStep: 6800,
+      baseAtk: 1980,
+      baseDef: 1540,
+      baseSpd: 640,
+      scoutRate: 2,
+      prefixes: ['星雲', '銀河', '天体', '蒼穹', '星海', 'コズミック', '超新星', '流星', '天球', '星界'],
+      bodies: ['バハムート', 'フェニックス', 'ドラグーン', 'セルベロス', 'セレスティア', 'アストラル獣', '星喰い', 'コズモス', 'メテオロード', 'プラネット'],
+    },
+    {
+      rarity: 'ULTIMATE',
+      baseLv: 240,
+      baseHp: 560000,
+      hpStep: 11000,
+      baseAtk: 2650,
+      baseDef: 2080,
+      baseSpd: 820,
+      scoutRate: 1,
+      prefixes: ['究極', '絶極', '神極', '創極', '至高', 'アルティマ', '極天', '覇極', '終極', '天極'],
+      bodies: ['オーバーロード', 'ジェネシス竜', 'アポカリプス', 'セラフィム', 'クロノス', 'ヴァルハラ', 'ゼニス王', 'エンペラー', 'デミウルゴス', 'エターナル'],
+    },
+  ];
+
+  for (const spec of TIER_SPECS) {
+    let existing = out.filter(m => m.rarity === spec.rarity).length;
+    let i = 0;
+    while (existing < 100) {
+      const p = spec.prefixes[i % spec.prefixes.length];
+      const b = spec.bodies[Math.floor(i / spec.prefixes.length) % spec.bodies.length];
+      const sp = SPECIES_LIST[(i * 3 + Math.floor(i / 10)) % SPECIES_LIST.length];
+      let name = `${p}${b}`;
+      if (usedNames.has(name)) name = `${p}${b}・零${i + 1}`;
+      usedNames.add(name);
+
+      const level = spec.baseLv + (i % 35);
+      const hp = spec.baseHp + (i % 40) * spec.hpStep;
+      const atk = spec.baseAtk + (i % 35) * 18;
+      const def = spec.baseDef + (i % 35) * 14;
+      const spd = spec.baseSpd + (i % 25) * 6;
+
+      out.push({
+        id: `m_tr_${spec.rarity.toLowerCase()}_${i + 1}`,
+        name,
+        title: `${spec.rarity}級 · ${p}の支配者 (${sp.species})`,
+        species: sp.species,
+        element: sp.element,
+        rarity: spec.rarity,
+        level,
+        exp: 0,
+        maxExp: level * 95,
+        hp,
+        maxHp: hp,
+        mp: 120 + level * 12,
+        maxMp: 120 + level * 12,
+        atk,
+        def,
+        spd,
+        friendship: 50,
+        iconSymbol: sp.icon,
+        scoutRate: spec.scoutRate,
+        skills: getMonsterSkills(sp.species, sp.element, spec.rarity),
+        parts: [
+          {
+            id: `p_tr_${spec.rarity.toLowerCase()}_${i + 1}_1`,
+            name: `${p}の核`,
+            hp: Math.floor(hp * 0.25),
+            maxHp: Math.floor(hp * 0.25),
+            broken: false,
+            dropReward: { name: `${name}の聖核`, count: 1 },
+          },
+        ],
+        carveRewards: [
+          { name: `${name}の鱗`, chance: 0.8, count: 2 },
+          { name: `${p}の結晶`, chance: 0.45, count: 1 },
+        ],
+      });
+
+      existing++;
+      i++;
+    }
+  }
+  return out;
+}
+
+const _BASE_MONSTERS: Monster[] = ensure100HighTierMonsters([
   ...generate200Monsters(),
   ...BOARD_EXPANSION_MONSTERS,
+  ...EXPANSION_200_MONSTERS,
   OMEGA_CHRONICLE_BOSS,
-];
+]);
 
 function attach50ExpansionMaterials(monsters: Monster[]): Monster[] {
   const byRarity = new Map<Rarity, typeof EXPANSION_50_MATERIALS>();
@@ -499,7 +739,10 @@ function attach50ExpansionMaterials(monsters: Monster[]): Monster[] {
     if (pool.length > 0) {
       const mat1 = pool[idx % pool.length];
       const baseChance =
-        m.rarity === 'INFINITY' ? 0.35 :
+        m.rarity === 'INFINITY' ? 0.42 :
+        m.rarity === 'ULTIMATE' ? 0.38 :
+        m.rarity === 'UNIVERSE' ? 0.36 :
+        m.rarity === 'EARTH' ? 0.34 :
         m.rarity === 'GOD+' ? 0.32 :
         m.rarity === 'GOD' ? 0.38 :
         m.rarity === 'SEC' || m.rarity === 'LR' ? 0.42 :

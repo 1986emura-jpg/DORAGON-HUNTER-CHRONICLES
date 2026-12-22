@@ -23,6 +23,9 @@ const ELEMENT_PALETTE: Record<ElementType, { core: string; edge: string; glow: s
 
 const RARITY_GUARD: Record<Rarity, { primary: string; trim: string; hasAura: boolean; highAura: boolean; isInf?: boolean }> = {
   INFINITY: { primary: '#67e8f9', trim: '#c084fc', hasAura: true, highAura: true, isInf: true },
+  ULTIMATE: { primary: '#fbbf24', trim: '#ef4444', hasAura: true, highAura: true },
+  UNIVERSE: { primary: '#818cf8', trim: '#38bdf8', hasAura: true, highAura: true },
+  EARTH: { primary: '#34d399', trim: '#d97706', hasAura: true, highAura: false },
   'GOD+': { primary: '#fde047', trim: '#fb7185', hasAura: true, highAura: true },
   GOD: { primary: '#fbbf24', trim: '#fef08a', hasAura: true, highAura: true },
   SEC: { primary: '#22d3ee', trim: '#818cf8', hasAura: true, highAura: true },

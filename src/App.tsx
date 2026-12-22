@@ -20,6 +20,8 @@ import { GuildView } from './components/GuildView';
 import { FloatingMiniChat } from './components/FloatingMiniChat';
 import { CookingView } from './components/CookingView';
 import { CasinoView } from './components/CasinoView';
+import { MailView } from './components/MailView';
+import { RaidView } from './components/RaidView';
 import { DungeonMilestoneModal } from './components/DungeonMilestoneModal';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
@@ -47,6 +49,10 @@ import {
 import { getApologyRewardForName } from './data/apologyRewards';
 import { useOnlineSync } from './utils/useOnlineSync';
 import { sound } from './utils/audio';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, isFirebaseReady, testConnection } from './firebase';
+import { syncHunterToFirestore } from './utils/firestoreSaveSync';
+import { DRAGON_ONI_AURA } from './data/uniqueSkillsData';
 
 const GUEST_SAVE_KEY = 'dhc_guest_save_v4';
 const unsavedBackupKey = (name: string) => `dhc_unsaved_${name.trim().toLowerCase()}`;
@@ -129,6 +135,7 @@ export default function App() {
   const {
     onlineCount,
     messages: onlineMessages,
+    mergeExternalMessages,
     listings: marketListings,
     setListings: setMarketListings,
     ranking,
@@ -136,6 +143,10 @@ export default function App() {
     friendUpdateTick,
     pvpUpdateTick,
     guildUpdateTick,
+    mailUpdateTick,
+    lastMailEvent,
+    arenaLiveData,
+    raidLiveData,
     connected: wsConnected,
     sendChatMessage,
     rtLobby,
@@ -168,6 +179,8 @@ export default function App() {
     incoming: [],
     outgoing: [],
   });
+  const [unreadMailCount, setUnreadMailCount] = useState<number>(0);
+  const [mailToast, setMailToast] = useState<{ text: string; id: number } | null>(null);
 
   const [showTitle, setShowTitle] = useState<boolean>(true);
   const [currentTab, setCurrentTab] = useState<NavTab>('hub');
@@ -210,6 +223,46 @@ export default function App() {
   latestHunterRef.current = hunter;
   latestAccountRef.current = account;
   latestTokenRef.current = sessionToken;
+
+  const fbUidRef = useRef<string | null>(null);
+  const fbSyncTimerRef = useRef<number | null>(null);
+  const [fbSignedInUid, setFbSignedInUid] = useState<string | null>(null);
+
+  // Track optional Google Sign-In state for lightweight split-save offloading
+  useEffect(() => {
+    if (!isFirebaseReady() || !auth) return;
+    return onAuthStateChanged(auth, user => {
+      const uid = user ? user.uid : null;
+      fbUidRef.current = uid;
+      setFbSignedInUid(uid);
+      if (user) {
+        void testConnection();
+      }
+    });
+  }, []);
+
+  // Debounced diff-only Firestore split-save (writes only changed partitions)
+  useEffect(() => {
+    if (!fbSignedInUid || !isFirebaseReady()) return;
+    if (fbSyncTimerRef.current) clearTimeout(fbSyncTimerRef.current);
+    fbSyncTimerRef.current = window.setTimeout(() => {
+      fbSyncTimerRef.current = null;
+      if (fbUidRef.current) {
+        void syncHunterToFirestore(latestHunterRef.current).catch(() => {
+          // Non-fatal: localStorage / server autosave remains authoritative fallback
+        });
+      }
+    }, 2500);
+    return () => {
+      if (fbSyncTimerRef.current) clearTimeout(fbSyncTimerRef.current);
+    };
+  }, [hunter, fbSignedInUid]);
+
+  const handleRestoreFirestoreState = (restored: HunterState) => {
+    skipNextSaveRef.current = false;
+    setHunter(restored);
+    showToast('☁️ Firebase分割セーブからデータを復元しました。');
+  };
 
   // Daily Login Bonus
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -258,6 +311,50 @@ export default function App() {
       setFriendsState({ friends: [], incoming: [], outgoing: [] });
     }
   }, [sessionToken, friendUpdateTick]);
+
+  const fetchMailBadge = async (tokenOverride?: string | null) => {
+    const token = tokenOverride !== undefined ? tokenOverride : sessionToken;
+    if (!token) {
+      setUnreadMailCount(0);
+      return;
+    }
+    try {
+      const res = await fetch('/api/mail', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setUnreadMailCount(Number(data.badgeCount) || 0);
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  useEffect(() => {
+    if (sessionToken) {
+      fetchMailBadge(sessionToken);
+    } else {
+      setUnreadMailCount(0);
+    }
+  }, [sessionToken, mailUpdateTick]);
+
+  useEffect(() => {
+    if (!lastMailEvent || !account) return;
+    if (lastMailEvent.recipientName && lastMailEvent.recipientName.trim().toLowerCase() === account.name.trim().toLowerCase()) {
+      const label =
+        lastMailEvent.mailType === 'TRANSFER_GOLD'
+          ? `${lastMailEvent.senderName || '差出人'} からゴールドが届きました！`
+          : lastMailEvent.mailType === 'TRANSFER_GEMS'
+          ? `${lastMailEvent.senderName || '差出人'} から竜晶石が届きました！`
+          : `${lastMailEvent.senderName || '誰か'} から新着メールが届きました！`;
+      const toastId = Date.now();
+      setMailToast({ text: label, id: toastId });
+      sound.playMagic('heal');
+      window.setTimeout(() => {
+        setMailToast(prev => (prev?.id === toastId ? null : prev));
+      }, 5500);
+    }
+  }, [lastMailEvent, account]);
 
   // Keep WebSocket authenticated for real-time PvP presence and match resume
   useEffect(() => {
@@ -684,9 +781,11 @@ export default function App() {
     setBattleKey(k => k + 1);
     setBattleMonster(monster);
     setCurrentTab('battle');
-    const prefix = mode === 'URA' ? '裏' : '';
+    const prefix = mode === 'DANGER' ? '危' : mode === 'URA' ? '裏' : '';
     showToast(
-      mode === 'URA'
+      mode === 'DANGER'
+        ? `危険ダンジョン ${prefix}${startFloor}F〜${prefix}${blockEnd}F（1F〜GOD+）へ突入！`
+        : mode === 'URA'
         ? `裏ダンジョン ${prefix}${startFloor}F〜${prefix}${blockEnd}F（連続バトル・敵5倍）へ突入！`
         : `深淵百層ダンジョン ${startFloor}F〜${blockEnd}F 連続バトルへ突入！`
     );
@@ -743,7 +842,7 @@ export default function App() {
 
       const updatedOwnedWeapons = [...hunter.ownedWeapons];
       let unlockedExclusiveName: string | null = null;
-      if (completedFloor === DUNGEON_MAX_FLOOR) {
+      if (completedFloor === DUNGEON_MAX_FLOOR && completedMode !== 'DANGER') {
         const rewardName = completedMode === 'URA' ? '6ちゃんソード' : '魔の双剣・テンペスト';
         const template = WEAPONS_DATABASE.find(w => w.name === rewardName);
         if (template) {
@@ -790,7 +889,7 @@ export default function App() {
         });
         if (milestoneReward.bonusWeapon) {
           updatedOwnedWeapons.push(milestoneReward.bonusWeapon);
-          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(milestoneReward.bonusWeapon.rarity)) {
+          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(milestoneReward.bonusWeapon.rarity)) {
             void handleBlessingPull({
               itemType: 'WEAPON',
               name: milestoneReward.bonusWeapon.name,
@@ -801,7 +900,7 @@ export default function App() {
         }
         if (milestoneReward.bonusArmor) {
           updatedOwnedArmors.push(milestoneReward.bonusArmor);
-          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(milestoneReward.bonusArmor.rarity)) {
+          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(milestoneReward.bonusArmor.rarity)) {
             void handleBlessingPull({
               itemType: 'ARMOR',
               name: milestoneReward.bonusArmor.name,
@@ -813,7 +912,7 @@ export default function App() {
         if (milestoneReward.bonusSkill) {
           updatedOwnedSkills.push(milestoneReward.bonusSkill);
           if (updatedEquippedSkills.length < 4) updatedEquippedSkills.push(milestoneReward.bonusSkill);
-          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(milestoneReward.bonusSkill.rarity)) {
+          if (['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(milestoneReward.bonusSkill.rarity)) {
             void handleBlessingPull({
               itemType: 'SKILL',
               name: milestoneReward.bonusSkill.name,
@@ -824,7 +923,22 @@ export default function App() {
         }
       }
 
-      if (unlockedExclusiveName) {
+      let grantedDangerAura = false;
+      if (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'DANGER') {
+        grantedDangerAura = true;
+        void handleBlessingPull({
+          itemType: 'UNIQUE_SKILL',
+          name: DRAGON_ONI_AURA.name,
+          rarity: DRAGON_ONI_AURA.rarity,
+          sourceLabel: '危険ダンジョン100F制覇',
+        });
+        setRevealedUniqueSkill(DRAGON_ONI_AURA);
+      }
+
+      if (grantedDangerAura) {
+        sound.playFanfare();
+        showToast('危険100F完全制覇！超強化オメガクロニクルを撃破し固有スキル「竜鬼神のオーラ(毎T攻撃+15%)」を獲得！');
+      } else if (unlockedExclusiveName) {
         sound.playFanfare();
         void handleBlessingPull({
           itemType: 'WEAPON',
@@ -834,12 +948,12 @@ export default function App() {
         });
         showToast(
           completedMode === 'URA'
-            ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 5000)」を入手！`
+            ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 8,800)」を入手！`
             : `100F完全制覇！限定武器「${unlockedExclusiveName}」を入手！`
         );
       } else if (isMilestoneComplete && milestoneReward) {
         sound.playFanfare();
-        const prefix = completedMode === 'URA' ? '裏' : '';
+        const prefix = completedMode === 'DANGER' ? '危' : completedMode === 'URA' ? '裏' : '';
         showToast(`${prefix}${completedFloor}F突破！10階層ランダム報酬「${milestoneReward.summaryLabel}」を獲得！`);
       } else if (result === 'SCOUTED' && newMonster) {
         const uniquePet: Monster = {
@@ -852,7 +966,7 @@ export default function App() {
         }
         showToast(`✨ ${uniquePet.name} をスカウト！ 魔物編成で武器・防具をD&D装備できます！`);
       } else if (completedFloor) {
-        const prefix = completedMode === 'URA' ? `裏${completedFloor}F` : `${completedFloor}F`;
+        const prefix = completedMode === 'DANGER' ? `危${completedFloor}F` : completedMode === 'URA' ? `裏${completedFloor}F` : `${completedFloor}F`;
         showToast(`🏰 ${prefix} 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
       } else {
         showToast(`クリア！ 報酬 ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} と自動剥ぎ取り素材を獲得！`);
@@ -864,16 +978,21 @@ export default function App() {
 
       const currentReached = hunter.dungeonFloorReached || 1;
       const currentUraReached = hunter.uraDungeonFloorReached || 1;
+      const currentDangerReached = hunter.dangerDungeonFloorReached || 1;
       const nextFloorReached = completedFloor && completedMode === 'NORMAL'
         ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentReached, completedFloor + 1))
         : currentReached;
       const nextUraReached = completedFloor && completedMode === 'URA'
         ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentUraReached, completedFloor + 1))
         : currentUraReached;
+      const nextDangerReached = completedFloor && completedMode === 'DANGER'
+        ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentDangerReached, completedFloor + 1))
+        : currentDangerReached;
 
       const defeatedBaseId = battleMonster?.id?.replace(/_dg_\d+$/, '');
       const nextNormalCleared = Boolean(hunter.dungeonNormalCleared) || (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'NORMAL');
       const nextUraCleared = Boolean(hunter.dungeonUraCleared) || (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'URA');
+      const nextDangerCleared = Boolean(hunter.dungeonDangerCleared) || (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'DANGER');
 
       setHunter(prev => {
         const nextDefeated = new Set(prev.defeatedMonsterIds || []);
@@ -883,6 +1002,14 @@ export default function App() {
         }
         const recoverHp = isContinuingRun ? Math.min(prev.maxHp, prev.hp + Math.round(prev.maxHp * 0.15)) : prev.hp;
         const recoverMp = isContinuingRun ? Math.min(prev.maxMp, prev.mp + Math.round(prev.maxMp * 0.2)) : prev.mp;
+        const prevOwnedUnique = Array.isArray(prev.ownedUniqueSkills) ? prev.ownedUniqueSkills : [];
+        const hasAuraAlready = prevOwnedUnique.some(u => u.id === DRAGON_ONI_AURA.id);
+        const nextOwnedUnique = grantedDangerAura && !hasAuraAlready
+          ? [...prevOwnedUnique, DRAGON_ONI_AURA]
+          : prevOwnedUnique;
+        const nextEquippedUnique = grantedDangerAura
+          ? DRAGON_ONI_AURA
+          : prev.equippedUniqueSkill;
         return {
           ...prev,
           hp: recoverHp,
@@ -894,14 +1021,18 @@ export default function App() {
           ownedArmors: updatedOwnedArmors,
           ownedSkills: updatedOwnedSkills,
           equippedSkills: updatedEquippedSkills,
+          ownedUniqueSkills: nextOwnedUnique,
+          equippedUniqueSkill: nextEquippedUnique,
           activePartyIds: updatedPartyIds,
           recruitedMonsters: updatedRecruited,
           inventory: updatedInv,
           clearedQuestIds: newClearedIds,
           dungeonFloorReached: nextFloorReached,
           uraDungeonFloorReached: nextUraReached,
+          dangerDungeonFloorReached: nextDangerReached,
           dungeonNormalCleared: nextNormalCleared,
           dungeonUraCleared: nextUraCleared,
+          dungeonDangerCleared: nextDangerCleared,
           totalKills: Math.max(prev.totalKills || 0, prev.clearedQuestIds.length) + 1,
           totalBattles: (Number(prev.totalBattles) || 0) + 1,
           defeatedMonsterIds: Array.from(nextDefeated),
@@ -1059,6 +1190,7 @@ export default function App() {
             onAccountUpdated={setAccount}
             onLogout={handleLogout}
             onForceSave={flushSaveNow}
+            onRestoreCloudState={handleRestoreFirestoreState}
           />
         )}
         {revealedUniqueSkill && (
@@ -1098,8 +1230,27 @@ export default function App() {
         saveStatus={saveStatus}
         hasUnclaimedLoginBonus={!hasClaimedToday}
         pendingFriendCount={friendsState.incoming.length}
+        unreadMailCount={unreadMailCount}
         inBattle={!!battleMonster}
       />
+
+      {mailToast && (
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setMailToast(null);
+            setCurrentTab('mail');
+          }}
+          className="fixed top-20 right-4 z-[150] max-w-xs px-4 py-3 rounded-xl bg-gradient-to-r from-[#2c210e] to-[#1a130b] border-2 border-amber-400 shadow-2xl text-left flex items-center gap-2.5 animate-fadeIn hover:border-amber-200"
+        >
+          <span className="material-symbols-outlined text-amber-300 text-2xl shrink-0">mark_email_unread</span>
+          <div className="min-w-0">
+            <div className="text-[10px] font-black text-amber-300 tracking-wider">新着メール</div>
+            <div className="text-xs font-bold text-white truncate">{mailToast.text}</div>
+          </div>
+        </button>
+      )}
 
       {account && !hunter.releaseBonusClaimed && (
         <div className="bg-gradient-to-r from-[#2c220f] via-[#3a2c12] to-[#2c220f] border-b border-[#d4af57]/50 px-4 py-2">
@@ -1212,6 +1363,21 @@ export default function App() {
           />
         )}
 
+        {currentTab === 'raid' && (
+          <RaidView
+            hunter={hunter}
+            account={account}
+            sessionToken={sessionToken}
+            liveRaid={raidLiveData}
+            onUpdateHunter={updated => setHunter(prev => ({ ...prev, ...updated }))}
+            onSyncServerState={serverState => {
+              skipNextSaveRef.current = true;
+              setHunter(serverState);
+            }}
+            onOpenAccount={() => setShowAccountModal(true)}
+          />
+        )}
+
         {currentTab === 'chat' && (
           <ChatView
             messages={onlineMessages}
@@ -1220,6 +1386,7 @@ export default function App() {
             senderName={hunter.name}
             senderHr={hunter.hr}
             onSendMessage={(text, id, room) => sendChatMessage(hunter.name, hunter.hr, text, id, room)}
+            onFirestoreMessages={mergeExternalMessages}
           />
         )}
 
@@ -1387,8 +1554,25 @@ export default function App() {
         {currentTab === 'casino' && (
           <CasinoView
             hunter={hunter}
+            arenaLiveData={arenaLiveData}
             onUpdateHunter={handleUpdateHunter}
+            onRecordWin={() => {
+              setHunter(prev => ({ ...prev, casinoWins: (prev.casinoWins || 0) + 1 }));
+            }}
             onCasinoBlessing={handleCasinoBlessing}
+          />
+        )}
+
+        {currentTab === 'mail' && (
+          <MailView
+            account={account}
+            sessionToken={sessionToken}
+            hunter={hunter}
+            friends={friendsState}
+            mailUpdateTick={mailUpdateTick}
+            onOpenAccount={() => setShowAccountModal(true)}
+            onSyncServerState={handleSyncServerState}
+            onBadgeCountChange={setUnreadMailCount}
           />
         )}
       </main>
@@ -1417,6 +1601,7 @@ export default function App() {
           onAccountUpdated={setAccount}
           onLogout={handleLogout}
           onForceSave={flushSaveNow}
+          onRestoreCloudState={handleRestoreFirestoreState}
         />
       )}
 

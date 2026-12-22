@@ -14,6 +14,14 @@ import {
 import { AccountInfo, HunterState, UniqueSkill } from '../types/game';
 import { AvatarImage, isSafeHttpUrl } from './AvatarImage';
 import { sound } from '../utils/audio';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { auth, isFirebaseReady } from '../firebase';
+import {
+  signInWithGoogleForCloudSave,
+  signOutGoogleCloudSave,
+  syncHunterToFirestore,
+  loadHunterFromFirestore,
+} from '../utils/firestoreSaveSync';
 
 interface AccountModalProps {
   account: AccountInfo | null;
@@ -32,6 +40,7 @@ interface AccountModalProps {
   onAccountUpdated: (account: AccountInfo) => void;
   onLogout: () => void;
   onForceSave?: () => Promise<boolean> | void;
+  onRestoreCloudState?: (restored: HunterState) => void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -45,12 +54,26 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onAccountUpdated,
   onLogout,
   onForceSave,
+  onRestoreCloudState,
 }) => {
   const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Optional Firestore split-save Google Auth state
+  const firebaseAvailable = isFirebaseReady();
+  const [fbUser, setFbUser] = useState<FirebaseUser | null>(() => auth?.currentUser || null);
+  const [fbBusy, setFbBusy] = useState(false);
+  const [fbNotice, setFbNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!firebaseAvailable || !auth) return;
+    return onAuthStateChanged(auth, user => {
+      setFbUser(user);
+    });
+  }, [firebaseAvailable]);
 
   // Avatar URL editor state
   const [avatarDraft, setAvatarDraft] = useState<string>(account?.avatarUrl || '');
@@ -61,6 +84,83 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     setAvatarDraft(account?.avatarUrl || '');
     setAvatarNotice(null);
   }, [account?.avatarUrl, account?.name]);
+
+  const handleGoogleConnect = async () => {
+    setFbBusy(true);
+    setFbNotice(null);
+    try {
+      const user = await signInWithGoogleForCloudSave();
+      if (user) {
+        sound.playClick();
+        const res = await syncHunterToFirestore(hunter, { forceAll: false });
+        setFbNotice({
+          kind: 'ok',
+          text: res.synced
+            ? `連携完了（更新パート: ${res.writtenParts.length}件）`
+            : 'Googleアカウントと連携しました。',
+        });
+      }
+    } catch {
+      setFbNotice({ kind: 'err', text: 'Google連携がキャンセルまたは失敗しました。' });
+    } finally {
+      setFbBusy(false);
+    }
+  };
+
+  const handleGoogleSyncNow = async () => {
+    setFbBusy(true);
+    setFbNotice(null);
+    try {
+      const res = await syncHunterToFirestore(hunter, { forceAll: false });
+      sound.playClick();
+      setFbNotice({
+        kind: res.synced ? 'ok' : 'err',
+        text: res.synced
+          ? res.writtenParts.length > 0
+            ? `差分クラウド保存完了（${res.writtenParts.length}パート更新）`
+            : '変更なし（最新状態と同期済み）'
+          : '保存をスキップしました。',
+      });
+    } catch {
+      setFbNotice({ kind: 'err', text: 'Firestore保存に失敗しました。' });
+    } finally {
+      setFbBusy(false);
+    }
+  };
+
+  const handleGoogleRestore = async () => {
+    if (!onRestoreCloudState) return;
+    setFbBusy(true);
+    setFbNotice(null);
+    try {
+      const restored = await loadHunterFromFirestore(hunter);
+      if (!restored) {
+        setFbNotice({ kind: 'err', text: 'クラウドに分割セーブが見つかりませんでした。' });
+      } else {
+        sound.playFanfare();
+        onRestoreCloudState(restored);
+        setFbNotice({ kind: 'ok', text: 'Firestoreの分割セーブを復元しました。' });
+      }
+    } catch {
+      setFbNotice({ kind: 'err', text: '復元に失敗しました。' });
+    } finally {
+      setFbBusy(false);
+    }
+  };
+
+  const handleGoogleDisconnect = async () => {
+    setFbBusy(true);
+    setFbNotice(null);
+    try {
+      await signOutGoogleCloudSave();
+      sound.playClick();
+      setFbNotice({ kind: 'ok', text: 'Googleクラウド連携を解除しました。' });
+    } catch {
+      setFbNotice({ kind: 'err', text: '連携解除に失敗しました。' });
+    } finally {
+      setFbBusy(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -408,6 +508,79 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 ログインせずに続ける（ゲスト）
               </button>
             </>
+          )}
+
+          {firebaseAvailable && (
+            <div className="pt-3 border-t border-stone-800/90 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-[#edd494] flex items-center gap-1.5">
+                  <Cloud className="w-3.5 h-3.5 text-[#d4af57]" />
+                  <span>軽量分割クラウド保存（Firebase）</span>
+                </span>
+                {fbUser && (
+                  <span className="text-[10px] font-mono text-emerald-400">連携中</span>
+                )}
+              </div>
+
+              {fbUser ? (
+                <div className="space-y-2">
+                  <div className="text-[10px] text-stone-400 truncate">
+                    {fbUser.email || fbUser.displayName || 'Googleアカウント'}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={fbBusy}
+                      onClick={handleGoogleSyncNow}
+                      className="py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-[#c9a44c]/40 text-[#f3e1ae] font-bold text-[10px] disabled:opacity-50"
+                    >
+                      差分保存
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fbBusy || !onRestoreCloudState}
+                      onClick={handleGoogleRestore}
+                      className="py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 font-bold text-[10px] disabled:opacity-50"
+                    >
+                      復元
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fbBusy}
+                      onClick={handleGoogleDisconnect}
+                      className="py-1.5 rounded-lg bg-stone-900 hover:bg-rose-950/60 border border-stone-700 text-stone-300 hover:text-rose-200 font-bold text-[10px] disabled:opacity-50"
+                    >
+                      解除
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={fbBusy}
+                  onClick={handleGoogleConnect}
+                  className="w-full py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-[#c9a44c]/40 text-[#f3e1ae] font-bold text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <Cloud className="w-3.5 h-3.5 text-[#d4af57]" />
+                  <span>{fbBusy ? '接続中…' : 'Googleで軽量分割バックアップを有効化'}</span>
+                </button>
+              )}
+
+              {fbNotice && (
+                <div
+                  className={`p-2 rounded-lg border text-[10px] ${
+                    fbNotice.kind === 'ok'
+                      ? 'bg-[#121a14] border-emerald-700/60 text-emerald-200'
+                      : 'bg-[#1f1214] border-rose-700/60 text-rose-200'
+                  }`}
+                >
+                  {fbNotice.text}
+                </div>
+              )}
+              <p className="text-[10px] text-stone-500 leading-relaxed">
+                武器・防具・スキル・モンスター等を7分割し、変更された部分のみ保存することでデータを軽量に保ちます。
+              </p>
+            </div>
           )}
         </div>
       </div>

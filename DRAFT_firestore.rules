@@ -1,0 +1,200 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Common helpers
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidPartId(partId) {
+      return partId in [
+        'core',
+        'weapons',
+        'armors',
+        'skills',
+        'monsters',
+        'inventory',
+        'cooking'
+      ];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'hunterName',
+          'level',
+          'hr',
+          'version',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'hunterName',
+          'level',
+          'hr',
+          'version',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.hunterName is string
+        && data.hunterName.size() >= 1
+        && data.hunterName.size() <= 40
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 9999
+        && data.hr is int
+        && data.hr >= 1
+        && data.hr <= 9999
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavePart(data, userId, partId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'partId',
+          'hash',
+          'itemCount',
+          'payload',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'partId',
+          'hash',
+          'itemCount',
+          'payload',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.partId is string
+        && data.partId == partId
+        && isValidPartId(data.partId)
+        && data.hash is string
+        && data.hash.size() >= 1
+        && data.hash.size() <= 128
+        && data.itemCount is int
+        && data.itemCount >= 0
+        && data.itemCount <= 20000
+        && data.payload is map
+        && data.payload.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Read-only connectivity probe document
+    // ------------------------------------------------------------------
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Owner-only user metadata & split-save partitions
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'hunterName',
+          'level',
+          'hr',
+          'version',
+          'updatedAt'
+        ])
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isValidId(userId) && isOwner(userId) && isVerified();
+
+      match /saveParts/{partId} {
+        allow get: if isValidId(userId)
+          && isValidPartId(partId)
+          && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidPartId(partId)
+          && isOwner(userId)
+          && isVerified()
+          && isValidSavePart(request.resource.data, userId, partId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidPartId(partId)
+          && isOwner(userId)
+          && isVerified()
+          && isValidSavePart(request.resource.data, userId, partId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'hash',
+            'itemCount',
+            'payload',
+            'updatedAt'
+          ])
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.partId == resource.data.partId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isValidId(userId)
+          && isValidPartId(partId)
+          && isOwner(userId)
+          && isVerified()
+          && resource.data.ownerId == request.auth.uid;
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Default deny catch-all
+    // ------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

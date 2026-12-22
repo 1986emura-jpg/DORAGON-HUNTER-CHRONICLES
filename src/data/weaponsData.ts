@@ -30,7 +30,10 @@ const WEAPON_UPGRADE_RARITY_MULT: Record<Rarity, number> = {
   SEC: 38.0,
   GOD: 60.0,
   'GOD+': 95.0,
-  INFINITY: 150.0,
+  EARTH: 120.0,
+  UNIVERSE: 155.0,
+  ULTIMATE: 195.0,
+  INFINITY: 260.0,
 };
 
 /** Rarity & level scaled Gold cost for weapon leveling up to Lv.100 */
@@ -66,12 +69,24 @@ export function generate300Weapons(): Weapon[] {
 
   // Flagship, INFINITY (INF), GOD+, GOD, SEC, LR & new weapon types (Pure Japanese names)
   const SPECIAL_WEAPONS: Array<Partial<Weapon> & { name: string; type: WeaponType; rarity: Rarity; atk: number; spd: number; elem: ElementType }> = [
-    // INFINITY (INF) — Supreme pinnacle tier
-    { name: '6ちゃんソード', type: 'LONGSWORD', rarity: 'INFINITY', atk: 5000, spd: 666, elem: 'DRAGON', isDungeonExclusive: true, isCraftable: false, description: '裏ダンジョン最深部「裏100F」を制した者のみが手にする究極の覇王剣。紅蓮と蒼雷の竜紋を宿し、一振りで次元ごと両断する絶対の刃（ATK 5000）。' },
-    { name: '魔の双剣・テンペスト', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 1950, spd: 350, elem: 'THUNDER', isGachaExclusive: true, description: '嵐と魔雷を自在に操る禁忌の双魔剣。通常の双剣とは隔絶した旋風の魔刃が、あらゆる敵を瞬時に斬り刻む。' },
-    { name: '虚空神刀・無窮', type: 'KATANA', rarity: 'INFINITY', atk: 1888, spd: 260, elem: 'DARK', isGachaExclusive: true, description: '無限の次元を断ち切る極細の神刀。一閃で空間ごと斬り裂き、常時会心が極まる究極の一振り。' },
-    { name: '創滅双魔剣・無限回廊', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 1777, spd: 320, elem: 'DRAGON', isGachaExclusive: true, description: '創世と終焉の魔力を宿した対の細身魔剣。双剣の魔剣として無限の連撃を叩き込む。' },
-    { name: '神界流星槍・インフィニティ', type: 'LANCE', rarity: 'INFINITY', atk: 1690, spd: 240, elem: 'HOLY', isGachaExclusive: true, description: '星の軌道を貫く無限の聖槍。あらゆる防御を無力化する。' },
+    // INFINITY (INF) — Supreme pinnacle tier (BUFFED!)
+    { name: '6ちゃんソード', type: 'LONGSWORD', rarity: 'INFINITY', atk: 8800, spd: 888, elem: 'DRAGON', isDungeonExclusive: true, isCraftable: false, description: '裏・危険ダンジョン100Fを制した者のみが手にする究極の覇王剣。次元ごと両断する絶対の刃（ATK 8800）。' },
+    { name: '魔の双剣・テンペスト', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 3600, spd: 480, elem: 'THUNDER', isGachaExclusive: true, description: '嵐と魔雷を自在に操る禁忌の双魔剣。旋風の魔刃が敵を瞬時に斬り刻む。' },
+    { name: '虚空神刀・無窮', type: 'KATANA', rarity: 'INFINITY', atk: 3350, spd: 390, elem: 'DARK', isGachaExclusive: true, description: '無限の次元を断ち切る極細の神刀。一閃で空間ごと斬り裂く究極の一振り。' },
+    { name: '創滅双魔剣・無限回廊', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 3200, spd: 440, elem: 'DRAGON', isGachaExclusive: true, description: '創世と終焉の魔力を宿した対の細身魔剣。無限の連撃を叩き込む。' },
+    { name: '神界流星槍・インフィニティ', type: 'LANCE', rarity: 'INFINITY', atk: 3050, spd: 360, elem: 'HOLY', isGachaExclusive: true, description: '星の軌道を貫く無限の聖槍。あらゆる防御を無力化する。' },
+
+    // ULTIMATE (UNIVERSE < ULTIMATE < INFINITY)
+    { name: '究極神剣・アルティメットゼロ', type: 'GREATSWORD', rarity: 'ULTIMATE', atk: 2450, spd: 260, elem: 'DRAGON', isGachaExclusive: true, description: '宇宙の理を超えて鍛え上げられた究極の一振。' },
+    { name: '終極閃刃・ラグナロク', type: 'KATANA', rarity: 'ULTIMATE', atk: 2300, spd: 310, elem: 'FIRE', isGachaExclusive: true, description: '神々の黄昏を斬り裂く究極炎刀。' },
+
+    // UNIVERSE (EARTH < UNIVERSE < ULTIMATE)
+    { name: '星雲魔剣・コズミックノヴァ', type: 'MAGIC_SWORD', rarity: 'UNIVERSE', atk: 1850, spd: 235, elem: 'DARK', isGachaExclusive: true, description: '銀河の重力を刃に封じ込めた星雲の魔剣。' },
+    { name: '天球双刃・アンドロメダ', type: 'DUAL_BLADES', rarity: 'UNIVERSE', atk: 1760, spd: 295, elem: 'HOLY', isGachaExclusive: true, description: '星光のごとき速度で敵を連続斬撃する宇宙双剣。' },
+
+    // EARTH (GOD+ < EARTH < UNIVERSE)
+    { name: '大地創世槌・ガイアブレイカー', type: 'HAMMER', rarity: 'EARTH', atk: 1420, spd: 120, elem: 'NONE', isGachaExclusive: true, description: '惑星の地殻そのものを叩きつける巨槌。' },
+    { name: '翠嵐竜太刀・テラセイバー', type: 'LONGSWORD', rarity: 'EARTH', atk: 1360, spd: 210, elem: 'WATER', isGachaExclusive: true, description: '大地の脈動と翠嵐を宿す神代の太刀。' },
 
     // GOD+
     { name: '創世神剣 ジーヴァ・オリハルコン', type: 'SWORD_SHIELD', rarity: 'GOD+', atk: 999, spd: 150, elem: 'HOLY', isGachaExclusive: true, description: '全知全能の創世神が鍛えし至高の神剣。通常攻撃が敵の装甲を無視して大破壊をもたらす。' },
@@ -171,7 +186,7 @@ export function generate300Weapons(): Weapon[] {
   ];
 
   const SUFFIXES = ['', '・改', '・真', '・極', '・絶', '・神'];
-  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
   const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK', 'NONE'];
 
   const FORGE_POOL: Record<Rarity, { cost: number; mats: string[]; counts: [number, number] }> = {
@@ -185,7 +200,10 @@ export function generate300Weapons(): Weapon[] {
     SEC: { cost: 52000, mats: ['竜王の覇気晶', '星界の煌鱗', '神話の白金糸', 'オリハルコン原石'], counts: [5, 7] },
     GOD: { cost: 88000, mats: ['滅尽神の剛角', '聖龍の輝玉', '黒龍の邪殻', '竜王の覇気晶'], counts: [5, 8] },
     'GOD+': { cost: 135000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '深淵の黒核', '聖龍の輝玉'], counts: [6, 9] },
-    INFINITY: { cost: 210000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'クロノブレイクの欠片', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [6, 10] },
+    EARTH: { cost: 170000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '蝕日の灰鱗'], counts: [6, 9] },
+    UNIVERSE: { cost: 220000, mats: ['蝕日の灰鱗', '無限の嵐晶', 'クロノブレイクの欠片'], counts: [7, 10] },
+    ULTIMATE: { cost: 280000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '創滅の竜血'], counts: [7, 11] },
+    INFINITY: { cost: 360000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'クロノブレイクの欠片', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [8, 12] },
   };
 
   const usedNames = new Set(weapons.map(w => w.name));
@@ -208,7 +226,10 @@ export function generate300Weapons(): Weapon[] {
     const elem = ELEMENTS[idx % ELEMENTS.length];
 
     const tierBonus =
-      rarity === 'INFINITY' ? 1150 :
+      rarity === 'INFINITY' ? 2450 :
+      rarity === 'ULTIMATE' ? 1680 :
+      rarity === 'UNIVERSE' ? 1240 :
+      rarity === 'EARTH' ? 910 :
       rarity === 'GOD+' ? 650 :
       rarity === 'GOD' ? 420 :
       rarity === 'SEC' ? 310 :
@@ -272,4 +293,99 @@ export function generate300Weapons(): Weapon[] {
   return weapons;
 }
 
-export const WEAPONS_DATABASE: Weapon[] = generate300Weapons();
+function ensure100HighTierWeapons(base: Weapon[]): Weapon[] {
+  const out = [...base];
+  const usedNames = new Set(out.map(w => w.name));
+  const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
+
+  const TIER_SPECS: Array<{
+    rarity: Rarity;
+    baseAtk: number;
+    atkStep: number;
+    baseSpd: number;
+    cost: number;
+    mats: Array<{ name: string; count: number }>;
+    prefixes: string[];
+    cores: string[];
+    titleLabel: string;
+  }> = [
+    {
+      rarity: 'EARTH',
+      baseAtk: 1320,
+      atkStep: 6,
+      baseSpd: 68,
+      cost: 165000,
+      mats: [{ name: '終焉の星屑鉱', count: 6 }, { name: '原初神竜の逆鱗', count: 5 }],
+      prefixes: ['大地', 'ガイア', '翠岩', '地脈', '泰山', '大陸', '玄土', '星核', '剛脈', '山嶽'],
+      cores: ['覇断', '創裂', '震壊', '霊峰', '崩山', '剛嶺', '磐石', '地轟', '翠牙', '太古'],
+      titleLabel: 'EARTH',
+    },
+    {
+      rarity: 'UNIVERSE',
+      baseAtk: 1780,
+      atkStep: 7,
+      baseSpd: 108,
+      cost: 215000,
+      mats: [{ name: '蝕日の灰鱗', count: 7 }, { name: '無限の嵐晶', count: 6 }],
+      prefixes: ['星雲', '銀河', '天体', '蒼穹', '星海', 'コズミック', '超新星', '流星', '天球', '星界'],
+      cores: ['アストラル', 'ノヴァ', 'オリオン', 'ギャラクシー', 'パルサー', 'セレスティア', 'メテオ', 'ネビュラ', 'ソーラー', 'ルナ'],
+      titleLabel: 'UNI',
+    },
+    {
+      rarity: 'ULTIMATE',
+      baseAtk: 2320,
+      atkStep: 8,
+      baseSpd: 158,
+      cost: 275000,
+      mats: [{ name: '無限の嵐晶', count: 8 }, { name: '創滅の竜血', count: 6 }],
+      prefixes: ['究極', '絶極', '神極', '創極', '至高', 'アルティマ', '極天', '覇極', '終極', '天極'],
+      cores: ['ジェネシス', 'アポカリプス', 'エターナル', 'オメガ', 'クロノス', 'ヴァルハラ', 'ゼニス', 'ゼウス', 'セラフィム', 'インペリアル'],
+      titleLabel: 'ULT',
+    },
+  ];
+
+  for (const spec of TIER_SPECS) {
+    let existing = out.filter(w => w.rarity === spec.rarity).length;
+    let i = 0;
+    while (existing < 100) {
+      const p = spec.prefixes[i % spec.prefixes.length];
+      const c = spec.cores[Math.floor(i / spec.prefixes.length) % spec.cores.length];
+      const wt = WEAPON_TYPES[(i * 3 + Math.floor(i / 10)) % WEAPON_TYPES.length];
+      const elem = ELEMENTS[(i + spec.baseAtk) % ELEMENTS.length];
+      let name = `${p}${c}の${wt.typeName}`;
+      if (usedNames.has(name)) name = `${p}${c}・${wt.typeName}改${i + 1}`;
+      usedNames.add(name);
+
+      const atk = spec.baseAtk + (i % 45) * spec.atkStep;
+      const spd = spec.baseSpd + (i % 25) * 2;
+      const isCraftable = existing % 3 === 0;
+
+      out.push({
+        id: `w_tr_${spec.rarity.toLowerCase()}_${i + 1}`,
+        name,
+        type: wt.type,
+        typeName: wt.typeName,
+        rarity: spec.rarity,
+        level: 1,
+        maxLevel: WEAPON_MAX_LEVEL,
+        limitBreak: 0,
+        atk,
+        spd,
+        element: elem,
+        elementPower: Math.floor(atk * 0.28),
+        cost: isCraftable ? spec.cost + (i % 8) * 3500 : 0,
+        requiredMaterials: isCraftable ? spec.mats : [],
+        description: `【${spec.titleLabel}】${p}と${c}の力を宿した${wt.typeName}。`,
+        iconSymbol: wt.icon,
+        isCraftable,
+        isGachaExclusive: !isCraftable,
+      });
+
+      existing++;
+      i++;
+    }
+  }
+  return out;
+}
+
+export const WEAPONS_DATABASE: Weapon[] = ensure100HighTierWeapons(generate300Weapons());

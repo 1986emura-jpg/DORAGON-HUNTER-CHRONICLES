@@ -1,7 +1,21 @@
 export type ElementType = 'FIRE' | 'WATER' | 'THUNDER' | 'ICE' | 'DRAGON' | 'HOLY' | 'DARK' | 'NONE';
 
-// 11 tiers of rarity: N < UC < R < SR < SSR < UR < LR < SEC < GOD < GOD+ < INFINITY (INF)
-export type Rarity = 'N' | 'UC' | 'R' | 'SR' | 'SSR' | 'UR' | 'LR' | 'SEC' | 'GOD' | 'GOD+' | 'INFINITY';
+// 14 tiers of rarity: N < UC < R < SR < SSR < UR < LR < SEC < GOD < GOD+ < EARTH < UNIVERSE < ULTIMATE < INFINITY (INF)
+export type Rarity =
+  | 'N'
+  | 'UC'
+  | 'R'
+  | 'SR'
+  | 'SSR'
+  | 'UR'
+  | 'LR'
+  | 'SEC'
+  | 'GOD'
+  | 'GOD+'
+  | 'EARTH'
+  | 'UNIVERSE'
+  | 'ULTIMATE'
+  | 'INFINITY';
 
 // Status conditions: 毒 (1/8 HP), 麻痺 (30% immobilized), やけど (1/12 HP & ATK halved), 猛毒 (1/4 HP), 混乱 (50% self-attack, 3 turns)
 export type StatusConditionType = 'POISON' | 'PARALYSIS' | 'BURN' | 'TOXIC' | 'CONFUSION';
@@ -39,6 +53,7 @@ export interface Skill {
   debuffTurns?: number;  // duration of ATK debuff
   sealEnemySkills?: boolean; // prevents enemy special/status skills
   sealTurns?: number;    // duration of skill seal
+  level?: number;        // スキルレベル (1〜100)
 }
 
 export type WeaponType =
@@ -123,6 +138,7 @@ export interface Monster {
   carveRewards: Array<{ name: string; chance: number; count: number }>;
   parts?: MonsterPart[];
   status?: ActiveStatus | null;
+  activeStatuses?: ActiveStatus[];
   equippedWeapon?: Weapon | null;
   equippedArmor?: Armor | null;
   isMegaBoss?: boolean;
@@ -309,6 +325,7 @@ export interface HunterState {
   tactic: TacticMode;
   clearedQuestIds: string[];
   status?: ActiveStatus | null;
+  activeStatuses?: ActiveStatus[];
   lastLoginDate?: string;
   loginStreak?: number;
   currentJobId?: JobId;
@@ -319,8 +336,10 @@ export interface HunterState {
   apologyRewardClaimed?: boolean;
   dungeonFloorReached?: number;
   uraDungeonFloorReached?: number;
+  dangerDungeonFloorReached?: number;
   dungeonNormalCleared?: boolean;
   dungeonUraCleared?: boolean;
+  dungeonDangerCleared?: boolean;
   totalKills?: number;
   totalBattles?: number;
   defeatedMonsterIds?: string[];
@@ -331,6 +350,21 @@ export interface HunterState {
   achievedAllRank1?: boolean;
   foodHiddenBonus?: Partial<Omit<HiddenStats, 'ivGrade' | 'ivTotal'>>;
   cookedCountMap?: Record<string, number>;
+  casinoWins?: number;
+  trainingMonsters?: Array<{ monsterId: string; depositedAt: number }>;
+}
+
+export interface MailMessage {
+  id: string;
+  type: 'DM' | 'TRANSFER_GOLD' | 'TRANSFER_GEMS' | 'SYSTEM';
+  senderName: string;
+  recipientName: string;
+  subject: string;
+  body: string;
+  amount?: number;
+  claimed?: boolean;
+  read?: boolean;
+  createdAt: number;
 }
 
 export type ChatRoom = 'ALL' | 'FARM' | 'GUIDE' | 'TALK' | 'BLESSING';
@@ -371,7 +405,10 @@ export interface LeaderboardEntry {
   rank: number;
   name: string;
   avatarUrl?: string;
+  equippedTitleId?: string | null;
+  equippedTitleName?: string | null;
   powerScore: number;
+  dailyPoints?: number;
   level: number;
   hr: number;
   jobName: string;
@@ -385,8 +422,11 @@ export interface DungeonRankingEntry {
   rank: number;
   name: string;
   avatarUrl?: string;
+  equippedTitleId?: string | null;
+  equippedTitleName?: string | null;
   normalFloor: number;
   uraFloor: number;
+  dangerFloor?: number;
   totalFloor: number;
   level: number;
   hr: number;
@@ -464,6 +504,8 @@ export interface PvpOpponent {
   name: string;
   nameKey: string;
   avatarUrl?: string;
+  equippedTitleId?: string | null;
+  equippedTitleName?: string | null;
   level: number;
   hr: number;
   jobName: string;
@@ -709,3 +751,47 @@ export interface RtPvpInvite {
   expiresAt: number;
 }
 
+// ==================== WORLD BOSS RAID ====================
+
+export interface WorldRaidContributor {
+  name: string;
+  nameKey: string;
+  avatarUrl?: string;
+  damage: number;
+  hits: number;
+  updatedAt: number;
+}
+
+export interface WorldRaidStatePayload {
+  cycleId: number;
+  phase: 'ACTIVE' | 'COOLDOWN';
+  phaseStartedAt: number;
+  phaseEndsAt: number;
+  remainingMs: number;
+  serverNow: number;
+  boss: {
+    name: string;
+    title: string;
+    maxHp: number;
+    hp: number;
+    atk: number;
+    def: number;
+    element: ElementType;
+    rarity: Rarity;
+  };
+  defeated: boolean;
+  defeatedAt: number | null;
+  totalDamage: number;
+  contributors: WorldRaidContributor[];
+  myDamage: number;
+  myHits: number;
+  myClaimed: boolean;
+  lastRoundWinner: {
+    cycleId: number;
+    bossName: string;
+    defeated: boolean;
+    topContributor: string | null;
+    topDamage: number;
+    totalDamage: number;
+  } | null;
+}

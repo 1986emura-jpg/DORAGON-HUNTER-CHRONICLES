@@ -27,17 +27,20 @@ const ZONE_RANGES = [
 export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }) => {
   const [mode, setMode] = useState<DungeonMode>('NORMAL');
   const isUra = mode === 'URA';
+  const isDanger = mode === 'DANGER';
 
   const normalReached = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, hunter.dungeonFloorReached || 1));
   const uraReached = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, hunter.uraDungeonFloorReached || 1));
-  const reached = isUra ? uraReached : normalReached;
+  const dangerReached = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, hunter.dangerDungeonFloorReached || 1));
+  const reached = isDanger ? dangerReached : isUra ? uraReached : normalReached;
+  const modePrefix = isDanger ? '危' : isUra ? '裏' : '';
 
   const [selectedZone, setSelectedZone] = useState<number>(Math.min(9, Math.floor((normalReached - 1) / 10)));
 
   const handleSwitchMode = (nextMode: DungeonMode) => {
     sound.playClick();
     setMode(nextMode);
-    const targetReached = nextMode === 'URA' ? uraReached : normalReached;
+    const targetReached = nextMode === 'DANGER' ? dangerReached : nextMode === 'URA' ? uraReached : normalReached;
     setSelectedZone(Math.min(9, Math.floor((targetReached - 1) / 10)));
   };
 
@@ -49,19 +52,19 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
   return (
     <div className="w-full max-w-6xl mx-auto px-4 py-6 space-y-6">
       {/* Mode Switcher */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => handleSwitchMode('NORMAL')}
           className={`p-3.5 rounded-xl border text-left transition-all ${
-            !isUra
+            !isUra && !isDanger
               ? 'bg-gradient-to-r from-[#2c220f] to-[#1a1409] border-[#d4af57] shadow-lg'
               : 'bg-slate-900 border-slate-800 hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-black text-sm text-[#f5df9e] flex items-center gap-1.5">
-              <Castle className="w-4 h-4" /> 表ダンジョン（通常）
+              <Castle className="w-4 h-4" /> 表ダンジョン
             </span>
             <span className="text-[11px] font-mono text-amber-300">{normalReached}/100F</span>
           </div>
@@ -86,7 +89,27 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
             <span className="text-[11px] font-mono text-rose-300">裏{uraReached}/100F</span>
           </div>
           <div className="text-[10px] text-rose-200/80 mt-1">
-            裏100F制覇報酬: <strong className="text-yellow-300">6ちゃんソード (ATK 5000)</strong>
+            裏100F制覇報酬: <strong className="text-yellow-300">6ちゃんソード</strong>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSwitchMode('DANGER')}
+          className={`p-3.5 rounded-xl border text-left transition-all ${
+            isDanger
+              ? 'bg-gradient-to-r from-[#450a0a] via-[#1f0308] to-[#050305] border-red-500 shadow-lg shadow-red-950/70'
+              : 'bg-slate-900 border-slate-800 hover:border-red-500/50'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-black text-sm text-red-300 flex items-center gap-1.5">
+              <Skull className="w-4 h-4" /> 危険ダンジョン（1F〜GOD+）
+            </span>
+            <span className="text-[11px] font-mono text-yellow-300">危{dangerReached}/100F</span>
+          </div>
+          <div className="text-[10px] text-red-200/90 mt-1">
+            100F: <strong className="text-yellow-300">超強化オメガクロニクル</strong>
           </div>
         </button>
       </div>
@@ -94,58 +117,68 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
       {/* Header Banner */}
       <div
         className={`rounded-2xl p-6 sm:p-7 space-y-4 border ${
-          isUra
+          isDanger
+            ? 'bg-gradient-to-br from-[#35050a] via-[#170309] to-black border-red-500/80 shadow-2xl shadow-red-950/60'
+            : isUra
             ? 'bg-gradient-to-br from-[#23050d] via-[#12041c] to-black border-rose-500/70 shadow-2xl shadow-rose-950/40'
             : 'royal-surface'
         }`}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-2">
-            <div className={`flex items-center gap-2 text-xs font-bold tracking-[0.2em] ${isUra ? 'text-rose-400' : 'text-[#dfbc67]'}`}>
-              {isUra ? <Flame className="w-4 h-4" /> : <Castle className="w-4 h-4" />}
-              <span>{isUra ? 'ABYSS URA DUNGEON · ENEMY ×5' : 'ENDLESS TOWER · 100 FLOORS'}</span>
+            <div className={`flex items-center gap-2 text-xs font-bold tracking-[0.2em] ${isDanger ? 'text-red-400' : isUra ? 'text-rose-400' : 'text-[#dfbc67]'}`}>
+              {isDanger ? <Skull className="w-4 h-4" /> : isUra ? <Flame className="w-4 h-4" /> : <Castle className="w-4 h-4" />}
+              <span>{isDanger ? 'DANGER DUNGEON · GOD+ FROM 1F' : isUra ? 'ABYSS URA DUNGEON · ENEMY ×5' : 'ENDLESS TOWER · 100 FLOORS'}</span>
             </div>
-            <h1 className={`text-2xl sm:text-3xl font-black font-serif ${isUra ? 'text-rose-200' : 'royal-text-gold'}`}>
-              {isUra ? '裏・深淵百層ダンジョン' : '深淵百層ダンジョン'}
+            <h1 className={`text-2xl sm:text-3xl font-black font-serif ${isDanger ? 'text-red-200' : isUra ? 'text-rose-200' : 'royal-text-gold'}`}>
+              {isDanger ? '危険・深淵百層ダンジョン' : isUra ? '裏・深淵百層ダンジョン' : '深淵百層ダンジョン'}
             </h1>
             <p className="text-xs sm:text-sm text-stone-300 leading-relaxed max-w-2xl">
-              {isUra
+              {isDanger
+                ? '1層目からGOD+級の強敵が襲いかかる超危険迷宮！報酬は通常の6倍。最深部100層「超強化・終焉覇竜オメガクロニクル」を撃破した者には限定固有スキル「竜鬼神のオーラ（毎ターン攻撃力+15%）」が授けられます！'
+                : isUra
                 ? '通常ダンジョンの5倍の強さを誇る禁忌の迷宮。報酬は3倍となり、最深部「裏100F」を制した者にはダンジョン限定武器「6ちゃんソード（ATK 5000 / INF）」が授けられます！'
                 : '1階から最深部100階まで敵がどんどん強くなる試練の迷宮。最上層100階を制覇すると限定武器「魔の双剣・テンペスト（INF）」を入手できます！'}
             </p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {/* Featured 100F weapon showcase */}
+            {/* Featured 100F reward showcase */}
             <div
               className={`rounded-xl px-3.5 py-2.5 border flex items-center gap-2.5 ${
-                isUra ? 'bg-black/75 border-rose-500/60' : 'bg-black/70 border-[#c9a44c]/45'
+                isDanger ? 'bg-black/75 border-red-500/70' : isUra ? 'bg-black/75 border-rose-500/60' : 'bg-black/70 border-[#c9a44c]/45'
               }`}
             >
-              <SwordVisual
-                weaponName={isUra ? '6ちゃんソード' : '魔の双剣・テンペスト'}
-                weaponType={isUra ? 'LONGSWORD' : 'DUAL_MAGIC'}
-                element={isUra ? 'DRAGON' : 'THUNDER'}
-                rarity="INFINITY"
-                size="md"
-              />
+              {isDanger ? (
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-red-700 via-orange-600 to-amber-400 border border-amber-200/70 flex items-center justify-center shrink-0 shadow-lg">
+                  <Sparkles className="w-6 h-6 text-white" />
+                </div>
+              ) : (
+                <SwordVisual
+                  weaponName={isUra ? '6ちゃんソード' : '魔の双剣・テンペスト'}
+                  weaponType={isUra ? 'LONGSWORD' : 'DUAL_MAGIC'}
+                  element={isUra ? 'DRAGON' : 'THUNDER'}
+                  rarity="INFINITY"
+                  size="md"
+                />
+              )}
               <div className="text-left">
                 <div className="text-[10px] font-bold text-amber-300 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> {isUra ? '裏100F限定報酬' : '100F制覇報酬'}
+                  <Sparkles className="w-3 h-3" /> {isDanger ? '危100F制覇報酬' : isUra ? '裏100F限定報酬' : '100F制覇報酬'}
                 </div>
                 <div className="text-xs font-black text-white">
-                  {isUra ? '6ちゃんソード' : '魔の双剣・テンペスト'}
+                  {isDanger ? '竜鬼神のオーラ' : isUra ? '6ちゃんソード' : '魔の双剣・テンペスト'}
                 </div>
                 <div className="text-[10px] font-mono text-rose-300 font-bold">
-                  {isUra ? 'ATK 5,000 / INF' : 'ATK 1,950 / INF'}
+                  {isDanger ? '毎T攻撃力+15% / INF固有' : isUra ? 'ATK 8,800 / INF' : 'ATK 3,600 / INF'}
                 </div>
               </div>
             </div>
 
-            <div className={`rounded-xl px-4 py-3 text-center border ${isUra ? 'bg-black/75 border-rose-500/50' : 'bg-black/70 border-[#c9a44c]/45'}`}>
-              <div className={`text-[10px] tracking-widest ${isUra ? 'text-rose-300' : 'text-[#d4af57]'}`}>到達階層</div>
-              <div className={`text-2xl font-black font-mono tabular-nums ${isUra ? 'text-rose-200' : 'royal-text-gold'}`}>
-                {isUra ? `裏${reached}` : reached}<span className="text-xs text-stone-400 ml-1">/100F</span>
+            <div className={`rounded-xl px-4 py-3 text-center border ${isDanger ? 'bg-black/75 border-red-500/60' : isUra ? 'bg-black/75 border-rose-500/50' : 'bg-black/70 border-[#c9a44c]/45'}`}>
+              <div className={`text-[10px] tracking-widest ${isDanger ? 'text-red-300' : isUra ? 'text-rose-300' : 'text-[#d4af57]'}`}>到達階層</div>
+              <div className={`text-2xl font-black font-mono tabular-nums ${isDanger ? 'text-yellow-200' : isUra ? 'text-rose-200' : 'royal-text-gold'}`}>
+                {modePrefix}{reached}<span className="text-xs text-stone-400 ml-1">/100F</span>
               </div>
             </div>
           </div>
@@ -153,10 +186,12 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
 
         {/* Progress Bar */}
         <div className="space-y-1">
-          <div className={`w-full h-2.5 rounded-full bg-stone-950 border overflow-hidden ${isUra ? 'border-rose-500/40' : 'border-[#c9a44c]/30'}`}>
+          <div className={`w-full h-2.5 rounded-full bg-stone-950 border overflow-hidden ${isDanger ? 'border-red-500/50' : isUra ? 'border-rose-500/40' : 'border-[#c9a44c]/30'}`}>
             <div
               className={`h-full transition-all duration-500 ${
-                isUra
+                isDanger
+                  ? 'bg-gradient-to-r from-red-700 via-orange-500 to-yellow-300'
+                  : isUra
                   ? 'bg-gradient-to-r from-purple-700 via-rose-500 to-yellow-400'
                   : 'bg-gradient-to-r from-amber-600 via-[#d4af57] to-rose-500'
               }`}
@@ -164,18 +199,18 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
             />
           </div>
           <div className="flex justify-between text-[10px] font-mono text-stone-400">
-            <span>{isUra ? '裏1F 漆黒の石廊' : '1F 試練の石廊'}</span>
+            <span>{modePrefix}1F {isDanger ? '危険・煉獄前哨層' : isUra ? '漆黒の石廊' : '試練の石廊'}</span>
             <button
               type="button"
               onClick={() => {
                 sound.playClick();
                 onStartFloor(reached, mode);
               }}
-              className={`font-bold hover:underline ${isUra ? 'text-rose-300' : 'text-[#f5df9e]'}`}
+              className={`font-bold hover:underline ${isDanger ? 'text-yellow-300' : isUra ? 'text-rose-300' : 'text-[#f5df9e]'}`}
             >
-              最新階層 {isUra ? `裏${reached}F` : `${reached}F`} へすぐ挑戦 →
+              最新階層 {modePrefix}{reached}F へすぐ挑戦 →
             </button>
-            <span className="text-rose-400 font-bold">{isUra ? '裏100F 6ちゃんソード' : '100F テンペスト'}</span>
+            <span className="text-rose-400 font-bold">{isDanger ? '危100F 竜鬼神のオーラ' : isUra ? '裏100F 6ちゃんソード' : '100F テンペスト'}</span>
           </div>
         </div>
       </div>
@@ -204,7 +239,7 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
               }`}
             >
               {!isUnlockedZone && <Lock className="w-3 h-3" />}
-              <span>{isUra ? `裏${z.label}` : z.label}</span>
+              <span>{modePrefix}{z.label}</span>
             </button>
           );
         })}
@@ -213,17 +248,19 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
       {/* 10-Floor Continuous Battle Launch Bar */}
       <div
         className={`rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-          isUra
+          isDanger
+            ? 'bg-gradient-to-r from-[#3a070c] to-[#120408] border-red-500/70'
+            : isUra
             ? 'bg-gradient-to-r from-[#2c0814] to-[#130616] border-rose-500/60'
             : 'bg-gradient-to-r from-[#241b0c] to-[#120f0b] border-[#d4af57]/60'
         }`}
       >
         <div className="space-y-0.5">
-          <div className={`text-sm font-black ${isUra ? 'text-rose-200' : 'text-[#f5df9e]'}`}>
-            {isUra ? `裏${range.label}` : range.label} 連続バトル（全10階層）
+          <div className={`text-sm font-black ${isDanger ? 'text-red-200' : isUra ? 'text-rose-200' : 'text-[#f5df9e]'}`}>
+            {modePrefix}{range.label} 連続バトル（全10階層）
           </div>
           <div className="text-[11px] text-stone-300">
-            勝利すると自動で次の階層へ進行します。{isUra ? `裏${range.end}F` : `${range.end}F`}突破で「ランダム報酬（黄金・竜晶石・希少素材・確率で武具/スキル）」を獲得！
+            勝利すると自動で次の階層へ進行します。{modePrefix}{range.end}F突破で「ランダム報酬（黄金・竜晶石・希少素材・確率で武具/スキル）」を獲得！
           </div>
         </div>
         <button
@@ -236,13 +273,15 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
           className={`px-5 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition-all ${
             reached < range.start
               ? 'bg-stone-900 text-stone-500 border border-stone-800 cursor-not-allowed'
+              : isDanger
+              ? 'bg-gradient-to-r from-red-600 to-yellow-500 hover:from-red-500 hover:to-yellow-400 text-stone-950 shadow-lg'
               : isUra
               ? 'bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white shadow-lg'
               : 'bg-gradient-to-b from-[#eed489] to-[#b58d34] hover:from-[#f8e3a4] text-stone-950 shadow-lg'
           }`}
         >
           <Swords className="w-4 h-4" />
-          <span>{reached < range.start ? '未解放' : `${isUra ? `裏${range.start}F` : `${range.start}F`}から10連戦開始`}</span>
+          <span>{reached < range.start ? '未解放' : `${modePrefix}${range.start}Fから10連戦開始`}</span>
         </button>
       </div>
 
@@ -282,7 +321,7 @@ export const DungeonView: React.FC<DungeonViewProps> = ({ hunter, onStartFloor }
                           : isUra ? 'bg-rose-950 text-rose-200 border border-rose-700/50' : 'bg-slate-800 text-amber-300'
                       }`}
                     >
-                      {isUra ? `裏${info.floor}F` : `${info.floor}F`}
+                      {modePrefix}{info.floor}F
                     </span>
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 border border-slate-700 text-slate-300">
                       {info.enemyRarity === 'INFINITY' ? 'INF' : info.enemyRarity}

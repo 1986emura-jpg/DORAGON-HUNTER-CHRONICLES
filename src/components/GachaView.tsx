@@ -28,7 +28,7 @@ interface GachaResultItem {
   itemData: Weapon | Armor | Skill;
 }
 
-const JACKPOT_RARITIES: Rarity[] = ['INFINITY', 'GOD+', 'GOD', 'SEC', 'LR'];
+const JACKPOT_RARITIES: Rarity[] = ['INFINITY', 'ULTIMATE', 'UNIVERSE', 'EARTH', 'GOD+', 'GOD', 'SEC', 'LR'];
 
 export const GachaView: React.FC<GachaViewProps> = ({
   hunter,
@@ -47,7 +47,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   // Featured jackpot preview list for current banner
   const jackpotPreview = useMemo<GachaResultItem[]>(() => {
     const rankOrder: Record<Rarity, number> = {
-      INFINITY: 0, 'GOD+': 1, GOD: 2, SEC: 3, LR: 4, UR: 5, SSR: 6, SR: 7, R: 8, UC: 9, N: 10,
+      INFINITY: 0, ULTIMATE: 1, UNIVERSE: 2, EARTH: 3, 'GOD+': 4, GOD: 5, SEC: 6, LR: 7, UR: 8, SSR: 9, SR: 10, R: 11, UC: 12, N: 13,
     };
 
     if (activeBanner === 'WEAPON') {
@@ -80,8 +80,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const rollRarity = (guaranteedSrOrHigher = false): Rarity => {
     const roll = Math.random() * 100;
     if (roll < 0.03 * gachaMult) return 'INFINITY';
-    if (roll < 0.08 * gachaMult) return 'GOD+';
-    if (roll < 0.28 * gachaMult) return 'GOD';
+    if (roll < 0.06 * gachaMult) return 'ULTIMATE';
+    if (roll < 0.1 * gachaMult) return 'UNIVERSE';
+    if (roll < 0.16 * gachaMult) return 'EARTH';
+    if (roll < 0.25 * gachaMult) return 'GOD+';
+    if (roll < 0.45 * gachaMult) return 'GOD';
     if (roll < 1.0 * gachaMult) return 'SEC';
     if (roll < 2.5 * gachaMult) return 'LR';
     if (roll < 6.0 * gachaMult) return 'UR';
@@ -123,14 +126,14 @@ export const GachaView: React.FC<GachaViewProps> = ({
       for (let i = 0; i < count; i++) {
         const isGuaranteed10th = count === 10 && i === 9;
         const rarity = rollRarity(isGuaranteed10th);
-        if (rarity === 'GOD' || rarity === 'GOD+' || rarity === 'INFINITY') hasGod = true;
+        if (['GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rarity)) hasGod = true;
 
         if (activeBanner === 'WEAPON') {
           const pool = WEAPONS_DATABASE.filter(w => !w.isDungeonExclusive && w.rarity === rarity);
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE.find(w => !w.isDungeonExclusive) || WEAPONS_DATABASE[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'WEAPON', rarity, itemData: chosen });
           onObtainWeapon(chosen);
-          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rarity)) {
             onBlessingPull({ itemType: 'WEAPON', name: chosen.name, rarity });
           }
         } else if (activeBanner === 'ARMOR') {
@@ -138,7 +141,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ARMORS_DATABASE[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'ARMOR', rarity, itemData: chosen });
           onObtainArmor(chosen);
-          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rarity)) {
             onBlessingPull({ itemType: 'ARMOR', name: chosen.name, rarity });
           }
         } else {
@@ -146,7 +149,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ALL_SKILLS[0];
           results.push({ id: `res_${Date.now()}_${i}`, name: chosen.name, type: 'SKILL', rarity, itemData: chosen });
           onObtainSkill(chosen);
-          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rarity)) {
+          if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rarity)) {
             onBlessingPull({ itemType: 'SKILL', name: chosen.name, rarity });
           }
         }

@@ -32,6 +32,7 @@ import {
   RtPvpRoomState,
 } from '../types/game';
 import { AvatarImage } from './AvatarImage';
+import { AsyncPvpBattle, AsyncPvpFighter } from './AsyncPvpBattle';
 import { sound } from '../utils/audio';
 
 interface PvpViewProps {
@@ -131,6 +132,11 @@ export const PvpView: React.FC<PvpViewProps> = ({
   const [challengingKey, setChallengingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
+  const [asyncMatch, setAsyncMatch] = useState<{
+    matchId: string;
+    me: AsyncPvpFighter;
+    opponent: AsyncPvpFighter;
+  } | null>(null);
 
   // Real-time matchmaking UI state
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -331,7 +337,7 @@ export const PvpView: React.FC<PvpViewProps> = ({
     setError(null);
     setChallengingKey(opponent.nameKey);
     try {
-      const res = await fetch('/api/pvp/challenge', {
+      const res = await fetch('/api/pvp/async/start', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -344,10 +350,11 @@ export const PvpView: React.FC<PvpViewProps> = ({
         setError(data.error || '対戦を開始できませんでした。');
         return;
       }
-      if (data.won) sound.playFanfare();
-      else sound.playSlash(true);
-      setResult({ ...data, opponentName: opponent.name });
-      fetchOverview();
+      setAsyncMatch({
+        matchId: data.matchId,
+        me: data.me,
+        opponent: data.opponent,
+      });
     } catch {
       setError('通信エラーが発生しました。');
     } finally {
@@ -612,88 +619,107 @@ export const PvpView: React.FC<PvpViewProps> = ({
           </div>
         )}
 
-        {/* Action Command Panel */}
+        {/* Action Command Panel (BattleView-style RPG Commands) */}
         {room.status === 'ACTIVE' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-700/80 p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className={`font-black ${isMyTurn ? 'text-amber-300' : 'text-slate-400'}`}>
+          <div className="rounded-2xl bg-slate-900 border border-[#c9a44c]/40 p-4 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between text-xs border-b border-slate-800 pb-2">
+              <span className={`font-black flex items-center gap-1.5 ${isMyTurn ? 'text-amber-300' : 'text-slate-400'}`}>
+                <span className="material-symbols-outlined text-sm">{isMyTurn ? 'swords' : 'hourglass_top'}</span>
                 {isMyTurn
-                  ? 'あなたのターン！コマンドを選んでください'
+                  ? 'あなたのターン！コマンドを選択してください'
                   : `${opp.name} の行動を待っています…`}
               </span>
-              {me.sealTurns > 0 && (
-                <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1">
-                  <Ban className="w-3.5 h-3.5" /> スキル封印中 (残{me.sealTurns}T)
-                </span>
-              )}
+              <span className="font-mono text-[11px] text-sky-300 font-bold">
+                MP {me.mp} / {me.maxMp}
+              </span>
             </div>
+
+            {me.sealTurns > 0 && (
+              <div className="px-3 py-1.5 rounded-lg bg-purple-950/50 border border-purple-500/40 text-[11px] font-bold text-purple-200 flex items-center gap-1.5">
+                <Ban className="w-3.5 h-3.5 shrink-0" />
+                <span>スキル封印中のため技・呪文が使えません (残{me.sealTurns}T)</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 disabled={!isMyTurn}
                 onClick={() => handleRtAction('ATTACK')}
-                className="py-3 px-4 rounded-xl bg-gradient-to-r from-rose-700 to-orange-600 hover:from-rose-600 hover:to-orange-500 disabled:opacity-35 text-white font-black text-xs flex items-center justify-center gap-2 shadow"
+                className="py-3 px-4 rounded-xl bg-gradient-to-r from-rose-700 to-orange-600 hover:from-rose-600 hover:to-orange-500 disabled:opacity-35 text-white font-black text-xs flex items-center justify-center gap-2 shadow transition-all"
               >
                 <Swords className="w-4 h-4" />
-                <span>通常攻撃</span>
+                <span>たたかう（通常攻撃）</span>
               </button>
               <button
                 type="button"
                 disabled={!isMyTurn}
                 onClick={() => handleRtAction('GUARD')}
-                className="py-3 px-4 rounded-xl bg-gradient-to-r from-sky-700 to-cyan-600 hover:from-sky-600 hover:to-cyan-500 disabled:opacity-35 text-white font-black text-xs flex items-center justify-center gap-2 shadow"
+                className="py-3 px-4 rounded-xl bg-gradient-to-r from-sky-700 to-cyan-600 hover:from-sky-600 hover:to-cyan-500 disabled:opacity-35 text-white font-black text-xs flex items-center justify-center gap-2 shadow transition-all"
               >
                 <Shield className="w-4 h-4" />
-                <span>防御 (MP+12)</span>
+                <span>ぼうぎょ（MP+12）</span>
               </button>
             </div>
 
-            {me.skills.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {me.skills.map(sk => {
-                  const sealed = me.sealTurns > 0;
-                  const lowMp = me.mp < sk.mpCost;
-                  const disabled = !isMyTurn || sealed || lowMp;
-                  const typeMeta = SKILL_TYPE_BADGE[sk.type] || { label: sk.type, cls: 'text-slate-300' };
-                  return (
-                    <button
-                      key={sk.id}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => handleRtAction('SKILL', sk.id)}
-                      className="text-left p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-[#c9a44c]/70 disabled:opacity-35 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-slate-100 truncate flex items-center gap-1.5">
-                          <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-                          {sk.name}
-                        </span>
-                        <span className="font-mono text-[10px] font-bold text-sky-300 shrink-0">
-                          MP {sk.mpCost}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-slate-400">
-                        <span className={typeMeta.cls}>{typeMeta.label}</span>
-                        {sk.debuffAtkPct ? (
-                          <span className="text-amber-300">ATK-{sk.debuffAtkPct}%</span>
-                        ) : null}
-                        {sk.sealEnemySkills ? (
-                          <span className="text-purple-300">スキル封印</span>
-                        ) : null}
-                        {sk.inflictsStatus ? (
-                          <span className="text-rose-300">
-                            {STATUS_LABELS[sk.inflictsStatus] || sk.inflictsStatus}
-                          </span>
-                        ) : null}
-                        {sealed && <span className="text-purple-400 ml-auto">封印中</span>}
-                        {!sealed && lowMp && <span className="text-rose-400 ml-auto">MP不足</span>}
-                      </div>
-                    </button>
-                  );
-                })}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>とくぎ・じゅもん ({me.skills.length}種)</span>
               </div>
-            )}
+              {me.skills.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {me.skills.map(sk => {
+                    const sealed = me.sealTurns > 0;
+                    const lowMp = me.mp < sk.mpCost;
+                    const disabled = !isMyTurn || sealed || lowMp;
+                    const typeMeta = SKILL_TYPE_BADGE[sk.type] || { label: sk.type, cls: 'text-slate-300' };
+                    return (
+                      <button
+                        key={sk.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleRtAction('SKILL', sk.id)}
+                        className="text-left p-3 rounded-xl bg-slate-950 border border-slate-700 hover:border-[#c9a44c] disabled:opacity-35 transition-all"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-xs text-slate-100 truncate flex items-center gap-1.5">
+                            <span className="px-1 py-0.5 rounded bg-slate-800 text-[9px] font-mono text-amber-300 shrink-0">
+                              {sk.rarity === 'INFINITY' ? 'INF' : sk.rarity}
+                            </span>
+                            <span className="truncate">{sk.name}</span>
+                          </span>
+                          <span className="font-mono text-[10px] font-bold text-sky-300 shrink-0">
+                            MP {sk.mpCost}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[10px] font-mono text-slate-400">
+                          <span className={typeMeta.cls}>{typeMeta.label}</span>
+                          {sk.power > 0 && <span className="text-amber-200">威力 {sk.power}</span>}
+                          {sk.debuffAtkPct ? (
+                            <span className="text-amber-300">ATK-{Math.round(sk.debuffAtkPct > 1 ? sk.debuffAtkPct : sk.debuffAtkPct * 100)}%</span>
+                          ) : null}
+                          {sk.sealEnemySkills ? (
+                            <span className="text-purple-300">スキル封印</span>
+                          ) : null}
+                          {sk.inflictsStatus ? (
+                            <span className="text-rose-300">
+                              {STATUS_LABELS[sk.inflictsStatus] || sk.inflictsStatus}
+                            </span>
+                          ) : null}
+                          {sealed && <span className="text-purple-400 ml-auto font-bold">封印中</span>}
+                          {!sealed && lowMp && <span className="text-rose-400 ml-auto font-bold">MP不足</span>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-3 px-4 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-[11px] text-slate-400">
+                  セットされている技がありません。装備編成の「技編成」で技を装備すると対戦で使用できます。
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1048,8 +1074,45 @@ export const PvpView: React.FC<PvpViewProps> = ({
         )
       )}
 
-      {/* Async Arena Opponents */}
+      {/* Async Arena Opponents or Active Manual Battle vs Strategic CPU */}
       {subTab === 'ARENA' && (
+        asyncMatch && sessionToken ? (
+          <AsyncPvpBattle
+            matchId={asyncMatch.matchId}
+            meInit={asyncMatch.me}
+            oppInit={asyncMatch.opponent}
+            sessionToken={sessionToken}
+            onCancel={() => setAsyncMatch(null)}
+            onFinish={(res) => {
+              const oppName = asyncMatch.opponent.name;
+              setAsyncMatch(null);
+              setResult({
+                ok: true,
+                won: res.won,
+                winnerName: res.winnerName,
+                loserName: res.loserName,
+                pointsTransferred: res.pointsTransferred,
+                myPointsAfter: res.myPointsAfter,
+                opponentPointsAfter: res.opponentPointsAfter,
+                rounds: [],
+                log: {
+                  id: `apvp_${Date.now()}`,
+                  challengerName: account?.name || '',
+                  defenderName: oppName,
+                  winnerName: res.winnerName,
+                  loserName: res.loserName,
+                  pointsTransferred: res.pointsTransferred,
+                  challengerPointsAfter: res.myPointsAfter,
+                  defenderPointsAfter: res.opponentPointsAfter,
+                  rounds: res.rounds,
+                  timestamp: Date.now(),
+                },
+                opponentName: oppName,
+              });
+              fetchOverview();
+            }}
+          />
+        ) : (
         <div className="space-y-2.5">
           {overview.opponents.length === 0 ? (
             <div className="p-10 rounded-2xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">
@@ -1103,6 +1166,7 @@ export const PvpView: React.FC<PvpViewProps> = ({
             ))
           )}
         </div>
+        )
       )}
 
       {/* PvP Ranking */}

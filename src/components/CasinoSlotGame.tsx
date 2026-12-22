@@ -9,6 +9,7 @@ interface CasinoSlotGameProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
   onRecordResult: (currency: CasinoCurrency, netDelta: number) => void;
+  onRecordWin?: () => void;
   onCasinoBlessing: (payload: {
     itemType: 'CASINO_GOLD' | 'CASINO_GEMS';
     amount: number;
@@ -164,6 +165,7 @@ export const CasinoSlotGame: React.FC<CasinoSlotGameProps> = ({
   hunter,
   onUpdateHunter,
   onRecordResult,
+  onRecordWin,
   onCasinoBlessing,
 }) => {
   const [currency, setCurrency] = useState<CasinoCurrency>('GOLD');
@@ -274,6 +276,7 @@ export const CasinoSlotGame: React.FC<CasinoSlotGameProps> = ({
         onUpdateHunter({ gems: hunterRef.current.gems + totalWin });
       }
       onRecordResult(cur, totalWin - wager);
+      onRecordWin?.();
       setLastWin({ amount: totalWin, mult: totalMult, isJackpot, currency: cur });
       if (isJackpot) {
         sound.playFanfare();
@@ -308,7 +311,7 @@ export const CasinoSlotGame: React.FC<CasinoSlotGameProps> = ({
       },
       ...prev.slice(0, 9),
     ]);
-  }, [onCasinoBlessing, onRecordResult, onUpdateHunter]);
+  }, [onCasinoBlessing, onRecordResult, onRecordWin, onUpdateHunter]);
 
   const stopReel = useCallback((col: 0 | 1 | 2) => {
     setSpinningCols(prev => {
@@ -492,7 +495,21 @@ export const CasinoSlotGame: React.FC<CasinoSlotGameProps> = ({
               return (
                 <div
                   key={col}
-                  className="flex flex-col gap-2 sm:gap-3 overflow-hidden rounded-xl bg-gradient-to-b from-stone-950 via-[#15110d] to-stone-950 border border-[#c9a44c]/25 p-1.5 sm:p-2.5"
+                  role={colSpinning ? 'button' : undefined}
+                  tabIndex={colSpinning ? 0 : undefined}
+                  onClick={() => colSpinning && stopReel(col as 0 | 1 | 2)}
+                  onKeyDown={(e) => {
+                    if (colSpinning && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      stopReel(col as 0 | 1 | 2);
+                    }
+                  }}
+                  title={colSpinning ? 'タップしてこのリールを止める' : undefined}
+                  className={`flex flex-col gap-2 sm:gap-3 overflow-hidden rounded-xl bg-gradient-to-b from-stone-950 via-[#15110d] to-stone-950 border p-1.5 sm:p-2.5 transition-all ${
+                    colSpinning
+                      ? 'border-rose-400/70 cursor-pointer hover:border-amber-300'
+                      : 'border-[#c9a44c]/25'
+                  }`}
                 >
                   {[0, 1, 2].map(row => {
                     const symId = grid[col][row];

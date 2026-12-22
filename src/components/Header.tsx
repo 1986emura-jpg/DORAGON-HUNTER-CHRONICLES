@@ -47,7 +47,9 @@ export type NavTab =
   | 'friends'
   | 'gacha'
   | 'cooking'
-  | 'casino';
+  | 'casino'
+  | 'raid'
+  | 'mail';
 
 interface HeaderProps {
   currentTab: NavTab;
@@ -64,6 +66,7 @@ interface HeaderProps {
   saveStatus: 'IDLE' | 'SAVING' | 'SAVED' | 'ERROR';
   hasUnclaimedLoginBonus: boolean;
   pendingFriendCount: number;
+  unreadMailCount?: number;
   inBattle: boolean;
 }
 
@@ -82,6 +85,7 @@ export const Header: React.FC<HeaderProps> = ({
   saveStatus,
   hasUnclaimedLoginBonus,
   pendingFriendCount,
+  unreadMailCount = 0,
   inBattle,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -101,7 +105,8 @@ export const Header: React.FC<HeaderProps> = ({
     accent?: string;
   }> = [
     { id: 'hub', label: '酒場・掲示板', sub: 'クエスト受注・チャット', icon: <Home className="w-4 h-4 text-[#d6b66c]" /> },
-    { id: 'dungeon', label: '深淵百層ダンジョン', sub: '1F〜100F 連続踏破', icon: <Castle className="w-4 h-4 text-fuchsia-300" />, accent: 'text-fuchsia-200' },
+    { id: 'dungeon', label: '深淵百層ダンジョン', sub: '表・裏・危険 1F〜100F', icon: <Castle className="w-4 h-4 text-fuchsia-300" />, accent: 'text-fuchsia-200' },
+    { id: 'raid', label: 'ワールドレイド', sub: '全員協力・30分出現/10分休止', icon: <span className="material-symbols-outlined text-[18px] text-rose-400">local_fire_department</span>, accent: 'text-rose-200' },
     ...(inBattle
       ? [{ id: 'battle' as NavTab, label: '戦闘中', sub: 'クエストへ戻る', icon: <Sword className="w-4 h-4 text-rose-400" />, accent: 'text-rose-300' }]
       : []),
@@ -124,11 +129,19 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <Users className="w-4 h-4 text-emerald-300" />,
       badge: pendingFriendCount > 0 ? pendingFriendCount : undefined,
     },
+    {
+      id: 'mail',
+      label: 'メール・譲渡',
+      sub: 'DM・ゴールド／竜晶石の送受信',
+      icon: <span className="material-symbols-outlined text-[18px] text-amber-300">mail</span>,
+      badge: unreadMailCount > 0 ? unreadMailCount : undefined,
+      accent: unreadMailCount > 0 ? 'text-rose-200' : undefined,
+    },
     { id: 'gacha', label: '秘宝召喚', sub: '10連1,500・INF武具', icon: <Sparkles className="w-4 h-4 text-cyan-300" />, accent: 'text-cyan-200' },
     { id: 'casino', label: '竜都カジノ', sub: 'スロット・モンスター闘技場', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">casino</span>, accent: 'text-amber-200' },
   ];
 
-  const totalNotif = (pendingFriendCount > 0 ? 1 : 0) + (hasUnclaimedLoginBonus ? 1 : 0);
+  const totalNotif = (pendingFriendCount > 0 ? 1 : 0) + (hasUnclaimedLoginBonus ? 1 : 0) + (unreadMailCount > 0 ? 1 : 0);
 
   return (
     <>

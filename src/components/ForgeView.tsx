@@ -61,7 +61,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter, on
       ownedWeapons: hunter.ownedWeapons.some(w => w.id === weapon.id) ? hunter.ownedWeapons : [...hunter.ownedWeapons, weapon],
       inventory: updatedInv,
     });
-    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(weapon.rarity)) {
+    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(weapon.rarity)) {
       onBlessingPull({ itemType: 'WEAPON', name: weapon.name, rarity: weapon.rarity, sourceLabel: '武具錬成' });
     }
   };
@@ -86,7 +86,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter, on
       ownedArmors: hunter.ownedArmors.some(a => a.id === armor.id) ? hunter.ownedArmors : [...hunter.ownedArmors, armor],
       inventory: updatedInv,
     });
-    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(armor.rarity)) {
+    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(armor.rarity)) {
       onBlessingPull({ itemType: 'ARMOR', name: armor.name, rarity: armor.rarity, sourceLabel: '武具錬成' });
     }
   };
@@ -242,7 +242,10 @@ export const ForgeView: React.FC<ForgeViewProps> = ({ hunter, onUpdateHunter, on
           className="bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-slate-200"
         >
           <option value="ALL">全レアリティ</option>
-          <option value="INFINITY">INF (禁忌)</option>
+          <option value="INFINITY">INF (無限)</option>
+          <option value="ULTIMATE">ULTIMATE (究極)</option>
+          <option value="UNIVERSE">UNIVERSE (宇宙)</option>
+          <option value="EARTH">EARTH (大地)</option>
           <option value="GOD+">GOD+ (禁忌)</option>
           <option value="GOD">GOD (禁忌)</option>
           <option value="SEC">SEC (極難)</option>

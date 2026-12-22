@@ -11,7 +11,7 @@ export interface TitleDefinition {
   id: string;
   name: string;
   conditionLabel: string;
-  category: 'COMBAT' | 'COLLECTION' | 'DUNGEON' | 'LEVEL' | 'RANKING' | 'COOKING' | 'BOSS';
+  category: 'COMBAT' | 'COLLECTION' | 'DUNGEON' | 'LEVEL' | 'RANKING' | 'COOKING' | 'BOSS' | 'CASINO';
   rarity: TitleRarity;
   iconSymbol: string;
   checkProgress: (hunter: HunterState) => { current: number; target: number; unlocked: boolean };
@@ -110,7 +110,22 @@ function makeCookCountTitle(id: string, name: string, target: number, rarity: Ti
   };
 }
 
-/** EXACTLY 28 cool titles matching every requested achievement */
+function makeCasinoWinTitle(id: string, name: string, target: number, rarity: TitleRarity, iconSymbol: string): TitleDefinition {
+  return {
+    id,
+    name,
+    conditionLabel: `カジノで累計 ${target.toLocaleString()} 回勝利した`,
+    category: 'CASINO',
+    rarity,
+    iconSymbol,
+    checkProgress: hunter => {
+      const current = Number(hunter.casinoWins) || 0;
+      return { current, target, unlocked: current >= target };
+    },
+  };
+}
+
+/** All titles including combat, dungeon, collection, cooking, boss, ranking, and casino */
 export const TITLES_DATABASE: TitleDefinition[] = [
   // Monster & Boss
   {
@@ -328,6 +343,13 @@ export const TITLES_DATABASE: TitleDefinition[] = [
   makeCookCountTitle('title_cook_500', '王城を唸らす黄金の美食匠', 500, 'EPIC', 'cake'),
   makeCookCountTitle('title_cook_1000', '千の逸品を紡ぐ天上の料理帝', 1000, 'LEGEND', 'auto_awesome'),
   makeCookCountTitle('title_cook_10000', '万饗を司る終極の美食創世神', 10000, 'MYTHIC', 'diamond'),
+
+  // Casino wins (5)
+  makeCasinoWinTitle('title_casino_win_1', '黄金の幸運を掴みし者', 1, 'COMMON', 'casino'),
+  makeCasinoWinTitle('title_casino_win_10', '竜都に名を馳せる勝負師', 10, 'RARE', 'stars'),
+  makeCasinoWinTitle('title_casino_win_100', '運命を操る百勝の覇賭師', 100, 'EPIC', 'workspace_premium'),
+  makeCasinoWinTitle('title_casino_win_1000', '奇跡を従えし千勝の豪傑', 1000, 'LEGEND', 'crown'),
+  makeCasinoWinTitle('title_casino_win_10000', '万勝を統べる黄金の賭神', 10000, 'MYTHIC', 'diamond'),
 ];
 
 export function getTitleById(id?: string | null): TitleDefinition | null {

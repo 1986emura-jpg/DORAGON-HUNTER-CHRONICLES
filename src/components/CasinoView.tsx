@@ -5,9 +5,13 @@ import { CasinoSlotGame, CasinoCurrency } from './CasinoSlotGame';
 import { CasinoArenaGame } from './CasinoArenaGame';
 import { sound } from '../utils/audio';
 
+import { ArenaApiResponse } from '../data/arenaData';
+
 interface CasinoViewProps {
   hunter: HunterState;
+  arenaLiveData?: ArenaApiResponse | null;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
+  onRecordWin?: () => void;
   onCasinoBlessing: (payload: {
     itemType: 'CASINO_GOLD' | 'CASINO_GEMS';
     amount: number;
@@ -18,7 +22,9 @@ interface CasinoViewProps {
 
 export const CasinoView: React.FC<CasinoViewProps> = ({
   hunter,
+  arenaLiveData,
   onUpdateHunter,
+  onRecordWin,
   onCasinoBlessing,
 }) => {
   const [gameTab, setGameTab] = useState<'SLOT' | 'ARENA'>('SLOT');
@@ -125,13 +131,16 @@ export const CasinoView: React.FC<CasinoViewProps> = ({
           hunter={hunter}
           onUpdateHunter={onUpdateHunter}
           onRecordResult={handleRecordResult}
+          onRecordWin={onRecordWin}
           onCasinoBlessing={onCasinoBlessing}
         />
       ) : (
         <CasinoArenaGame
           hunter={hunter}
+          arenaLiveData={arenaLiveData}
           onUpdateHunter={onUpdateHunter}
           onRecordResult={handleRecordResult}
+          onRecordWin={onRecordWin}
           onCasinoBlessing={onCasinoBlessing}
         />
       )}

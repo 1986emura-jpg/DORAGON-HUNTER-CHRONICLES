@@ -72,7 +72,10 @@ const RARITY_PRICE: Record<Rarity, number> = {
   SEC: 2800,
   GOD: 5200,
   'GOD+': 9500,
-  INFINITY: 18000,
+  EARTH: 12500,
+  UNIVERSE: 16500,
+  ULTIMATE: 22000,
+  INFINITY: 32000,
 };
 
 interface IngSeed {
@@ -228,7 +231,7 @@ export const SHOP_BASIC_INGREDIENTS: FoodIngredient[] = FOOD_INGREDIENTS_100.fil
 // EXACTLY 200 cooking recipes with ranks, balanced base stats, hidden stats & gacha luck
 // ---------------------------------------------------------------------------
 
-const RARITY_ORDER: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+const RARITY_ORDER: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
 
 // Rebalanced multipliers so high-rank dishes reward effort without inflating base stats excessively
 const RARITY_BASE_MULT: Record<Rarity, number> = {
@@ -242,7 +245,10 @@ const RARITY_BASE_MULT: Record<Rarity, number> = {
   SEC: 5.4,
   GOD: 6.8,
   'GOD+': 8.5,
-  INFINITY: 11,
+  EARTH: 10.0,
+  UNIVERSE: 11.8,
+  ULTIMATE: 13.8,
+  INFINITY: 18.0,
 };
 
 const RARITY_GOLD_COST: Record<Rarity, number> = {
@@ -256,7 +262,10 @@ const RARITY_GOLD_COST: Record<Rarity, number> = {
   SEC: 40000,
   GOD: 68000,
   'GOD+': 105000,
-  INFINITY: 160000,
+  EARTH: 135000,
+  UNIVERSE: 175000,
+  ULTIMATE: 230000,
+  INFINITY: 320000,
 };
 
 const RARITY_HIDDEN_VAL: Record<Rarity, number> = {
@@ -270,7 +279,10 @@ const RARITY_HIDDEN_VAL: Record<Rarity, number> = {
   SEC: 4,
   GOD: 5,
   'GOD+': 6,
-  INFINITY: 8,
+  EARTH: 7,
+  UNIVERSE: 8,
+  ULTIMATE: 10,
+  INFINITY: 14,
 };
 
 const DISH_CAT_META: Record<CookingRecipe['category'], { label: string; icon: string }> = {

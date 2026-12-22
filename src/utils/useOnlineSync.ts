@@ -7,7 +7,9 @@ import {
   RtPvpInvite,
   RtPvpLobbyPlayer,
   RtPvpRoomState,
+  WorldRaidStatePayload,
 } from '../types/game';
+import { sendFirestoreChatMessage } from './firestoreChat';
 
 export function useOnlineSync() {
   const [onlineCount, setOnlineCount] = useState<number>(1);
@@ -17,6 +19,15 @@ export function useOnlineSync() {
   const [friendUpdateTick, setFriendUpdateTick] = useState<number>(0);
   const [pvpUpdateTick, setPvpUpdateTick] = useState<number>(0);
   const [guildUpdateTick, setGuildUpdateTick] = useState<number>(0);
+  const [mailUpdateTick, setMailUpdateTick] = useState<number>(0);
+  const [lastMailEvent, setLastMailEvent] = useState<{
+    recipientName?: string;
+    senderName?: string;
+    mailType?: string;
+    timestamp: number;
+  } | null>(null);
+  const [arenaLiveData, setArenaLiveData] = useState<any | null>(null);
+  const [raidLiveData, setRaidLiveData] = useState<WorldRaidStatePayload | null>(null);
   const [connected, setConnected] = useState<boolean>(false);
 
   // Real-time PvP state (shared single WebSocket so onlineCount is never double-counted)
@@ -54,7 +65,13 @@ export function useOnlineSync() {
           if (data.type === 'INIT_STATE') {
             setOnlineCount(data.payload.onlineCount || 1);
             if (Array.isArray(data.payload.messages)) {
-              setMessages(data.payload.messages);
+              setMessages((prev) => {
+                if (prev.length === 0) return data.payload.messages.slice(-200);
+                const map = new Map<string, ChatMessage>();
+                for (const m of prev) if (m?.id) map.set(m.id, m);
+                for (const m of data.payload.messages) if (m?.id) map.set(m.id, m);
+                return [...map.values()].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).slice(-200);
+              });
             }
             if (Array.isArray(data.payload.listings)) {
               setListings(data.payload.listings);
@@ -88,6 +105,13 @@ export function useOnlineSync() {
             setPvpUpdateTick(t => t + 1);
           } else if (data.type === 'GUILD_UPDATE') {
             setGuildUpdateTick(t => t + 1);
+          } else if (data.type === 'MAIL_UPDATE') {
+            setLastMailEvent(data.payload || { timestamp: Date.now() });
+            setMailUpdateTick(t => t + 1);
+          } else if (data.type === 'ARENA_UPDATE') {
+            setArenaLiveData(data.payload || null);
+          } else if (data.type === 'RAID_UPDATE') {
+            setRaidLiveData(data.payload || null);
           } else if (data.type === 'RTPVP_LOBBY_STATE') {
             if (Array.isArray(data.payload?.onlinePlayers)) {
               setRtLobby(data.payload.onlinePlayers);
@@ -167,6 +191,18 @@ export function useOnlineSync() {
   const clearRtError = useCallback(() => setRtError(null), []);
   const clearRtNotice = useCallback(() => setRtNotice(null), []);
 
+  const mergeExternalMessages = useCallback((incomingList: ChatMessage[]) => {
+    if (!Array.isArray(incomingList) || incomingList.length === 0) return;
+    setMessages(prev => {
+      const map = new Map<string, ChatMessage>();
+      for (const m of prev) if (m?.id) map.set(m.id, m);
+      for (const m of incomingList) if (m?.id) map.set(m.id, m);
+      return [...map.values()]
+        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+        .slice(-220);
+    });
+  }, []);
+
   const sendChatMessage = (
     senderName: string,
     senderHr: number,
@@ -184,6 +220,12 @@ export function useOnlineSync() {
       source: 'CHAT',
       room,
     };
+    // 0ms optimistic local append for instant chat feedback
+    setMessages(prev => {
+      if (prev.some(m => m.id === msgId)) return prev;
+      return [...prev, msg].slice(-220);
+    });
+    // Dual-sync via WebSocket (always) and Firestore (when signed into Google)
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({
         type: 'CHAT_MESSAGE',
@@ -194,12 +236,14 @@ export function useOnlineSync() {
         room,
       }));
     }
+    void sendFirestoreChatMessage(msg);
     return msg;
   };
 
   return {
     onlineCount,
     messages,
+    mergeExternalMessages,
     listings,
     setListings,
     ranking,
@@ -207,6 +251,10 @@ export function useOnlineSync() {
     friendUpdateTick,
     pvpUpdateTick,
     guildUpdateTick,
+    mailUpdateTick,
+    lastMailEvent,
+    arenaLiveData,
+    raidLiveData,
     connected,
     sendChatMessage,
     rtLobby,

@@ -458,7 +458,10 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
     ivTotal >= 24 ? 'B' : 'C';
 
   const weaponTierBonus =
-    hunter.equippedWeapon.rarity === 'INFINITY' ? 18 :
+    hunter.equippedWeapon.rarity === 'INFINITY' ? 35 :
+    hunter.equippedWeapon.rarity === 'ULTIMATE' ? 24 :
+    hunter.equippedWeapon.rarity === 'UNIVERSE' ? 20 :
+    hunter.equippedWeapon.rarity === 'EARTH' ? 16 :
     hunter.equippedWeapon.rarity === 'GOD+' ? 12 :
     hunter.equippedWeapon.rarity === 'GOD' ? 8 : 0;
 
@@ -508,14 +511,10 @@ export function getEffectiveHunterStats(hunter: HunterState) {
   };
 }
 
-/** Combat power score used for the real-time Top 50 Ranking */
+/** Combat ranking PT: 討伐数 × 10 + HR × 100 */
 export function calculatePowerScore(hunter: HunterState): number {
-  const eff = getEffectiveHunterStats(hunter);
-  const partyPower = hunter.recruitedMonsters
-    .filter(m => hunter.activePartyIds.includes(m.id))
-    .reduce((sum, m) => sum + m.atk * 2 + m.def + Math.floor(m.hp / 20) + (m.equippedWeapon?.atk || 0) * 2 + (m.equippedArmor?.def || 0), 0);
-  const questBonus = (hunter.clearedQuestIds?.length || 0) * 120;
-  const skillBonus = (hunter.equippedSkills || []).reduce((sum, s) => sum + s.power, 0);
-  const jobBonus = Object.values(hunter.jobHrs || {}).reduce((sum, hr) => sum + hr * 5, 0);
-  return Math.floor(eff.atk * 4 + eff.def * 3 + eff.spd * 2 + eff.maxHp / 8 + eff.maxMp / 4 + partyPower + questBonus + skillBonus + jobBonus + hunter.level * 50);
+  const clearedCount = Array.isArray(hunter.clearedQuestIds) ? hunter.clearedQuestIds.length : 0;
+  const totalKills = Math.max(Number(hunter.totalKills) || 0, clearedCount);
+  const hr = Math.max(1, Number(hunter.hr) || 1);
+  return Math.max(0, Math.floor(totalKills * 10 + hr * 100));
 }

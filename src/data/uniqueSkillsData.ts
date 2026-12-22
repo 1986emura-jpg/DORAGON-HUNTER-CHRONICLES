@@ -256,6 +256,33 @@ const SEEDS_INFINITY: SkillSeed[] = [
   { name: '無限閃光・クリティカルアーク', element: 'THUNDER', category: 'OFFENSE', desc: '【INF固有】会心の一撃が格段に出やすくなる（会心率大幅上昇）。', specialEffect: 'CRIT_BOOST' },
 ];
 
+const SEEDS_EARTH: SkillSeed[] = [
+  { name: '大地の脈動・ガイア', element: 'NONE', category: 'DEFENSE', desc: '星の大地と一体化し、揺るがぬ剛健と守りを宿す。' },
+  { name: '翠嵐の竜巻・テラ', element: 'DRAGON', category: 'OFFENSE', desc: '大陸を揺るがす竜の気迫で全攻撃を大幅強化。' },
+  { name: '豊穣なる恵み・アース', element: 'HOLY', category: 'FORTUNE', desc: '大地の豊穣により経験・ドロップ・運気が飛躍する。' },
+  { name: '岩盤砕きの覇撃', element: 'FIRE', category: 'SLAYER', desc: '強固な装甲を粉砕する地殻変動の一撃。' },
+  { name: '母なる星の加護', element: 'WATER', category: 'SUPPORT', desc: '全能力を均衡よく超神域へ押し上げる。' },
+  { name: '地磁気の閃速', element: 'THUNDER', category: 'SPEED', desc: '惑星の磁力線を駆ける極速の反応神経。' },
+];
+
+const SEEDS_UNIVERSE: SkillSeed[] = [
+  { name: '星雲支配・コズミック', element: 'DARK', category: 'LEGEND', desc: '数億の星雲を統べる宇宙規模の絶対権能。' },
+  { name: '銀河裂き・アストラル', element: 'DRAGON', category: 'OFFENSE', desc: '銀河を両断する光年の斬撃威力を宿す。' },
+  { name: '超新星の閃光・ノヴァ', element: 'FIRE', category: 'MAGIC', desc: '恒星爆発の膨大なエネルギーを自在に放つ。' },
+  { name: '光年跳躍の速度', element: 'THUNDER', category: 'SPEED', desc: '光の壁を遥かに超える銀河級の俊敏。' },
+  { name: '事象の地平線・盾', element: 'ICE', category: 'DEFENSE', desc: 'あらゆる衝撃を宇宙の彼方へ吸収する絶対防壁。' },
+  { name: '星海幸運・ギャラクシー', element: 'HOLY', category: 'FORTUNE', desc: '宇宙中の秘宝と成長を引き寄せる奇跡。' },
+];
+
+const SEEDS_ULTIMATE: SkillSeed[] = [
+  { name: '究極覚醒・アルティメット', element: 'HOLY', category: 'LEGEND', desc: '全次元を凌駕する究極の覚醒力。' },
+  { name: '覇王絶滅・エンドレス', element: 'DRAGON', category: 'OFFENSE', desc: '万象の頂点を穿つ究極破壊の権能。' },
+  { name: '神話超越の絶対壁', element: 'ICE', category: 'DEFENSE', desc: '崩壊すら許さぬ究極の不動守護。' },
+  { name: '次元超越の疾電', element: 'THUNDER', category: 'SPEED', desc: '時間の概念を置き去りにする究極神速。' },
+  { name: '終極災禍・カタストロフ', element: 'DARK', category: 'SLAYER', desc: 'いかなる神獣・古龍も瞬時に屠る究極異能。' },
+  { name: '運命統治・アルティマ', element: 'HOLY', category: 'FORTUNE', desc: '運命の確率そのものを従える究極の強運。' },
+];
+
 const TIER_CONFIG: Array<{ rarity: Rarity; seeds: SkillSeed[]; mult: number; statScale: number; crit: number; drop: number; exp: number }> = [
   { rarity: 'N', seeds: SEEDS_N, mult: 1.03, statScale: 5, crit: 1, drop: 2, exp: 3 },
   { rarity: 'UC', seeds: SEEDS_UC, mult: 1.06, statScale: 10, crit: 2, drop: 4, exp: 5 },
@@ -267,8 +294,31 @@ const TIER_CONFIG: Array<{ rarity: Rarity; seeds: SkillSeed[]; mult: number; sta
   { rarity: 'SEC', seeds: SEEDS_SEC, mult: 1.58, statScale: 180, crit: 22, drop: 30, exp: 48 },
   { rarity: 'GOD', seeds: SEEDS_GOD, mult: 1.75, statScale: 260, crit: 28, drop: 40, exp: 65 },
   { rarity: 'GOD+', seeds: SEEDS_GOD_PLUS, mult: 1.98, statScale: 380, crit: 35, drop: 55, exp: 85 },
-  { rarity: 'INFINITY', seeds: SEEDS_INFINITY, mult: 2.35, statScale: 580, crit: 45, drop: 75, exp: 120 },
+  { rarity: 'EARTH', seeds: SEEDS_EARTH, mult: 2.2, statScale: 510, crit: 42, drop: 68, exp: 105 },
+  { rarity: 'UNIVERSE', seeds: SEEDS_UNIVERSE, mult: 2.48, statScale: 680, crit: 50, drop: 82, exp: 125 },
+  { rarity: 'ULTIMATE', seeds: SEEDS_ULTIMATE, mult: 2.8, statScale: 890, crit: 58, drop: 98, exp: 150 },
+  { rarity: 'INFINITY', seeds: SEEDS_INFINITY, mult: 3.45, statScale: 1320, crit: 70, drop: 125, exp: 210 },
 ];
+
+/** Exclusive reward for clearing Danger Dungeon 100F */
+export const DRAGON_ONI_AURA: UniqueSkill = {
+  id: 'usk_dragon_oni_aura',
+  name: '竜鬼神のオーラ',
+  rarity: 'INFINITY',
+  element: 'DRAGON',
+  category: 'LEGEND',
+  atkBonus: 1850,
+  defBonus: 1200,
+  spdBonus: 780,
+  hpBonus: 6500,
+  critBonus: 65,
+  dropBonus: 110,
+  expBonus: 160,
+  damageMult: 3.25,
+  description: '【危険ダンジョン制覇報酬】竜鬼神の闘気を纏い、毎ターン攻撃力が15%ずつ上昇する（戦闘中累積）。',
+  isUniqueSkill: true,
+  specialEffect: 'STACK_ATK_15',
+};
 
 function buildUniqueSkills200(): UniqueSkill[] {
   const result: UniqueSkill[] = [];
@@ -313,12 +363,13 @@ function buildUniqueSkills200(): UniqueSkill[] {
 
 export const UNIQUE_SKILLS_200: UniqueSkill[] = buildUniqueSkills200();
 
-/** Pure luck draw across all 200 unique skills (equal chance for every skill from N to INF). */
+/** Pure luck draw across all unique skills (N to INF). Dragon Oni Aura is Danger Dungeon exclusive. */
 export function rollRandomUniqueSkill(): UniqueSkill {
   const idx = Math.floor(Math.random() * UNIQUE_SKILLS_200.length);
   return { ...UNIQUE_SKILLS_200[idx] };
 }
 
 export function getUniqueSkillById(id: string): UniqueSkill | undefined {
+  if (id === DRAGON_ONI_AURA.id) return DRAGON_ONI_AURA;
   return UNIQUE_SKILLS_200.find(s => s.id === id);
 }

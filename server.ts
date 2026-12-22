@@ -8,6 +8,17 @@ import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
 import { rollRandomUniqueSkill } from './src/data/uniqueSkillsData.ts';
 import { getApologyRewardForName } from './src/data/apologyRewards.ts';
+import { getTitleById } from './src/data/titlesData.ts';
+import {
+  ARENA_ROUND_MS,
+  ArenaBetEntry,
+  ArenaPoolState,
+  ArenaRoundSummary,
+  buildSharedArenaTournament,
+  computeLiveArenaOdds,
+  generateSharedArenaFighters,
+  getCurrentArenaRoundId,
+} from './src/data/arenaData.ts';
 
 dotenv.config();
 
@@ -35,6 +46,7 @@ interface RankingSeasonRecord {
   seasonId: string;
   startedAt: number;
   endsAt: number;
+  baselines?: Record<string, number>;
   settledWinner: {
     seasonId: string;
     name: string;
@@ -44,6 +56,34 @@ interface RankingSeasonRecord {
     rewardGems: number;
     claimed: boolean;
     settledAt: number;
+  } | null;
+}
+
+interface WorldRaidRecord {
+  cycleId: number;
+  bossName: string;
+  bossTitle: string;
+  bossElement: 'DRAGON' | 'DARK' | 'FIRE' | 'THUNDER' | 'HOLY';
+  hp: number;
+  maxHp: number;
+  defeated: boolean;
+  defeatedAt: number | null;
+  contributors: Record<string, {
+    name: string;
+    nameKey: string;
+    avatarUrl: string;
+    damage: number;
+    hits: number;
+    updatedAt: number;
+  }>;
+  claimedKeys: string[];
+  lastRoundWinner: {
+    cycleId: number;
+    bossName: string;
+    defeated: boolean;
+    topContributor: string | null;
+    topDamage: number;
+    totalDamage: number;
   } | null;
 }
 
@@ -210,7 +250,25 @@ function getIsoWeekKey(date: Date = new Date()): string {
   return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function getNextJstMidnightMs(now = Date.now()): number {
+  const jstOffsetMs = 9 * 60 * 60 * 1000;
+  const jst = new Date(now + jstOffsetMs);
+  const nextJstMidnightUtc = Date.UTC(
+    jst.getUTCFullYear(),
+    jst.getUTCMonth(),
+    jst.getUTCDate() + 1,
+    0, 0, 0, 0
+  ) - jstOffsetMs;
+  return nextJstMidnightUtc;
+}
+
+function getJstDateKey(now = Date.now()): string {
+  const jstOffsetMs = 9 * 60 * 60 * 1000;
+  return new Date(now + jstOffsetMs).toISOString().slice(0, 10);
+}
 
 function getRankRewardServer(rank: number): { gold: number; gems: number } {
   const BASE_GOLD = 50000;
@@ -235,20 +293,10 @@ function getPvpRankRewardServer(rank: number): number {
 
 function computeServerPowerScore(state: any): number {
   if (!state || typeof state !== 'object') return 0;
-  const subAtk = state.currentJobId === 'MAJIN' && state.subWeapon ? Math.floor((Number(state.subWeapon.atk) || 0) * 0.85) : 0;
-  const atk = (Number(state.baseAtk) || 0) + (Number(state.equippedWeapon?.atk) || 0) + subAtk;
-  const def = (Number(state.baseDef) || 0) + (Number(state.equippedArmor?.def) || 0);
-  const spd = (Number(state.baseSpd) || 0) + (Number(state.equippedWeapon?.spd) || 0) + (Number(state.equippedArmor?.spd) || 0);
-  const maxHp = Number(state.maxHp) || 0;
-  const maxMp = Number(state.maxMp) || 0;
-  const activeIds: string[] = Array.isArray(state.activePartyIds) ? state.activePartyIds : [];
-  const party = Array.isArray(state.recruitedMonsters) ? state.recruitedMonsters.filter((m: any) => activeIds.includes(m.id)) : [];
-  const partyPower = party.reduce((s: number, m: any) => s + (Number(m.atk) || 0) * 2 + (Number(m.def) || 0) + Math.floor((Number(m.hp) || 0) / 20), 0);
-  const questBonus = (Array.isArray(state.clearedQuestIds) ? state.clearedQuestIds.length : 0) * 120;
-  const skillBonus = Array.isArray(state.equippedSkills) ? state.equippedSkills.reduce((s: number, sk: any) => s + (Number(sk.power) || 0), 0) : 0;
-  const jobHrs = state.jobHrs && typeof state.jobHrs === 'object' ? Object.values(state.jobHrs) : [];
-  const jobBonus = jobHrs.reduce((s: number, hr: any) => s + (Number(hr) || 0) * 5, 0);
-  return Math.max(0, Math.floor(atk * 4 + def * 3 + spd * 2 + maxHp / 8 + maxMp / 4 + partyPower + questBonus + skillBonus + jobBonus + (Number(state.level) || 1) * 50));
+  const clearedCount = Array.isArray(state.clearedQuestIds) ? state.clearedQuestIds.length : 0;
+  const totalKills = Math.max(Number(state.totalKills) || 0, clearedCount);
+  const hr = Math.max(1, Number(state.hr) || 1);
+  return Math.max(0, Math.floor(totalKills * 10 + hr * 100));
 }
 
 function buildTop50Ranking() {
@@ -256,10 +304,15 @@ function buildTop50Ranking() {
     .filter(a => a.hunterState)
     .map(a => {
       const s = a.hunterState;
+      const titleId = s.equippedTitleId || null;
+      const powerScore = computeServerPowerScore(s);
       return {
         name: a.name,
         avatarUrl: a.avatarUrl || '',
-        powerScore: computeServerPowerScore(s),
+        equippedTitleId: titleId,
+        equippedTitleName: getTitleById(titleId)?.name || null,
+        powerScore,
+        dailyPoints: powerScore,
         level: Math.max(1, Number(s.level) || 1),
         hr: Math.max(1, Number(s.hr) || 1),
         jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
@@ -289,12 +342,17 @@ function buildDungeonRanking() {
       const s = a.hunterState;
       const normalFloor = Math.max(1, Number(s.dungeonFloorReached) || 1);
       const uraFloor = Math.max(1, Number(s.uraDungeonFloorReached) || 1);
-      const totalFloor = normalFloor + uraFloor;
+      const dangerFloor = Math.max(1, Number(s.dangerDungeonFloorReached) || 1);
+      const totalFloor = normalFloor + uraFloor + Math.max(0, dangerFloor - 1);
+      const titleId = s.equippedTitleId || null;
       return {
         name: a.name,
         avatarUrl: a.avatarUrl || '',
+        equippedTitleId: titleId,
+        equippedTitleName: getTitleById(titleId)?.name || null,
         normalFloor,
         uraFloor,
+        dangerFloor,
         totalFloor,
         level: Math.max(1, Number(s.level) || 1),
         hr: Math.max(1, Number(s.hr) || 1),
@@ -303,7 +361,7 @@ function buildDungeonRanking() {
         updatedAt: a.updatedAt,
       };
     })
-    .sort((a, b) => b.totalFloor - a.totalFloor || b.uraFloor - a.uraFloor || b.normalFloor - a.normalFloor || b.powerScore - a.powerScore || b.updatedAt - a.updatedAt)
+    .sort((a, b) => b.totalFloor - a.totalFloor || b.dangerFloor - a.dangerFloor || b.uraFloor - a.uraFloor || b.normalFloor - a.normalFloor || b.powerScore - a.powerScore || b.updatedAt - a.updatedAt)
     .slice(0, 50);
 
   return entries.map((e, i) => ({
@@ -323,13 +381,80 @@ interface PersistedStore {
   pvpSeason: PvpSeasonRecord;
   guilds: GuildRecord[];
   guildBattleLogs: GuildBattleLogRecord[];
+  mail: Record<string, Array<{
+    id: string;
+    type: 'DM' | 'TRANSFER_GOLD' | 'TRANSFER_GEMS' | 'SYSTEM';
+    senderName: string;
+    recipientName: string;
+    subject: string;
+    body: string;
+    amount?: number;
+    claimed?: boolean;
+    read?: boolean;
+    createdAt: number;
+  }>>;
+  arenaBets: Record<string, ArenaBetEntry[]>;
+  lastArenaRound: ArenaRoundSummary | null;
+  worldRaid?: WorldRaidRecord;
+}
+
+const RAID_ACTIVE_MS = 30 * 60 * 1000;
+const RAID_COOLDOWN_MS = 10 * 60 * 1000;
+const RAID_CYCLE_MS = RAID_ACTIVE_MS + RAID_COOLDOWN_MS;
+const RAID_BOSS_MAX_HP = 10_000_000;
+const RAID_BOSS_ATK_PIERCE = 500;
+const RAID_BOSS_DEF = 5_000;
+
+const RAID_BOSS_POOL: Array<{
+  name: string;
+  title: string;
+  element: 'DRAGON' | 'DARK' | 'FIRE' | 'THUNDER' | 'HOLY';
+}> = [
+  {
+    name: '終焉覇竜・オメガクロニクル【襲来】',
+    title: '全ハンター協力レイド · 30分限定降臨（ATK 500 / DEF 5,000）',
+    element: 'DRAGON',
+  },
+  {
+    name: '星滅古龍・エクリプスゼロ',
+    title: '全ハンター協力レイド · 漆黒の天災（ATK 500 / DEF 5,000）',
+    element: 'DARK',
+  },
+  {
+    name: '劫火神竜・インフェルノレギオン',
+    title: '全ハンター協力レイド · 灼熱覇王（ATK 500 / DEF 5,000）',
+    element: 'FIRE',
+  },
+  {
+    name: '蒼雷天帝・テンペストゼノ',
+    title: '全ハンター協力レイド · 雷鳴災厄（ATK 500 / DEF 5,000）',
+    element: 'THUNDER',
+  },
+];
+
+function createWorldRaidForCycle(cycleId: number, lastWinner: WorldRaidRecord['lastRoundWinner'] = null): WorldRaidRecord {
+  const picked = RAID_BOSS_POOL[Math.abs(cycleId) % RAID_BOSS_POOL.length];
+  return {
+    cycleId,
+    bossName: picked.name,
+    bossTitle: picked.title,
+    bossElement: picked.element,
+    hp: RAID_BOSS_MAX_HP,
+    maxHp: RAID_BOSS_MAX_HP,
+    defeated: false,
+    defeatedAt: null,
+    contributors: {},
+    claimedKeys: [],
+    lastRoundWinner: lastWinner,
+  };
 }
 
 function createFreshRankingSeason(now = Date.now(), index = 1): RankingSeasonRecord {
   return {
-    seasonId: `S${index}_${new Date(now).toISOString().slice(0, 10)}`,
+    seasonId: `S${index}_${getJstDateKey(now)}`,
     startedAt: now,
     endsAt: now + WEEK_MS,
+    baselines: {},
     settledWinner: null,
   };
 }
@@ -381,6 +506,12 @@ function loadStore(): PersistedStore {
           : createFreshPvpSeason(now, 1),
         guilds: Array.isArray(parsed.guilds) ? parsed.guilds : [],
         guildBattleLogs: Array.isArray(parsed.guildBattleLogs) ? parsed.guildBattleLogs : [],
+        mail: parsed.mail && typeof parsed.mail === 'object' ? parsed.mail : {},
+        arenaBets: parsed.arenaBets && typeof parsed.arenaBets === 'object' ? parsed.arenaBets : {},
+        lastArenaRound: parsed.lastArenaRound || null,
+        worldRaid: parsed.worldRaid && typeof parsed.worldRaid.cycleId === 'number'
+          ? parsed.worldRaid
+          : createWorldRaidForCycle(Math.floor(now / RAID_CYCLE_MS)),
       };
     }
   } catch (err) {
@@ -397,23 +528,83 @@ function loadStore(): PersistedStore {
     pvpSeason: createFreshPvpSeason(now, 1),
     guilds: [],
     guildBattleLogs: [],
+    mail: {},
+    arenaBets: {},
+    lastArenaRound: null,
+    worldRaid: createWorldRaidForCycle(Math.floor(now / RAID_CYCLE_MS)),
   };
 }
 
 let store: PersistedStore = loadStore();
 
-function saveStore() {
+let saveTimer: NodeJS.Timeout | null = null;
+let saveWriting = false;
+let savePending = false;
+let lbBroadcastTimer: NodeJS.Timeout | null = null;
+
+function flushStoreSync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     const tmpPath = `${STORE_PATH}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(store, null, 2), 'utf-8');
+    fs.writeFileSync(tmpPath, JSON.stringify(store), 'utf-8');
     fs.renameSync(tmpPath, STORE_PATH);
   } catch (err) {
-    console.error('Failed to persist store:', err);
+    console.error('Failed to sync persist store:', err);
   }
 }
+
+async function runAsyncSave() {
+  if (saveWriting) {
+    savePending = true;
+    return;
+  }
+  saveWriting = true;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      await fs.promises.mkdir(DATA_DIR, { recursive: true });
+    }
+    const tmpPath = `${STORE_PATH}.tmp`;
+    const serialized = JSON.stringify(store);
+    await fs.promises.writeFile(tmpPath, serialized, 'utf-8');
+    await fs.promises.rename(tmpPath, STORE_PATH);
+  } catch (err) {
+    console.error('Failed to persist store:', err);
+  } finally {
+    saveWriting = false;
+    if (savePending) {
+      savePending = false;
+      void runAsyncSave();
+    }
+  }
+}
+
+function saveStore() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    void runAsyncSave();
+  }, 40);
+}
+
+function scheduleLeaderboardBroadcast() {
+  if (lbBroadcastTimer) return;
+  lbBroadcastTimer = setTimeout(() => {
+    lbBroadcastTimer = null;
+    broadcast({
+      type: 'LEADERBOARD_UPDATE',
+      payload: { ranking: buildTop50Ranking() },
+    });
+  }, 150);
+}
+
+process.once('SIGTERM', () => { flushStoreSync(); process.exit(0); });
+process.once('SIGINT', () => { flushStoreSync(); process.exit(0); });
 
 // Password hashing with scrypt
 function hashPassword(password: string, salt: string): Promise<string> {
@@ -607,13 +798,21 @@ function ensureSeasonsSettled(): boolean {
   const now = Date.now();
   let changed = false;
 
-  if (!store.rankingSeason || typeof store.rankingSeason.endsAt !== 'number') {
-    store.rankingSeason = createFreshRankingSeason(now, 1);
+  if (
+    !store.rankingSeason ||
+    typeof store.rankingSeason.endsAt !== 'number' ||
+    typeof store.rankingSeason.seasonId !== 'string' ||
+    !store.rankingSeason.seasonId.startsWith('S')
+  ) {
+    store.rankingSeason = {
+      ...createFreshRankingSeason(now, 1),
+      settledWinner: store.rankingSeason?.settledWinner ?? null,
+    };
     changed = true;
   } else if (now >= store.rankingSeason.endsAt) {
     const ranking = buildTop50Ranking();
     const top1 = ranking[0];
-    const prevIdxMatch = store.rankingSeason.seasonId.match(/^S(\d+)_/);
+    const prevIdxMatch = store.rankingSeason.seasonId.match(/^[DS](\d+)_/);
     const nextIdx = (prevIdxMatch ? parseInt(prevIdxMatch[1], 10) : 1) + 1;
     const settledWinner = top1
       ? {
@@ -633,7 +832,7 @@ function ensureSeasonsSettled(): boolean {
     };
     if (top1) {
       postBlessingMessage(
-        `【総合ランキング週間決算】「${top1.name}」様が第1位に輝きました！週間王者報酬 ${top1.rewardGold.toLocaleString()}G ＆ 竜晶石${top1.rewardGems.toLocaleString()}個 が受取可能です！`
+        `【総合ランキング週間決算】第1位は「${top1.name}」様（${top1.powerScore.toLocaleString()}pt）！報酬 ${top1.rewardGold.toLocaleString()}G ＆ 竜晶石${top1.rewardGems.toLocaleString()}個 が受取可能です！（ポイントは維持されます）`
       );
     }
     changed = true;
@@ -805,7 +1004,7 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
     store.accounts[nameKey] = record;
     saveStore();
 
-    const highSkillRarities = new Set(['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY']);
+    const highSkillRarities = new Set(['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY']);
     if (highSkillRarities.has(rolledUniqueSkill.rarity)) {
       const rLabel = rolledUniqueSkill.rarity === 'INFINITY' ? 'INF' : rolledUniqueSkill.rarity;
       postBlessingMessage(
@@ -992,14 +1191,14 @@ app.post('/api/account/reroll-unique-skill', requireAuth, (req: AuthedRequest, r
   account.hunterState.ownedUniqueSkills = [...owned, rolled];
   account.hunterState.equippedUniqueSkill = rolled;
   account.updatedAt = Date.now();
-  saveStore();
 
-  if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(rolled.rarity)) {
+  if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rolled.rarity)) {
+    const rLabel = rolled.rarity === 'INFINITY' ? 'INF' : rolled.rarity === 'UNIVERSE' ? 'UNI' : rolled.rarity === 'ULTIMATE' ? 'ULT' : rolled.rarity;
     const blsMsg: ChatMessage = {
       id: `bls_usk_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
       senderName: '祝福の鐘',
       senderHr: 99,
-      text: `✨ ${account.name} が [${rolled.rarity}] 固有スキル「${rolled.name}」を覚醒しました！`,
+      text: `✨ ${account.name} が [${rLabel}] 固有スキル「${rolled.name}」を覚醒しました！`,
       timestamp: Date.now(),
       source: 'CHAT',
       isSystem: true,
@@ -1008,14 +1207,12 @@ app.post('/api/account/reroll-unique-skill', requireAuth, (req: AuthedRequest, r
     };
     store.messages.push(blsMsg);
     if (store.messages.length > 200) store.messages = store.messages.slice(-200);
-    saveStore();
     broadcast({ type: 'NEW_CHAT_MESSAGE', payload: blsMsg });
   }
 
-  broadcast({
-    type: 'LEADERBOARD_UPDATE',
-    payload: { ranking: buildTop50Ranking() },
-  });
+  // Single debounced async persist + deferred ranking broadcast for instant unique-skill rolls
+  saveStore();
+  scheduleLeaderboardBroadcast();
 
   res.json({
     ok: true,
@@ -1258,6 +1455,7 @@ app.get('/api/players/:name/profile', (req: Request, res: Response) => {
       powerScore: computeServerPowerScore(s),
       totalKills,
       equippedTitleId: s.equippedTitleId || null,
+      equippedTitleName: getTitleById(s.equippedTitleId)?.name || null,
       equippedWeapon: s.equippedWeapon || null,
       subWeapon: s.subWeapon || null,
       equippedArmor: s.equippedArmor || null,
@@ -1303,15 +1501,15 @@ app.post('/api/ranking/claim', requireAuth, (req: AuthedRequest, res: Response) 
     return res.status(400).json({ error: '現在ランキング圏外（51位以下）のため受け取れません。' });
   }
 
-  // Rank 1 reward STRICTLY requires waiting 1 full week until season settlement.
+  // Rank 1 reward is settled at the end of each week.
   if (mine.rank === 1) {
     const rem = Math.max(0, store.rankingSeason.endsAt - Date.now());
     return res.status(400).json({
-      error: `第1位報酬は1週間経過後の決算時にその時点の1位のみ受け取れます（${formatRemainingJa(rem)}後に決算）。`,
+      error: `第1位報酬は週間決算時（${formatRemainingJa(rem)}後）にその時点の1位のみ受け取れます。`,
     });
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getJstDateKey();
   if (account.hunterState.claimedRankKey === todayStr) {
     return res.status(400).json({ error: '本日のランキング報酬はすでに受け取り済みです。' });
   }
@@ -1392,10 +1590,13 @@ function buildPvpFighter(acc: AccountRecord) {
 function publicPvpProfile(acc: AccountRecord) {
   const s = acc.hunterState || {};
   const activeIds: string[] = Array.isArray(s.activePartyIds) ? s.activePartyIds : [];
+  const titleId = s.equippedTitleId || null;
   return {
     name: acc.name,
     nameKey: acc.nameKey,
     avatarUrl: acc.avatarUrl || '',
+    equippedTitleId: titleId,
+    equippedTitleName: getTitleById(titleId)?.name || null,
     level: Math.max(1, Number(s.level) || 1),
     hr: Math.max(1, Number(s.hr) || 1),
     jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
@@ -1539,6 +1740,634 @@ app.post('/api/pvp/challenge', requireAuth, (req: AuthedRequest, res: Response) 
     log: logEntry,
   });
 });
+
+// ==================== ASYNC PVP MANUAL BATTLE ROUTES ====================
+
+const asyncPvpMatches = new Map<string, {
+  matchId: string;
+  challengerKey: string;
+  defenderKey: string;
+  createdAt: number;
+}>();
+
+app.post('/api/pvp/async/start', requireAuth, (req: AuthedRequest, res: Response) => {
+  const challenger = req.account!;
+  if (!challenger.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを同期してください。' });
+  }
+  const rawTarget = typeof req.body?.targetName === 'string' ? req.body.targetName.trim() : '';
+  const targetKey = normalizeName(rawTarget);
+  if (!targetKey || targetKey === challenger.nameKey) {
+    return res.status(400).json({ error: '自分自身には挑戦できません。' });
+  }
+  const defender = store.accounts[targetKey];
+  if (!defender || !defender.hunterState) {
+    return res.status(404).json({ error: '対戦相手のプレイヤーが見つかりませんでした。' });
+  }
+
+  const now = Date.now();
+  for (const [id, m] of asyncPvpMatches.entries()) {
+    if (now - m.createdAt > 15 * 60 * 1000) asyncPvpMatches.delete(id);
+  }
+  const matchId = `apvp_${now}_${crypto.randomBytes(4).toString('hex')}`;
+  asyncPvpMatches.set(matchId, {
+    matchId,
+    challengerKey: challenger.nameKey,
+    defenderKey: defender.nameKey,
+    createdAt: now,
+  });
+
+  const fA = buildPvpFighter(challenger);
+  const fB = buildPvpFighter(defender);
+  const hsA = challenger.hunterState as any;
+  const hsB = defender.hunterState as any;
+  res.json({
+    ok: true,
+    matchId,
+    me: {
+      ...fA,
+      avatarUrl: challenger.avatarUrl,
+      partyCount: Array.isArray(hsA.activePartyIds) ? hsA.activePartyIds.length : 0,
+      partyAtkBonus: Math.min(250, (Array.isArray(hsA.activePartyIds) ? hsA.activePartyIds.length : 0) * 45),
+      uniqueSkillName: hsA.equippedUniqueSkill?.name || null,
+    },
+    opponent: {
+      ...fB,
+      avatarUrl: defender.avatarUrl,
+      partyCount: Array.isArray(hsB.activePartyIds) ? hsB.activePartyIds.length : 0,
+      uniqueSkillName: hsB.equippedUniqueSkill?.name || null,
+    },
+  });
+});
+
+app.post('/api/pvp/async/finish', requireAuth, (req: AuthedRequest, res: Response) => {
+  const challenger = req.account!;
+  const matchId = String(req.body?.matchId || '');
+  const pending = asyncPvpMatches.get(matchId);
+  if (!pending || pending.challengerKey !== challenger.nameKey) {
+    return res.status(404).json({ error: '対戦セッションが見つかりません。' });
+  }
+  asyncPvpMatches.delete(matchId);
+
+  const defender = store.accounts[pending.defenderKey];
+  if (!defender) {
+    return res.status(404).json({ error: '対戦相手データが見つかりません。' });
+  }
+  const challengerWon = Boolean(req.body?.won);
+  const rounds = Math.max(1, Math.min(99, Number(req.body?.rounds) || 1));
+
+  const winner = challengerWon ? challenger : defender;
+  const loser = challengerWon ? defender : challenger;
+  const winnerPtsBefore = typeof winner.pvpPoints === 'number' ? winner.pvpPoints : 1000;
+  const loserPtsBefore = typeof loser.pvpPoints === 'number' ? loser.pvpPoints : 1000;
+  const rawTransfer = Math.max(15, Math.min(50, 25 + Math.floor((loserPtsBefore - winnerPtsBefore) / 25)));
+  const pointsTransferred = Math.min(rawTransfer, loserPtsBefore);
+
+  winner.pvpPoints = winnerPtsBefore + pointsTransferred;
+  loser.pvpPoints = Math.max(0, loserPtsBefore - pointsTransferred);
+  winner.pvpWins = (winner.pvpWins || 0) + 1;
+  loser.pvpLosses = (loser.pvpLosses || 0) + 1;
+
+  const logEntry: PvpLogEntry = {
+    id: `pvp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    challengerName: challenger.name,
+    defenderName: defender.name,
+    winnerName: winner.name,
+    loserName: loser.name,
+    pointsTransferred,
+    challengerPointsAfter: challenger.pvpPoints || 0,
+    defenderPointsAfter: defender.pvpPoints || 0,
+    rounds,
+    timestamp: Date.now(),
+  };
+
+  store.pvpLogs.unshift(logEntry);
+  if (store.pvpLogs.length > 50) store.pvpLogs = store.pvpLogs.slice(0, 50);
+  saveStore();
+
+  broadcast({ type: 'PVP_UPDATE', payload: { timestamp: Date.now() } });
+  broadcast({ type: 'LEADERBOARD_UPDATE', payload: { ranking: buildTop50Ranking() } });
+
+  res.json({
+    ok: true,
+    won: challengerWon,
+    winnerName: winner.name,
+    loserName: loser.name,
+    pointsTransferred,
+    myPointsAfter: challenger.pvpPoints || 0,
+    opponentPointsAfter: defender.pvpPoints || 0,
+    log: logEntry,
+  });
+});
+
+// ==================== MAIL / DM / GOLD & GEMS TRANSFER ====================
+
+function pushMail(recipientKey: string, mail: {
+  type: 'DM' | 'TRANSFER_GOLD' | 'TRANSFER_GEMS' | 'SYSTEM';
+  senderName: string;
+  recipientName: string;
+  subject: string;
+  body: string;
+  amount?: number;
+  claimed?: boolean;
+}) {
+  if (!store.mail[recipientKey]) store.mail[recipientKey] = [];
+  const entry = {
+    id: `mail_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+    ...mail,
+    claimed: Boolean(mail.claimed),
+    read: false,
+    createdAt: Date.now(),
+  };
+  store.mail[recipientKey].unshift(entry);
+  if (store.mail[recipientKey].length > 100) {
+    store.mail[recipientKey] = store.mail[recipientKey].slice(0, 100);
+  }
+  saveStore();
+  broadcast({
+    type: 'MAIL_UPDATE',
+    payload: { recipientName: mail.recipientName, senderName: mail.senderName, mailType: mail.type, timestamp: Date.now() },
+  });
+  return entry;
+}
+
+app.get('/api/mail', requireAuth, (req: AuthedRequest, res: Response) => {
+  const me = req.account!;
+  const items = store.mail[me.nameKey] || [];
+  const unreadCount = items.filter(m => !m.read).length;
+  const unclaimedCount = items.filter(m => (m.type === 'TRANSFER_GOLD' || m.type === 'TRANSFER_GEMS') && !m.claimed).length;
+  res.json({
+    mails: items,
+    unreadCount,
+    unclaimedCount,
+    badgeCount: items.filter(m => !m.read || ((m.type === 'TRANSFER_GOLD' || m.type === 'TRANSFER_GEMS') && !m.claimed)).length,
+  });
+});
+
+app.post('/api/mail/dm', requireAuth, (req: AuthedRequest, res: Response) => {
+  const sender = req.account!;
+  const rawRecipient = typeof req.body?.recipientName === 'string' ? req.body.recipientName.trim() : '';
+  const body = typeof req.body?.body === 'string' ? req.body.body.trim().slice(0, 500) : '';
+  const subject = typeof req.body?.subject === 'string' && req.body.subject.trim()
+    ? req.body.subject.trim().slice(0, 60)
+    : `${sender.name} からのDM`;
+  if (!rawRecipient || !body) {
+    return res.status(400).json({ error: '宛先とメッセージを入力してください。' });
+  }
+  const targetKey = normalizeName(rawRecipient);
+  if (targetKey === sender.nameKey) {
+    return res.status(400).json({ error: '自分自身には送信できません。' });
+  }
+  const recipient = store.accounts[targetKey];
+  if (!recipient) {
+    return res.status(404).json({ error: `アカウント「${rawRecipient}」が見つかりません。` });
+  }
+  const mail = pushMail(targetKey, {
+    type: 'DM',
+    senderName: sender.name,
+    recipientName: recipient.name,
+    subject,
+    body,
+    claimed: true,
+  });
+  res.json({ ok: true, mail });
+});
+
+app.post('/api/mail/transfer', requireAuth, (req: AuthedRequest, res: Response) => {
+  const sender = req.account!;
+  if (!sender.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを同期してください。' });
+  }
+  const rawRecipient = typeof req.body?.recipientName === 'string' ? req.body.recipientName.trim() : '';
+  const currency = req.body?.currency === 'GEMS' ? 'GEMS' : 'GOLD';
+  const amount = Math.floor(Number(req.body?.amount) || 0);
+  const note = typeof req.body?.body === 'string' ? req.body.body.trim().slice(0, 300) : '';
+
+  if (!rawRecipient || amount <= 0) {
+    return res.status(400).json({ error: '宛先アカウント名と1以上の金額を入力してください。' });
+  }
+  const targetKey = normalizeName(rawRecipient);
+  if (targetKey === sender.nameKey) {
+    return res.status(400).json({ error: '自分自身には譲渡できません。' });
+  }
+  const recipient = store.accounts[targetKey];
+  if (!recipient) {
+    return res.status(404).json({ error: `アカウント「${rawRecipient}」が見つかりません。` });
+  }
+
+  const state = sender.hunterState as Record<string, any>;
+  if (currency === 'GOLD') {
+    const curGold = Number(state.gold) || 0;
+    if (curGold < amount) return res.status(400).json({ error: 'ゴールドが不足しています。' });
+    state.gold = curGold - amount;
+  } else {
+    const curGems = Number(state.gems) || 0;
+    if (curGems < amount) return res.status(400).json({ error: '竜晶石が不足しています。' });
+    state.gems = curGems - amount;
+  }
+  sender.updatedAt = Date.now();
+  const unit = currency === 'GOLD' ? 'G' : '竜晶石';
+  const mail = pushMail(targetKey, {
+    type: currency === 'GOLD' ? 'TRANSFER_GOLD' : 'TRANSFER_GEMS',
+    senderName: sender.name,
+    recipientName: recipient.name,
+    subject: `${sender.name} から ${amount.toLocaleString()} ${unit} の譲渡`,
+    body: note || `${sender.name} さんから ${amount.toLocaleString()} ${unit} が届きました！`,
+    amount,
+    claimed: false,
+  });
+  res.json({ ok: true, mail, hunterState: sender.hunterState });
+});
+
+app.post('/api/mail/claim/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  const me = req.account!;
+  if (!me.hunterState) return res.status(400).json({ error: 'セーブデータがありません。' });
+  const list = store.mail[me.nameKey] || [];
+  const mail = list.find(m => m.id === req.params.id);
+  if (!mail) return res.status(404).json({ error: 'メールが見つかりません。' });
+  if (mail.claimed || (mail.type !== 'TRANSFER_GOLD' && mail.type !== 'TRANSFER_GEMS')) {
+    return res.status(400).json({ error: 'このメールはすでに受取済か、譲渡メールではありません。' });
+  }
+  const amount = Math.max(0, Math.floor(Number(mail.amount) || 0));
+  const state = me.hunterState as Record<string, any>;
+  if (mail.type === 'TRANSFER_GOLD') {
+    state.gold = (Number(state.gold) || 0) + amount;
+  } else {
+    state.gems = (Number(state.gems) || 0) + amount;
+  }
+  mail.claimed = true;
+  mail.read = true;
+  me.updatedAt = Date.now();
+  saveStore();
+  broadcast({ type: 'MAIL_UPDATE', payload: { recipientName: me.name, timestamp: Date.now() } });
+  res.json({ ok: true, mail, hunterState: me.hunterState });
+});
+
+app.post('/api/mail/read', requireAuth, (req: AuthedRequest, res: Response) => {
+  const me = req.account!;
+  const list = store.mail[me.nameKey] || [];
+  const targetId = typeof req.body?.id === 'string' ? req.body.id : '';
+  list.forEach(m => {
+    if (!targetId || m.id === targetId) m.read = true;
+  });
+  saveStore();
+  res.json({ ok: true });
+});
+
+app.delete('/api/mail/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  const me = req.account!;
+  const list = store.mail[me.nameKey] || [];
+  const target = list.find(m => m.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'メールが見つかりません。' });
+  if ((target.type === 'TRANSFER_GOLD' || target.type === 'TRANSFER_GEMS') && !target.claimed) {
+    return res.status(400).json({ error: '未受取の譲渡メールは削除できません。先に受け取ってください。' });
+  }
+  store.mail[me.nameKey] = list.filter(m => m.id !== req.params.id);
+  saveStore();
+  res.json({ ok: true });
+});
+
+// ==================== SHARED 10-MIN MONSTER ARENA (LIVE ODDS) ====================
+
+function computeArenaPool(roundId: number): ArenaPoolState {
+  const bets = store.arenaBets[String(roundId)] || [];
+  const goldBySlot: [number, number, number, number] = [0, 0, 0, 0];
+  const gemsBySlot: [number, number, number, number] = [0, 0, 0, 0];
+  const names = new Set<string>();
+  for (const b of bets) {
+    if (b.slot >= 0 && b.slot < 4) {
+      if (b.currency === 'GOLD') goldBySlot[b.slot] += b.amount;
+      else gemsBySlot[b.slot] += b.amount;
+      names.add(b.bettorName);
+    }
+  }
+  return { goldBySlot, gemsBySlot, totalBettors: names.size };
+}
+
+function settlePreviousArenaRounds(currentRoundId: number) {
+  let settledAny = false;
+  for (const key of Object.keys(store.arenaBets)) {
+    const rId = Number(key);
+    if (!Number.isFinite(rId) || rId >= currentRoundId) continue;
+    const bets = store.arenaBets[key] || [];
+    if (bets.length > 0) {
+      const fighters = generateSharedArenaFighters(rId);
+      const pool = computeArenaPool(rId);
+      const finalOdds = computeLiveArenaOdds(fighters, pool);
+      const plan = buildSharedArenaTournament(rId, fighters);
+      const champSlot = plan.championSlot;
+      const champName = fighters[champSlot].name;
+
+      for (const bet of bets) {
+        if (bet.slot !== champSlot) continue;
+        const payout = Math.floor(bet.amount * finalOdds[champSlot]);
+        const accKey = normalizeName(bet.bettorName);
+        if (store.accounts[accKey]) {
+          pushMail(accKey, {
+            type: bet.currency === 'GOLD' ? 'TRANSFER_GOLD' : 'TRANSFER_GEMS',
+            senderName: '竜都カジノ闘技場',
+            recipientName: store.accounts[accKey].name,
+            subject: `闘技場的中！優勝「${champName}」払戻`,
+            body: `モンスター闘技場で ${champName} が優勝しました！最終オッズ ×${finalOdds[champSlot]} の払戻を受け取ってください。`,
+            amount: payout,
+            claimed: false,
+          });
+        }
+      }
+      store.lastArenaRound = {
+        roundId: rId,
+        championSlot: champSlot,
+        championName: champName,
+        fighters,
+        finishedAt: Date.now(),
+      };
+      settledAny = true;
+    }
+    delete store.arenaBets[key];
+  }
+  if (settledAny) {
+    saveStore();
+    broadcast({ type: 'ARENA_UPDATE', payload: buildArenaPayload() });
+  }
+}
+
+function buildArenaPayload(bettorName?: string) {
+  const now = Date.now();
+  const roundId = getCurrentArenaRoundId(now);
+  const fighters = generateSharedArenaFighters(roundId);
+  const pools = computeArenaPool(roundId);
+  const liveOdds = computeLiveArenaOdds(fighters, pools);
+  const allBets = store.arenaBets[String(roundId)] || [];
+  const myBets = bettorName ? allBets.filter(b => b.bettorName === bettorName) : [];
+  return {
+    roundId,
+    startsAt: roundId * ARENA_ROUND_MS,
+    bettingEndsAt: (roundId + 1) * ARENA_ROUND_MS,
+    serverNow: now,
+    fighters,
+    pools,
+    liveOdds,
+    myBets,
+    lastRound: store.lastArenaRound || null,
+  };
+}
+
+app.get('/api/casino/arena', (req: Request, res: Response) => {
+  const now = Date.now();
+  const roundId = getCurrentArenaRoundId(now);
+  settlePreviousArenaRounds(roundId);
+  const bettorName = typeof req.query.name === 'string' ? req.query.name.trim() : undefined;
+  res.json(buildArenaPayload(bettorName));
+});
+
+app.post('/api/casino/arena/bet', (req: Request, res: Response) => {
+  const now = Date.now();
+  const roundId = getCurrentArenaRoundId(now);
+  settlePreviousArenaRounds(roundId);
+
+  const slot = Math.floor(Number(req.body?.slot));
+  const currency = req.body?.currency === 'GEMS' ? 'GEMS' : 'GOLD';
+  const amount = Math.floor(Number(req.body?.amount) || 0);
+  const bettorName = typeof req.body?.bettorName === 'string' && req.body.bettorName.trim()
+    ? req.body.bettorName.trim().slice(0, 24)
+    : 'ゲスト狩人';
+
+  if (slot < 0 || slot > 3 || amount <= 0) {
+    return res.status(400).json({ error: '有効な出走モンスターとベット額を指定してください。' });
+  }
+
+  const key = String(roundId);
+  if (!store.arenaBets[key]) store.arenaBets[key] = [];
+
+  const fighters = generateSharedArenaFighters(roundId);
+  const prevPool = computeArenaPool(roundId);
+  const prevOdds = computeLiveArenaOdds(fighters, prevPool);
+
+  const entry: ArenaBetEntry = {
+    id: `abet_${now}_${crypto.randomBytes(3).toString('hex')}`,
+    roundId,
+    bettorName,
+    slot,
+    currency,
+    amount,
+    oddsAtBet: prevOdds[slot],
+    createdAt: now,
+  };
+  store.arenaBets[key].push(entry);
+  saveStore();
+
+  const payload = buildArenaPayload(bettorName);
+  // Real-time live odds push to all players!
+  broadcast({ type: 'ARENA_UPDATE', payload: buildArenaPayload() });
+  res.json({ ok: true, bet: entry, arena: payload });
+});
+
+// ==================== SHARED WORLD BOSS RAID (30m ACTIVE / 10m COOLDOWN) ====================
+
+function ensureWorldRaidCycle(now = Date.now()): { record: WorldRaidRecord; phase: 'ACTIVE' | 'COOLDOWN'; phaseStartedAt: number; phaseEndsAt: number; changed: boolean } {
+  const cycleId = Math.floor(now / RAID_CYCLE_MS);
+  const cycleStart = cycleId * RAID_CYCLE_MS;
+  const elapsed = now - cycleStart;
+  const phase: 'ACTIVE' | 'COOLDOWN' = elapsed < RAID_ACTIVE_MS ? 'ACTIVE' : 'COOLDOWN';
+  const phaseStartedAt = phase === 'ACTIVE' ? cycleStart : cycleStart + RAID_ACTIVE_MS;
+  const phaseEndsAt = phase === 'ACTIVE' ? cycleStart + RAID_ACTIVE_MS : cycleStart + RAID_CYCLE_MS;
+  let changed = false;
+
+  if (!store.worldRaid || store.worldRaid.cycleId !== cycleId) {
+    let lastWinner: WorldRaidRecord['lastRoundWinner'] = store.worldRaid?.lastRoundWinner || null;
+    if (store.worldRaid) {
+      const sorted = Object.values(store.worldRaid.contributors || {}).sort((a, b) => b.damage - a.damage);
+      const totalDmg = sorted.reduce((s, c) => s + (Number(c.damage) || 0), 0);
+      lastWinner = {
+        cycleId: store.worldRaid.cycleId,
+        bossName: store.worldRaid.bossName,
+        defeated: Boolean(store.worldRaid.defeated),
+        topContributor: sorted[0]?.name || null,
+        topDamage: sorted[0]?.damage || 0,
+        totalDamage: totalDmg,
+      };
+    }
+    store.worldRaid = createWorldRaidForCycle(cycleId, lastWinner);
+    changed = true;
+    saveStore();
+  }
+
+  return { record: store.worldRaid, phase, phaseStartedAt, phaseEndsAt, changed };
+}
+
+function buildWorldRaidPayload(viewerKey?: string) {
+  const now = Date.now();
+  const { record, phase, phaseStartedAt, phaseEndsAt } = ensureWorldRaidCycle(now);
+  const contributors = Object.values(record.contributors || {})
+    .sort((a, b) => b.damage - a.damage || b.hits - a.hits)
+    .slice(0, 50);
+  const totalDamage = Object.values(record.contributors || {}).reduce((s, c) => s + (Number(c.damage) || 0), 0);
+  const mine = viewerKey ? record.contributors[viewerKey] : undefined;
+
+  return {
+    cycleId: record.cycleId,
+    phase,
+    phaseStartedAt,
+    phaseEndsAt,
+    remainingMs: Math.max(0, phaseEndsAt - now),
+    serverNow: now,
+    boss: {
+      name: record.bossName,
+      title: String(record.bossTitle || '').replace(/防御貫通/g, 'ATK '),
+      maxHp: record.maxHp,
+      hp: Math.max(0, record.hp),
+      atk: RAID_BOSS_ATK_PIERCE,
+      def: RAID_BOSS_DEF,
+      element: record.bossElement,
+      rarity: 'INFINITY' as const,
+    },
+    defeated: Boolean(record.defeated),
+    defeatedAt: record.defeatedAt || null,
+    totalDamage,
+    contributors,
+    myDamage: mine?.damage || 0,
+    myHits: mine?.hits || 0,
+    myClaimed: Boolean(viewerKey && record.claimedKeys.includes(viewerKey)),
+    lastRoundWinner: record.lastRoundWinner || null,
+  };
+}
+
+function getOptionalAuthAccount(req: Request): AccountRecord | undefined {
+  const authHeader = req.headers.authorization || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match) return undefined;
+  const sess = sessions.get(match[1].trim());
+  if (!sess || sess.expiresAt < Date.now()) return undefined;
+  return store.accounts[sess.nameKey];
+}
+
+app.get('/api/raid', (req: Request, res: Response) => {
+  const viewer = getOptionalAuthAccount(req);
+  res.json({ raid: buildWorldRaidPayload(viewer?.nameKey) });
+});
+
+app.post('/api/raid/attack', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const now = Date.now();
+  const { record, phase } = ensureWorldRaidCycle(now);
+
+  if (phase !== 'ACTIVE') {
+    return res.status(400).json({ error: '現在はインターバル休止中です。次回のボス出現をお待ちください。' });
+  }
+  if (record.defeated || record.hp <= 0) {
+    return res.status(400).json({ error: 'この回のワールドボスは既に討伐されました！報酬を受け取ってください。' });
+  }
+
+  const rawRequested = Math.floor(Number(req.body?.damage) || 0);
+  const power = account.hunterState ? computeServerPowerScore(account.hunterState) : 500;
+  // Server-bounded validation to prevent spoofed one-shot packets while preserving player strength scaling
+  const maxAllowedHit = Math.max(5000, Math.min(250_000, Math.floor(power * 1.35 + 15000)));
+  const appliedDamage = Math.max(1, Math.min(maxAllowedHit, rawRequested, record.hp));
+
+  record.hp = Math.max(0, record.hp - appliedDamage);
+  const existing = record.contributors[account.nameKey];
+  if (existing) {
+    existing.name = account.name;
+    existing.avatarUrl = account.avatarUrl || '';
+    existing.damage += appliedDamage;
+    existing.hits += 1;
+    existing.updatedAt = now;
+  } else {
+    record.contributors[account.nameKey] = {
+      name: account.name,
+      nameKey: account.nameKey,
+      avatarUrl: account.avatarUrl || '',
+      damage: appliedDamage,
+      hits: 1,
+      updatedAt: now,
+    };
+  }
+
+  let justDefeated = false;
+  if (record.hp <= 0 && !record.defeated) {
+    record.defeated = true;
+    record.defeatedAt = now;
+    justDefeated = true;
+    const top = Object.values(record.contributors).sort((a, b) => b.damage - a.damage)[0];
+    postBlessingMessage(
+      `【ワールドレイド討伐達成！】「${record.bossName}」を全ハンターで撃破しました！最大貢献者: 「${top?.name || account.name}」様（累計 ${top?.damage.toLocaleString() || appliedDamage.toLocaleString()} ダメージ）！全員報酬を受取可能です！`
+    );
+  }
+
+  saveStore();
+  broadcast({ type: 'RAID_UPDATE', payload: buildWorldRaidPayload() });
+  res.json({
+    ok: true,
+    appliedDamage,
+    bossPiercingDmg: RAID_BOSS_ATK_PIERCE,
+    justDefeated,
+    raid: buildWorldRaidPayload(account.nameKey),
+  });
+});
+
+app.post('/api/raid/claim', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (!account.hunterState) {
+    return res.status(400).json({ error: '先にセーブデータを同期してください。' });
+  }
+  const { record, phase } = ensureWorldRaidCycle(Date.now());
+  const mine = record.contributors[account.nameKey];
+  if (!mine || mine.damage <= 0) {
+    return res.status(400).json({ error: 'まだこのレイドに参加（攻撃）していません。' });
+  }
+  if (!record.defeated && phase === 'ACTIVE') {
+    return res.status(400).json({ error: '討伐達成後、または30分の出現時間終了後に報酬を受け取れます。' });
+  }
+  if (record.claimedKeys.includes(account.nameKey)) {
+    return res.status(400).json({ error: 'この回のレイド報酬は既に受け取り済みです。' });
+  }
+
+  const sorted = Object.values(record.contributors).sort((a, b) => b.damage - a.damage);
+  const rank = sorted.findIndex(c => c.nameKey === account.nameKey) + 1;
+
+  let rewardGold = 15000;
+  let rewardGems = 500;
+  if (record.defeated) {
+    rewardGold += 50000;
+    rewardGems += 2000;
+  }
+  if (rank === 1) {
+    rewardGold += 100000;
+    rewardGems += 5000;
+  } else if (rank === 2) {
+    rewardGold += 60000;
+    rewardGems += 3000;
+  } else if (rank === 3) {
+    rewardGold += 40000;
+    rewardGems += 2000;
+  } else if (rank <= 10) {
+    rewardGold += 20000;
+    rewardGems += 1000;
+  }
+
+  record.claimedKeys.push(account.nameKey);
+  account.hunterState.gold = (Number(account.hunterState.gold) || 0) + rewardGold;
+  account.hunterState.gems = (Number(account.hunterState.gems) || 0) + rewardGems;
+  account.updatedAt = Date.now();
+  saveStore();
+
+  res.json({
+    ok: true,
+    rank,
+    defeated: record.defeated,
+    rewardGold,
+    rewardGems,
+    hunterState: account.hunterState,
+    raid: buildWorldRaidPayload(account.nameKey),
+  });
+});
+
+setInterval(() => {
+  const { changed } = ensureWorldRaidCycle(Date.now());
+  if (changed) {
+    broadcast({ type: 'RAID_UPDATE', payload: buildWorldRaidPayload() });
+  }
+}, 15_000);
 
 // ==================== MARKETPLACE ROUTES ====================
 
@@ -2136,7 +2965,7 @@ app.post('/api/chat/blessing', (req: Request, res: Response) => {
   const sourceLabel = typeof req.body?.sourceLabel === 'string' && req.body.sourceLabel.trim()
     ? req.body.sourceLabel.trim().slice(0, 24)
     : '召喚';
-  const allowedRarities = new Set(['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY']);
+  const allowedRarities = new Set(['SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY']);
   if (!itemName || !allowedRarities.has(rarity)) {
     return res.status(400).json({ error: '祝福報告の対象外です。' });
   }
@@ -2145,7 +2974,7 @@ app.post('/api/chat/blessing', (req: Request, res: Response) => {
     itemType === 'ARMOR' ? '防具' :
     itemType === 'SKILL' ? 'スキル' :
     itemType === 'UNIQUE_SKILL' ? '固有スキル' : 'アイテム';
-  const rLabel = rarity === 'INFINITY' ? 'INF' : rarity;
+  const rLabel = rarity === 'INFINITY' ? 'INF' : rarity === 'UNIVERSE' ? 'UNI' : rarity === 'ULTIMATE' ? 'ULT' : rarity;
   const msg = postBlessingMessage(
     `「${rawName}」様が${sourceLabel}で【${rLabel}】${typeLabel}「${itemName}」を獲得しました！おめでとうございます！`
   );
@@ -2490,9 +3319,11 @@ function sendJson(ws: WebSocket, payload: any) {
 function buildRtFighter(acc: AccountRecord): RtFighter {
   const s = acc.hunterState || {};
   const base = buildPvpFighter(acc);
-  const rawSkills: any[] = Array.isArray(s.equippedSkills) ? s.equippedSkills.slice(0, 4) : [];
+  const eqSkills: any[] = Array.isArray(s.equippedSkills) ? s.equippedSkills : [];
+  const ownedSkills: any[] = Array.isArray(s.ownedSkills) ? s.ownedSkills : [];
+  const rawSkills: any[] = (eqSkills.length > 0 ? eqSkills : ownedSkills).slice(0, 4);
   const skills: RtSkillSnap[] = rawSkills.map(sk => ({
-    id: String(sk.id || ''),
+    id: String(sk.id || `sk_${Math.random().toString(36).slice(2, 6)}`),
     name: String(sk.name || 'スキル'),
     rarity: String(sk.rarity || 'N'),
     mpCost: Math.max(0, Number(sk.mpCost) || 0),
@@ -2924,6 +3755,31 @@ function handleRtAction(
         isHeal: true,
         tag: '回復',
         text: `✨ ${actor.name} の【${sk.name}】！ HPが ${heal.toLocaleString()} 回復！`,
+      });
+      advanceTurn(match);
+      return;
+    }
+
+    if (sk.type === 'BUFF') {
+      actor.status = null;
+      actor.atkDebuffPct = 0;
+      actor.atkDebuffTurns = 0;
+      actor.guarding = true;
+      const regenHp = Math.min(actor.maxHp - actor.hp, Math.max(25, Math.floor(actor.maxHp * 0.12)));
+      actor.hp = Math.min(actor.maxHp, actor.hp + regenHp);
+      const healPart = regenHp > 0 ? ` HP+${regenHp.toLocaleString()}` : '';
+      pushRtEvent(match, {
+        turn: match.turn,
+        actorSide: side,
+        actorName: actor.name,
+        targetSide: side,
+        targetName: actor.name,
+        actionType: 'SKILL',
+        actionName: sk.name,
+        amount: regenHp,
+        isHeal: regenHp > 0,
+        tag: '強化・浄化',
+        text: `✨ ${actor.name} の【${sk.name}】！ 弱体/異常を解除し防御態勢！${healPart}`,
       });
       advanceTurn(match);
       return;

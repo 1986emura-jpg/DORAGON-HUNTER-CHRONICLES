@@ -1,11 +1,13 @@
 import { Armor, ElementType, Rarity } from '../types/game';
 
+export const ARMOR_MAX_LEVEL = 10;
+
 export const STARTER_ARMOR: Armor = {
   id: 'a_starter_cloth',
   name: 'ボロの布服',
   rarity: 'N',
   level: 1,
-  maxLevel: 10,
+  maxLevel: ARMOR_MAX_LEVEL,
   limitBreak: 0,
   def: 2,
   spd: 0,
@@ -21,9 +23,14 @@ export function generate300Armors(): Armor[] {
   const armors: Armor[] = [STARTER_ARMOR];
 
   const SPECIAL_ARMORS: Array<Partial<Armor> & { name: string; rarity: Rarity; def: number; spd: number; skill: string }> = [
-    // INFINITY (INF)
-    { name: '虚空神衣・インフィニティゼロ', rarity: 'INFINITY', def: 1550, spd: 210, skill: '無限障壁（全被ダメージ90%軽減・毎ターンHP500回復）' },
-    { name: '創滅竜甲・無窮の覇衣', rarity: 'INFINITY', def: 1620, spd: 185, skill: '無限覚醒（攻撃力+400・会心率+40%・状態異常完全無効）' },
+    // INFINITY (INF — BUFFED!)
+    { name: '虚空神衣・インフィニティゼロ', rarity: 'INFINITY', def: 2950, spd: 320, skill: '無限障壁（全被ダメージ92%軽減・毎ターンHP800回復）' },
+    { name: '創滅竜甲・無窮の覇衣', rarity: 'INFINITY', def: 3150, spd: 290, skill: '無限覚醒（攻撃力+800・会心率+50%・状態異常完全無効）' },
+
+    // ULTIMATE / UNIVERSE / EARTH
+    { name: '究極神甲・アルティメットイージス', rarity: 'ULTIMATE', def: 2050, spd: 220, skill: '究極加護（全被ダメージ86%軽減・ATK+450）' },
+    { name: '星雲神衣・コズミックヴェール', rarity: 'UNIVERSE', def: 1580, spd: 195, skill: '星雲護壁（全属性耐性+60・会心率+25%）' },
+    { name: '大地創世鎧・ガイアフォートレス', rarity: 'EARTH', def: 1220, spd: 135, skill: '地脈守護（全被ダメージ82%軽減・HP毎ターン300回復）' },
 
     // GOD+
     { name: '創世神衣 エターナル・オリハルコン', rarity: 'GOD+', def: 850, spd: 120, skill: '全知全能の福音（全被ダメージ80%軽減・毎ターンHP200回復）' },
@@ -60,7 +67,7 @@ export function generate300Armors(): Armor[] {
       name: spec.name,
       rarity: spec.rarity,
       level: 1,
-      maxLevel: spec.rarity === 'INFINITY' ? 50 : spec.rarity.includes('GOD') ? 30 : 20,
+      maxLevel: ARMOR_MAX_LEVEL,
       limitBreak: 0,
       def: spec.def,
       spd: spec.spd,
@@ -84,7 +91,7 @@ export function generate300Armors(): Armor[] {
   ];
 
   const STYLES = ['メイル', 'プレート', 'ローブ', 'グリーブ', 'クローク', 'マント', 'アーマー', 'キュイラス'];
-  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
   const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
 
   const ARMOR_FORGE_POOL: Record<Rarity, { cost: number; mats: string[]; counts: [number, number] }> = {
@@ -98,7 +105,10 @@ export function generate300Armors(): Armor[] {
     SEC: { cost: 49000, mats: ['神話の白金糸', '星界の煌鱗', '竜王の覇気晶'], counts: [5, 7] },
     GOD: { cost: 82000, mats: ['滅尽神の剛角', '聖龍の輝玉', '神話の白金糸', '黒龍の邪殻'], counts: [5, 8] },
     'GOD+': { cost: 128000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '深淵の黒核', '聖龍の輝玉'], counts: [6, 9] },
-    INFINITY: { cost: 195000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [6, 10] },
+    EARTH: { cost: 160000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '蝕日の灰鱗'], counts: [6, 9] },
+    UNIVERSE: { cost: 205000, mats: ['蝕日の灰鱗', '無限の嵐晶', 'クロノブレイクの欠片'], counts: [7, 10] },
+    ULTIMATE: { cost: 265000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '創滅の竜血'], counts: [7, 11] },
+    INFINITY: { cost: 340000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [8, 12] },
   };
 
   const usedNames = new Set(armors.map(a => a.name));
@@ -119,7 +129,10 @@ export function generate300Armors(): Armor[] {
     const isCraftable = num <= 240;
 
     const tierBonus =
-      rarity === 'INFINITY' ? 920 :
+      rarity === 'INFINITY' ? 1950 :
+      rarity === 'ULTIMATE' ? 1320 :
+      rarity === 'UNIVERSE' ? 980 :
+      rarity === 'EARTH' ? 720 :
       rarity === 'GOD+' ? 520 :
       rarity === 'GOD' ? 350 :
       rarity === 'SEC' ? 260 :
@@ -154,7 +167,7 @@ export function generate300Armors(): Armor[] {
       name: candidateName,
       rarity,
       level: 1,
-      maxLevel: rarity === 'INFINITY' ? 50 : rarity.includes('GOD') ? 30 : 20,
+      maxLevel: ARMOR_MAX_LEVEL,
       limitBreak: 0,
       def,
       spd,
@@ -176,4 +189,102 @@ export function generate300Armors(): Armor[] {
   return armors;
 }
 
-export const ARMORS_DATABASE: Armor[] = generate300Armors();
+function ensure100HighTierArmors(base: Armor[]): Armor[] {
+  const out = [...base];
+  const usedNames = new Set(out.map(a => a.name));
+  const STYLES = ['メイル', 'プレート', 'ローブ', 'グリーブ', 'クローク', 'マント', 'アーマー', 'キュイラス', '神衣', '重甲'];
+  const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
+
+  const TIER_SPECS: Array<{
+    rarity: Rarity;
+    baseDef: number;
+    defStep: number;
+    baseSpd: number;
+    cost: number;
+    mats: Array<{ name: string; count: number }>;
+    prefixes: string[];
+    cores: string[];
+    titleLabel: string;
+    skillPrefix: string;
+  }> = [
+    {
+      rarity: 'EARTH',
+      baseDef: 1080,
+      defStep: 5,
+      baseSpd: 72,
+      cost: 162000,
+      mats: [{ name: '終焉の星屑鉱', count: 6 }, { name: '蝕日の灰鱗', count: 5 }],
+      prefixes: ['大地', 'ガイア', '翠岩', '地脈', '泰山', '大陸', '玄土', '星核', '剛脈', '山嶽'],
+      cores: ['守護', '砦壁', '磐石', '金剛', '不屈', '剛鱗', '地殻', '聖嶺', '翠壁', '太古'],
+      titleLabel: 'EARTH',
+      skillPrefix: '地脈守護',
+    },
+    {
+      rarity: 'UNIVERSE',
+      baseDef: 1460,
+      defStep: 6,
+      baseSpd: 112,
+      cost: 210000,
+      mats: [{ name: '蝕日の灰鱗', count: 7 }, { name: '無限の嵐晶', count: 6 }],
+      prefixes: ['星雲', '銀河', '天体', '蒼穹', '星海', 'コズミック', '超新星', '流星', '天球', '星界'],
+      cores: ['ヴェール', 'イージス', 'バリア', 'シェル', 'オーラ', 'グリフ', 'アストラル', 'ノヴァ', 'セレスティア', 'ネビュラ'],
+      titleLabel: 'UNI',
+      skillPrefix: '星雲護壁',
+    },
+    {
+      rarity: 'ULTIMATE',
+      baseDef: 1920,
+      defStep: 7,
+      baseSpd: 158,
+      cost: 270000,
+      mats: [{ name: '無限の嵐晶', count: 8 }, { name: '創滅の竜血', count: 6 }],
+      prefixes: ['究極', '絶極', '神極', '創極', '至高', 'アルティマ', '極天', '覇極', '終極', '天極'],
+      cores: ['ジェネシス', 'アポカリプス', 'エターナル', 'オメガ', 'クロノス', 'ヴァルハラ', 'ゼニス', 'ゼウス', 'セラフィム', 'インペリアル'],
+      titleLabel: 'ULT',
+      skillPrefix: '究極加護',
+    },
+  ];
+
+  for (const spec of TIER_SPECS) {
+    let existing = out.filter(a => a.rarity === spec.rarity).length;
+    let i = 0;
+    while (existing < 100) {
+      const p = spec.prefixes[i % spec.prefixes.length];
+      const c = spec.cores[Math.floor(i / spec.prefixes.length) % spec.cores.length];
+      const style = STYLES[(i * 3 + Math.floor(i / 10)) % STYLES.length];
+      const e1 = ELEMENTS[i % ELEMENTS.length];
+      const e2 = ELEMENTS[(i + 3) % ELEMENTS.length];
+      let name = `${p}${c}の${style}`;
+      if (usedNames.has(name)) name = `${p}${c}・${style}改${i + 1}`;
+      usedNames.add(name);
+
+      const def = spec.baseDef + (i % 45) * spec.defStep;
+      const spd = spec.baseSpd + (i % 24) * 2;
+      const isCraftable = existing % 3 === 0;
+
+      out.push({
+        id: `a_tr_${spec.rarity.toLowerCase()}_${i + 1}`,
+        name,
+        rarity: spec.rarity,
+        level: 1,
+        maxLevel: ARMOR_MAX_LEVEL,
+        limitBreak: 0,
+        def,
+        spd,
+        resistances: { [e1]: 30 + (i % 25), [e2]: 20 + (i % 20) },
+        setSkill: `${spec.skillPrefix} Lv${(i % 5) + 1}（防御力+${Math.floor(def / 6)}・属性耐性強化）`,
+        cost: isCraftable ? spec.cost + (i % 8) * 3200 : 0,
+        requiredMaterials: isCraftable ? spec.mats : [],
+        description: `【${spec.titleLabel}】${p}と${c}の加護を刻み込んだ${style}。`,
+        isCraftable,
+        isGachaExclusive: !isCraftable,
+      });
+
+      existing++;
+      i++;
+    }
+  }
+  return out;
+}
+
+export const ARMORS_DATABASE: Armor[] = ensure100HighTierArmors(generate300Armors());

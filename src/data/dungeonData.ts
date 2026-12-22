@@ -6,9 +6,10 @@ import { ALL_SKILLS } from './skillsData';
 import { FOOD_INGREDIENTS_100 } from './cookingData';
 
 export const DUNGEON_MAX_FLOOR = 100;
-export type DungeonMode = 'NORMAL' | 'URA';
+export type DungeonMode = 'NORMAL' | 'URA' | 'DANGER';
 
 export const URA_STAT_MULTIPLIER = 5;
+export const DANGER_STAT_MULTIPLIER = 12;
 
 export interface DungeonFloorInfo {
   floor: number;
@@ -50,6 +51,19 @@ const URA_ZONE_NAMES = [
   '裏・終焉極日の玉座',
 ];
 
+const DANGER_ZONE_NAMES = [
+  '危険・煉獄前哨層',
+  '危険・絶命の冥水廊',
+  '危険・焦熱神殺窟',
+  '危険・極寒虚無界',
+  '危険・紫電天災塔',
+  '危険・破滅古龍墓',
+  '危険・混沌終末回廊',
+  '危険・星喰らいの橋',
+  '危険・神魔絶滅域',
+  '危険・終焉覇竜の絶対玉座',
+];
+
 const NORMAL_NAMES = [
   '魔塔スライム', '地下ゴブリン兵', '迷宮リザード', '岩窟ゴーレム', '影翼ワイバーン',
   '氷狼フェンリル', '雷角キリン獣', '深海サーペント', '黒鎧ガーディアン', '虚空ドレイク',
@@ -70,6 +84,13 @@ const BOSS_NAMES: Record<number, { name: string; title: string; species: string;
 const ELEMENTS: ElementType[] = ['NONE', 'WATER', 'FIRE', 'ICE', 'THUNDER', 'DARK', 'HOLY', 'DRAGON'];
 
 function floorToRarity(floor: number, isBoss: boolean, mode: DungeonMode): Rarity {
+  if (mode === 'DANGER') {
+    if (floor >= 85 || (isBoss && floor >= 70)) return 'INFINITY';
+    if (floor >= 65) return 'ULTIMATE';
+    if (floor >= 45) return 'UNIVERSE';
+    if (floor >= 25) return 'EARTH';
+    return 'GOD+';
+  }
   if (mode === 'URA') {
     if (floor >= 80 || (isBoss && floor >= 60)) return 'INFINITY';
     if (floor >= 60) return 'GOD+';
@@ -99,7 +120,8 @@ export function getDungeonFloorInfo(floor: number, mode: DungeonMode = 'NORMAL')
   const rarity = floorToRarity(clamped, isBossFloor, mode);
   const bossMeta = BOSS_NAMES[clamped];
   const isUra = mode === 'URA';
-  const rewardMult = isUra ? 3 : 1;
+  const isDanger = mode === 'DANGER';
+  const rewardMult = isDanger ? 6 : isUra ? 3 : 1;
 
   const rewardGold = (isFinalBoss
     ? 200000
@@ -122,15 +144,19 @@ export function getDungeonFloorInfo(floor: number, mode: DungeonMode = 'NORMAL')
   return {
     floor: clamped,
     mode,
-    zoneName: (isUra ? URA_ZONE_NAMES[zoneIdx] : ZONE_NAMES[zoneIdx]) || '試練の迷宮',
+    zoneName: (isDanger ? DANGER_ZONE_NAMES[zoneIdx] : isUra ? URA_ZONE_NAMES[zoneIdx] : ZONE_NAMES[zoneIdx]) || '試練の迷宮',
     isBossFloor,
     isFinalBoss,
     rewardGold,
     rewardGems,
     rewardWeaponName: isFinalBoss
-      ? (isUra ? '6ちゃんソード' : '魔の双剣・テンペスト')
+      ? (isDanger ? undefined : isUra ? '6ちゃんソード' : '魔の双剣・テンペスト')
       : undefined,
-    enemyName: isUra ? `【裏】${baseName}` : baseName,
+    enemyName: isDanger
+      ? (isFinalBoss ? `【危険・超強化】${OMEGA_CHRONICLE_BOSS.name}` : `【危険】${baseName}`)
+      : isUra
+      ? `【裏】${baseName}`
+      : baseName,
     enemyRarity: rarity,
     element: isFinalBoss ? 'DRAGON' : bossMeta ? bossMeta.element : ELEMENTS[clamped % ELEMENTS.length],
   };
@@ -139,13 +165,34 @@ export function getDungeonFloorInfo(floor: number, mode: DungeonMode = 'NORMAL')
 export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = 'NORMAL'): Monster {
   const clamped = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
   const isUra = mode === 'URA';
-  const mult = isUra ? URA_STAT_MULTIPLIER : 1;
+  const isDanger = mode === 'DANGER';
+  const mult = isDanger ? DANGER_STAT_MULTIPLIER : isUra ? URA_STAT_MULTIPLIER : 1;
 
-  // 100F Final Boss: 終焉覇竜・オメガクロニクル (裏100Fは全能力5倍!)
+  // 100F Final Boss: 終焉覇竜・オメガクロニクル (裏100Fは5倍、危険100Fは超強化版!)
   if (clamped === 100) {
+    if (isDanger) {
+      return {
+        ...OMEGA_CHRONICLE_BOSS,
+        id: 'danger_dungeon_f100_omega_chronicle',
+        name: `【危険・超強化】${OMEGA_CHRONICLE_BOSS.name}`,
+        title: '危険ダンジョン 100F 絶対終焉・全デバフ降臨（超強化）',
+        level: 300,
+        maxHp: 5_000_000,
+        hp: 5_000_000,
+        atk: 12_000,
+        def: 5_000,
+        spd: 2_100,
+        parts: OMEGA_CHRONICLE_BOSS.parts?.map(p => ({
+          ...p,
+          maxHp: p.maxHp * 18,
+          hp: p.maxHp * 18,
+          broken: false,
+        })),
+      };
+    }
     return {
       ...OMEGA_CHRONICLE_BOSS,
-      id: isUra ? 'ura_dungeon_f100' : OMEGA_CHRONICLE_BOSS.id,
+      id: isUra ? 'ura_dungeon_f100_omega_chronicle' : OMEGA_CHRONICLE_BOSS.id,
       name: isUra ? `【裏】${OMEGA_CHRONICLE_BOSS.name}` : OMEGA_CHRONICLE_BOSS.name,
       title: isUra ? '裏ダンジョン 裏100F 最凶覇竜（通常5倍）' : '深淵百層迷宮 100F 終焉覇竜',
       maxHp: OMEGA_CHRONICLE_BOSS.maxHp * mult,
@@ -166,51 +213,59 @@ export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = '
   const bossMeta = BOSS_NAMES[clamped];
   const isBoss = info.isBossFloor;
 
-  // Exponentially escalating stats across floors 1 -> 99 (×5 in URA mode)
+  // Exponentially escalating stats across floors 1 -> 99 (buffed DEF; ×5 in URA, ×12 + GOD+ floor baseline in DANGER)
   const scale = Math.pow(1.072, clamped);
   const bossMult = isBoss ? 2.6 : 1.0;
 
-  const hp = Math.max(35, Math.floor((45 + clamped * 68) * (scale * 0.48 + 0.6) * bossMult)) * mult;
-  const atk = Math.max(6, Math.floor((6 + clamped * 7.5) * Math.pow(1.032, clamped) * (isBoss ? 1.45 : 1.0))) * mult;
-  const def = Math.max(2, Math.floor((4 + clamped * 4.8) * Math.pow(1.028, clamped) * (isBoss ? 1.35 : 1.0))) * mult;
-  const spd = Math.max(4, Math.floor((6 + clamped * 4.2) * (isBoss ? 1.2 : 1.0))) * mult;
+  const hp = isDanger
+    ? Math.max(80000, Math.floor((60000 + clamped * 16000) * (1 + clamped * 0.032) * (isBoss ? 2.4 : 1.0)))
+    : Math.max(45, Math.floor((55 + clamped * 76) * (scale * 0.52 + 0.65) * bossMult)) * mult;
+  const atk = isDanger
+    ? Math.max(950, Math.floor((950 + clamped * 68) * (isBoss ? 1.45 : 1.0)))
+    : Math.max(8, Math.floor((8 + clamped * 8.5) * Math.pow(1.032, clamped) * (isBoss ? 1.45 : 1.0))) * mult;
+  const def = isDanger
+    ? Math.max(1200, Math.floor((1200 + clamped * 32) * (isBoss ? 1.25 : 1.0)))
+    : Math.max(12, Math.floor((16 + clamped * 13.5) * Math.pow(1.034, clamped) * (isBoss ? 1.45 : 1.0))) * mult;
+  const spd = Math.max(4, Math.floor((6 + clamped * 4.2) * (isBoss ? 1.2 : 1.0))) * (isDanger ? 4 : mult);
 
   return {
-    id: isUra ? `ura_dungeon_f${clamped}` : `dungeon_f${clamped}`,
+    id: isDanger ? `danger_dungeon_f${clamped}` : isUra ? `ura_dungeon_f${clamped}` : `dungeon_f${clamped}`,
     name: info.enemyName,
-    title: isUra
+    title: isDanger
+      ? `危険ダンジョン 危${clamped}F（1F〜GOD+） · ${info.zoneName}`
+      : isUra
       ? `裏ダンジョン 裏${clamped}F（敵5倍） · ${info.zoneName}`
       : (isBoss ? `深淵百層迷宮 ${clamped}F 階層ボス` : `深淵百層迷宮 ${clamped}F · ${info.zoneName}`),
     species: bossMeta ? bossMeta.species : '迷宮魔種',
     element: info.element,
     rarity: info.enemyRarity,
-    level: isUra ? clamped + 100 : clamped,
+    level: isDanger ? clamped + 200 : isUra ? clamped + 100 : clamped,
     exp: 0,
-    maxExp: 100 * clamped * (isUra ? 3 : 1),
+    maxExp: 100 * clamped * (isDanger ? 6 : isUra ? 3 : 1),
     hp,
     maxHp: hp,
-    mp: (30 + clamped * 12) * (isUra ? 3 : 1),
-    maxMp: (30 + clamped * 12) * (isUra ? 3 : 1),
+    mp: (30 + clamped * 12) * (isDanger ? 6 : isUra ? 3 : 1),
+    maxMp: (30 + clamped * 12) * (isDanger ? 6 : isUra ? 3 : 1),
     atk,
     def,
     spd,
     friendship: 0,
     iconSymbol: bossMeta ? bossMeta.icon : 'swords',
-    scoutRate: isUra ? Math.max(2, 15 - Math.floor(clamped / 10)) : (isBoss ? 8 : Math.max(5, 45 - Math.floor(clamped / 3))),
+    scoutRate: isDanger ? 1 : isUra ? Math.max(2, 15 - Math.floor(clamped / 10)) : (isBoss ? 8 : Math.max(5, 45 - Math.floor(clamped / 3))),
     skills: getMonsterSkills(bossMeta ? bossMeta.species : 'ドラゴン系', info.element, info.enemyRarity),
     parts: [
       {
-        id: `p_${isUra ? 'udg' : 'dg'}_${clamped}_1`,
-        name: isUra ? '裏迷宮の覇核' : (isBoss ? '階層主の王角' : '魔核'),
+        id: `p_${isDanger ? 'ddg' : isUra ? 'udg' : 'dg'}_${clamped}_1`,
+        name: isDanger ? '危険領域の絶核' : isUra ? '裏迷宮の覇核' : (isBoss ? '階層主の王角' : '魔核'),
         hp: Math.floor(hp * 0.3),
         maxHp: Math.floor(hp * 0.3),
         broken: false,
-        dropReward: { name: isUra ? `裏${clamped}層の禁忌証` : (isBoss ? `${clamped}層の覇証` : '迷宮の魔石'), count: 1 },
+        dropReward: { name: isDanger ? `危険${clamped}層の滅証` : isUra ? `裏${clamped}層の禁忌証` : (isBoss ? `${clamped}層の覇証` : '迷宮の魔石'), count: 1 },
       },
     ],
     carveRewards: [
-      { name: isUra ? `裏${clamped}層の絶核` : (isBoss ? `${clamped}層の神核` : '迷宮の鱗片'), chance: 0.85, count: isBoss ? 2 : 1 },
-      { name: '竜晶のかけら', chance: isUra ? 0.9 : 0.55, count: isUra ? 3 : 1 },
+      { name: isDanger ? `危険${clamped}層の神核` : isUra ? `裏${clamped}層の絶核` : (isBoss ? `${clamped}層の神核` : '迷宮の鱗片'), chance: 0.9, count: isBoss ? 3 : 1 },
+      { name: '竜晶のかけら', chance: isDanger ? 1 : isUra ? 0.9 : 0.55, count: isDanger ? 5 : isUra ? 3 : 1 },
     ],
   };
 }
@@ -229,6 +284,9 @@ export interface DungeonMilestoneReward {
 }
 
 function getMilestoneRarityPool(endFloor: number, mode: DungeonMode): Rarity[] {
+  if (mode === 'DANGER') {
+    return ['GOD', 'GOD+', 'INFINITY'];
+  }
   if (mode === 'URA') {
     if (endFloor >= 80) return ['SEC', 'GOD', 'GOD+', 'INFINITY'];
     if (endFloor >= 50) return ['LR', 'SEC', 'GOD', 'GOD+'];
@@ -249,12 +307,13 @@ export function rollDungeonMilestoneReward(
   mode: DungeonMode
 ): DungeonMilestoneReward {
   const isUra = mode === 'URA';
-  const mult = isUra ? 3 : 1;
+  const isDanger = mode === 'DANGER';
+  const mult = isDanger ? 5 : isUra ? 3 : 1;
   const tier = Math.max(1, Math.ceil(endFloor / 10));
 
-  const goldRoll = 0.85 + Math.random() * 0.6;
+  const goldRoll = 0.9 + Math.random() * 0.25;
   const gemRoll = 0.85 + Math.random() * 0.6;
-  const bonusGold = Math.round((2500 + tier * tier * 1200) * goldRoll * mult);
+  const bonusGold = Math.round(15000 * goldRoll * (isDanger ? 2.5 : isUra ? 1.5 : 1));
   const bonusGems = Math.round((120 + tier * 95) * gemRoll * mult);
 
   const bonusItems: DungeonMilestoneReward['bonusItems'] = [];

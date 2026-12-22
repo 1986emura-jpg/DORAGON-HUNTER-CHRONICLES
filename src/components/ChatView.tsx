@@ -2,6 +2,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MessageSquare, Send, Radio, Hash } from 'lucide-react';
 import { ChatMessage, ChatRoom } from '../types/game';
 import { sound } from '../utils/audio';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, isFirebaseReady } from '../firebase';
+import { subscribeFirestoreChat } from '../utils/firestoreChat';
 
 interface ChatViewProps {
   messages: ChatMessage[];
@@ -10,6 +13,7 @@ interface ChatViewProps {
   senderName: string;
   senderHr: number;
   onSendMessage: (text: string, id?: string, room?: ChatRoom) => ChatMessage;
+  onFirestoreMessages?: (msgs: ChatMessage[]) => void;
 }
 
 const ROOMS: Array<{ id: ChatRoom; label: string; desc: string }> = [
@@ -35,16 +39,42 @@ export const ChatView: React.FC<ChatViewProps> = ({
   senderName,
   senderHr,
   onSendMessage,
+  onFirestoreMessages,
 }) => {
   const [activeRoom, setActiveRoom] = useState<ChatRoom>('ALL');
   const [input, setInput] = useState('');
+  const [fbReady, setFbReady] = useState<boolean>(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!onFirestoreMessages || !isFirebaseReady() || !auth) {
+      setFbReady(false);
+      return;
+    }
+    let unsubChat: (() => void) | null = null;
+    const unsubAuth = onAuthStateChanged(auth, user => {
+      if (unsubChat) {
+        unsubChat();
+        unsubChat = null;
+      }
+      if (user) {
+        setFbReady(true);
+        unsubChat = subscribeFirestoreChat(activeRoom, onFirestoreMessages);
+      } else {
+        setFbReady(false);
+      }
+    });
+    return () => {
+      if (unsubChat) unsubChat();
+      unsubAuth();
+    };
+  }, [activeRoom, onFirestoreMessages]);
 
   const visibleMessages = messages.filter(m => {
     const isBlessingMsg = m.room === 'BLESSING' || Boolean(m.isBlessing);
     if (activeRoom === 'BLESSING') return isBlessingMsg;
-    if (activeRoom === 'ALL') return !isBlessingMsg;
-    return (m.room || 'ALL') === activeRoom || (m.isSystem && !isBlessingMsg);
+    if (isBlessingMsg) return false;
+    return (m.room || 'ALL') === activeRoom || Boolean(m.isSystem);
   });
 
   useEffect(() => {
@@ -70,15 +100,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
           <h1 className="text-2xl font-black font-serif royal-text-gold">周回オンラインチャット</h1>
         </div>
-        <div
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold self-start sm:self-auto ${
-            connected
-              ? 'bg-emerald-950/60 border-emerald-600/50 text-emerald-300'
-              : 'bg-rose-950/60 border-rose-600/50 text-rose-300'
-          }`}
-        >
-          <Radio className="w-3.5 h-3.5" />
-          <span>{connected ? `${onlineCount}人 オンライン` : '再接続中…'}</span>
+        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+          {fbReady && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/50 bg-amber-950/50 text-amber-200 text-[11px] font-bold">
+              ⚡ Firebase超高速同期中
+            </span>
+          )}
+          <div
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold ${
+              connected
+                ? 'bg-emerald-950/60 border-emerald-600/50 text-emerald-300'
+                : 'bg-rose-950/60 border-rose-600/50 text-rose-300'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>{connected ? `${onlineCount}人 オンライン` : '再接続中…'}</span>
+          </div>
         </div>
       </div>
 

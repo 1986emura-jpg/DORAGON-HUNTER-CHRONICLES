@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine, RefreshCw, Coins } from 'lucide-react';
 import { HunterState, Weapon, Armor, Skill, Monster, TacticMode, UniqueSkill, Rarity } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { SwordVisual } from './SwordVisual';
@@ -10,7 +10,32 @@ import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
 import { rollRandomUniqueSkill } from '../data/uniqueSkillsData';
 import { WEAPON_MAX_LEVEL, getWeaponUpgradeGoldCost } from '../data/weaponsData';
+import { ARMOR_MAX_LEVEL } from '../data/armorsData';
 import { sound } from '../utils/audio';
+
+const SKILL_MAX_LEVEL = 100;
+
+const RARITY_ORDER: Record<Rarity, number> = {
+  N: 1, UC: 2, R: 3, SR: 4, SSR: 5, UR: 6, LR: 7, SEC: 8, GOD: 9, 'GOD+': 10, EARTH: 11, UNIVERSE: 12, ULTIMATE: 13, INFINITY: 14,
+};
+
+type EquipSortMode = 'OBTAINED' | 'RARITY' | 'STAT' | 'LEVEL' | 'COUNT';
+
+function getWeaponSellPrice(w: Weapon): number {
+  const rScore = RARITY_ORDER[w.rarity] || 1;
+  const baseCost = Number(w.cost) > 0 ? Math.floor(Number(w.cost) * 0.45) : rScore * rScore * 200;
+  return Math.max(80, baseCost + rScore * 120 + (Math.max(1, w.level) - 1) * 60 + (w.limitBreak || 0) * 400);
+}
+
+function getArmorSellPrice(a: Armor): number {
+  const rScore = RARITY_ORDER[a.rarity] || 1;
+  const baseCost = Number(a.cost) > 0 ? Math.floor(Number(a.cost) * 0.45) : rScore * rScore * 200;
+  return Math.max(80, baseCost + rScore * 120 + (Math.max(1, a.level) - 1) * 60 + (a.limitBreak || 0) * 400);
+}
+
+function getEquipStackKey(item: { name: string; rarity: Rarity; level: number; limitBreak: number; isSynthesized?: boolean }): string {
+  return `${item.name}__${item.rarity}__${item.level}__${item.limitBreak || 0}__${item.isSynthesized ? '1' : '0'}`;
+}
 
 export type LoadoutTab = 'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
 
@@ -39,6 +64,9 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
   const [equipModalMonster, setEquipModalMonster] = useState<Monster | null>(null);
   const [rerollConfirm, setRerollConfirm] = useState(false);
   const [rerolling, setRerolling] = useState(false);
+  const [equipSort, setEquipSort] = useState<EquipSortMode>('RARITY');
+  const [stackDuplicates, setStackDuplicates] = useState<boolean>(true);
+  const [confirmBulkSell, setConfirmBulkSell] = useState<'WEAPON' | 'ARMOR' | null>(null);
 
   const selectedWeapon = hunter.ownedWeapons.find(w => w.id === selectedWeaponId) || hunter.equippedWeapon;
   const selectedArmor = hunter.ownedArmors.find(a => a.id === selectedArmorId) || hunter.equippedArmor;
@@ -162,11 +190,6 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
     onUpdateHunter({ activePartyIds: newParty });
   };
 
-  const handleChangeTactic = (tactic: TacticMode) => {
-    sound.playClick();
-    onUpdateHunter({ tactic });
-  };
-
   const handleLevelUpWeapon = (weapon: Weapon) => {
     if (weapon.level >= WEAPON_MAX_LEVEL) {
       return notify(`すでに最大レベル（Lv.${WEAPON_MAX_LEVEL}）に到達しています！`);
@@ -220,6 +243,9 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
   };
 
   const handleLevelUpArmor = (armor: Armor) => {
+    if (armor.level >= ARMOR_MAX_LEVEL) {
+      return notify(`すでに最大レベル（Lv.${ARMOR_MAX_LEVEL}）に到達しています！`);
+    }
     const cost = armor.level * 100;
     const upgradeOre = hunter.inventory.find(i => i.type === 'UPGRADE_MAT' && i.count > 0);
     if (hunter.gold < cost || !upgradeOre) return notify('所持金または強化素材（鎧玉）が不足しています！');
@@ -230,7 +256,8 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
     );
     const updatedArmor = {
       ...armor,
-      level: armor.level + 1,
+      level: Math.min(ARMOR_MAX_LEVEL, armor.level + 1),
+      maxLevel: ARMOR_MAX_LEVEL,
       def: armor.def + Math.max(3, Math.floor(armor.def * 0.1)),
     };
     const updatedOwned = hunter.ownedArmors.map(a => a.id === armor.id ? updatedArmor : a);
@@ -240,7 +267,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       ownedArmors: updatedOwned,
       equippedArmor: hunter.equippedArmor.id === armor.id ? updatedArmor : hunter.equippedArmor,
     });
-    notify(`「${armor.name}」が Lv.${updatedArmor.level} に強化！（DEF ${updatedArmor.def}）`);
+    notify(`「${armor.name}」が Lv.${updatedArmor.level}/${ARMOR_MAX_LEVEL} に強化！（DEF ${updatedArmor.def}）`);
   };
 
   const handleLimitBreakArmor = (armor: Armor) => {
@@ -292,6 +319,221 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       equippedSkills: hunter.equippedSkills.map(s => s.id === skill.id ? updatedSkill : s),
     });
     notify(`神技覚醒！「${skill.name}」が ${updatedSkill.limitBreak}凸 に到達！`);
+  };
+
+  const handleLevelUpSkill = (skill: Skill) => {
+    const curLv = skill.level || 1;
+    if (curLv >= SKILL_MAX_LEVEL) {
+      return notify(`すでに最大レベル（Lv.${SKILL_MAX_LEVEL}）に到達しています！`);
+    }
+    const cost = curLv * 120;
+    if (hunter.gold < cost) {
+      return notify(`所持金が不足しています（必要: ${cost.toLocaleString()} G）！`);
+    }
+    sound.playMagic('heal');
+    const nextLv = curLv + 1;
+    const nextPower = skill.power > 0 ? skill.power + Math.max(2, Math.floor(skill.power * 0.04)) : 0;
+    const updatedSkill: Skill = {
+      ...skill,
+      level: nextLv,
+      power: nextPower,
+    };
+    onUpdateHunter({
+      gold: hunter.gold - cost,
+      ownedSkills: hunter.ownedSkills.map(s => s.id === skill.id ? updatedSkill : s),
+      equippedSkills: hunter.equippedSkills.map(s => s.id === skill.id ? updatedSkill : s),
+    });
+    notify(`「${skill.name}」が Lv.${nextLv}/${SKILL_MAX_LEVEL} に強化！${nextPower > 0 ? `（威力 ${nextPower}）` : ''}`);
+  };
+
+  const isWeaponEquippedAnywhere = (weaponId: string) =>
+    hunter.equippedWeapon.id === weaponId ||
+    hunter.subWeapon?.id === weaponId ||
+    hunter.recruitedMonsters.some(m => m.equippedWeapon?.id === weaponId);
+
+  const isArmorEquippedAnywhere = (armorId: string) =>
+    hunter.equippedArmor.id === armorId ||
+    hunter.recruitedMonsters.some(m => m.equippedArmor?.id === armorId);
+
+  const handleSellWeapon = (weaponId: string) => {
+    const target = hunter.ownedWeapons.find(w => w.id === weaponId);
+    if (!target) return;
+    if (isWeaponEquippedAnywhere(weaponId)) {
+      return notify('装備中の武器は売却できません。先に外してください。');
+    }
+    if (hunter.ownedWeapons.length <= 1) {
+      return notify('最後の1本の武器は売却できません。');
+    }
+    const price = getWeaponSellPrice(target);
+    sound.playClick();
+    const nextOwned = hunter.ownedWeapons.filter(w => w.id !== weaponId);
+    onUpdateHunter({
+      gold: hunter.gold + price,
+      ownedWeapons: nextOwned,
+    });
+    notify(`「${target.name}」を売却して +${price.toLocaleString()} G 獲得しました！`);
+  };
+
+  const handleSellArmor = (armorId: string) => {
+    const target = hunter.ownedArmors.find(a => a.id === armorId);
+    if (!target) return;
+    if (isArmorEquippedAnywhere(armorId)) {
+      return notify('装備中の防具は売却できません。先に外してください。');
+    }
+    if (hunter.ownedArmors.length <= 1) {
+      return notify('最後の1着の防具は売却できません。');
+    }
+    const price = getArmorSellPrice(target);
+    sound.playClick();
+    const nextOwned = hunter.ownedArmors.filter(a => a.id !== armorId);
+    onUpdateHunter({
+      gold: hunter.gold + price,
+      ownedArmors: nextOwned,
+    });
+    notify(`「${target.name}」を売却して +${price.toLocaleString()} G 獲得しました！`);
+  };
+
+  const weaponGroups = useMemo(() => {
+    if (!stackDuplicates) {
+      const list = hunter.ownedWeapons.map((w, idx) => ({
+        key: w.id,
+        rep: w,
+        items: [w],
+        idx,
+      }));
+      return list.sort((a, b) => {
+        if (equipSort === 'RARITY') return (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0) || b.rep.atk - a.rep.atk;
+        if (equipSort === 'STAT') return b.rep.atk - a.rep.atk || (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0);
+        if (equipSort === 'LEVEL') return b.rep.level - a.rep.level || b.rep.atk - a.rep.atk;
+        return a.idx - b.idx;
+      });
+    }
+    const map = new Map<string, { key: string; rep: Weapon; items: Weapon[]; idx: number }>();
+    hunter.ownedWeapons.forEach((w, idx) => {
+      const k = getEquipStackKey(w);
+      const ex = map.get(k);
+      if (!ex) {
+        map.set(k, { key: k, rep: w, items: [w], idx });
+      } else {
+        ex.items.push(w);
+        if (!isWeaponEquippedAnywhere(ex.rep.id) && isWeaponEquippedAnywhere(w.id)) {
+          ex.rep = w;
+        }
+      }
+    });
+    return [...map.values()].sort((a, b) => {
+      if (equipSort === 'COUNT') return b.items.length - a.items.length || (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0);
+      if (equipSort === 'RARITY') return (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0) || b.rep.atk - a.rep.atk;
+      if (equipSort === 'STAT') return b.rep.atk - a.rep.atk || (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0);
+      if (equipSort === 'LEVEL') return b.rep.level - a.rep.level || b.rep.atk - a.rep.atk;
+      return a.idx - b.idx;
+    });
+  }, [hunter.ownedWeapons, hunter.equippedWeapon.id, hunter.subWeapon?.id, hunter.recruitedMonsters, stackDuplicates, equipSort]);
+
+  const armorGroups = useMemo(() => {
+    if (!stackDuplicates) {
+      const list = hunter.ownedArmors.map((a, idx) => ({
+        key: a.id,
+        rep: a,
+        items: [a],
+        idx,
+      }));
+      return list.sort((a, b) => {
+        if (equipSort === 'RARITY') return (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0) || b.rep.def - a.rep.def;
+        if (equipSort === 'STAT') return b.rep.def - a.rep.def || (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0);
+        if (equipSort === 'LEVEL') return b.rep.level - a.rep.level || b.rep.def - a.rep.def;
+        return a.idx - b.idx;
+      });
+    }
+    const map = new Map<string, { key: string; rep: Armor; items: Armor[]; idx: number }>();
+    hunter.ownedArmors.forEach((a, idx) => {
+      const k = getEquipStackKey(a);
+      const ex = map.get(k);
+      if (!ex) {
+        map.set(k, { key: k, rep: a, items: [a], idx });
+      } else {
+        ex.items.push(a);
+        if (!isArmorEquippedAnywhere(ex.rep.id) && isArmorEquippedAnywhere(a.id)) {
+          ex.rep = a;
+        }
+      }
+    });
+    return [...map.values()].sort((a, b) => {
+      if (equipSort === 'COUNT') return b.items.length - a.items.length || (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0);
+      if (equipSort === 'RARITY') return (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0) || b.rep.def - a.rep.def;
+      if (equipSort === 'STAT') return b.rep.def - a.rep.def || (RARITY_ORDER[b.rep.rarity] || 0) - (RARITY_ORDER[a.rep.rarity] || 0);
+      if (equipSort === 'LEVEL') return b.rep.level - a.rep.level || b.rep.def - a.rep.def;
+      return a.idx - b.idx;
+    });
+  }, [hunter.ownedArmors, hunter.equippedArmor.id, hunter.recruitedMonsters, stackDuplicates, equipSort]);
+
+  const duplicateWeaponSellInfo = useMemo(() => {
+    const groups = new Map<string, Weapon[]>();
+    for (const w of hunter.ownedWeapons) {
+      const k = getEquipStackKey(w);
+      const arr = groups.get(k) || [];
+      arr.push(w);
+      groups.set(k, arr);
+    }
+    const sellIds: string[] = [];
+    let totalGold = 0;
+    for (const arr of groups.values()) {
+      if (arr.length <= 1) continue;
+      // keep equipped ones and at least 1 total
+      const unequipped = arr.filter(w => !isWeaponEquippedAnywhere(w.id));
+      const keepCount = arr.length - unequipped.length > 0 ? 0 : 1;
+      for (let i = keepCount; i < unequipped.length; i++) {
+        sellIds.push(unequipped[i].id);
+        totalGold += getWeaponSellPrice(unequipped[i]);
+      }
+    }
+    return { sellIds, totalGold };
+  }, [hunter.ownedWeapons, hunter.equippedWeapon.id, hunter.subWeapon?.id, hunter.recruitedMonsters]);
+
+  const duplicateArmorSellInfo = useMemo(() => {
+    const groups = new Map<string, Armor[]>();
+    for (const a of hunter.ownedArmors) {
+      const k = getEquipStackKey(a);
+      const arr = groups.get(k) || [];
+      arr.push(a);
+      groups.set(k, arr);
+    }
+    const sellIds: string[] = [];
+    let totalGold = 0;
+    for (const arr of groups.values()) {
+      if (arr.length <= 1) continue;
+      const unequipped = arr.filter(a => !isArmorEquippedAnywhere(a.id));
+      const keepCount = arr.length - unequipped.length > 0 ? 0 : 1;
+      for (let i = keepCount; i < unequipped.length; i++) {
+        sellIds.push(unequipped[i].id);
+        totalGold += getArmorSellPrice(unequipped[i]);
+      }
+    }
+    return { sellIds, totalGold };
+  }, [hunter.ownedArmors, hunter.equippedArmor.id, hunter.recruitedMonsters]);
+
+  const handleBulkSellDuplicateWeapons = () => {
+    if (duplicateWeaponSellInfo.sellIds.length === 0) return;
+    const idSet = new Set(duplicateWeaponSellInfo.sellIds);
+    sound.playFanfare();
+    onUpdateHunter({
+      gold: hunter.gold + duplicateWeaponSellInfo.totalGold,
+      ownedWeapons: hunter.ownedWeapons.filter(w => !idSet.has(w.id)),
+    });
+    setConfirmBulkSell(null);
+    notify(`被り武器 ${duplicateWeaponSellInfo.sellIds.length}本 を一括売却！ +${duplicateWeaponSellInfo.totalGold.toLocaleString()} G`);
+  };
+
+  const handleBulkSellDuplicateArmors = () => {
+    if (duplicateArmorSellInfo.sellIds.length === 0) return;
+    const idSet = new Set(duplicateArmorSellInfo.sellIds);
+    sound.playFanfare();
+    onUpdateHunter({
+      gold: hunter.gold + duplicateArmorSellInfo.totalGold,
+      ownedArmors: hunter.ownedArmors.filter(a => !idSet.has(a.id)),
+    });
+    setConfirmBulkSell(null);
+    notify(`被り防具 ${duplicateArmorSellInfo.sellIds.length}着 を一括売却！ +${duplicateArmorSellInfo.totalGold.toLocaleString()} G`);
   };
 
   return (
@@ -582,21 +824,84 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
 
           {/* Draggable Owned Equipment Pool (Right 7 cols) */}
           <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-100">所持武具一覧（ドラッグして左のスロットへ）</h2>
-              <span className="text-[10px] text-slate-400">※タップは詳細表示のみ</span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-100">所持武具一覧（ドラッグして左のスロットへ）</h2>
+                <span className="text-[10px] text-slate-400">※同じ武具は自動でまとめて「×数」表示 · 簡単にゴールド売却可能</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <select
+                  value={equipSort}
+                  onChange={e => { sound.playClick(); setEquipSort(e.target.value as EquipSortMode); }}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-bold focus:outline-none focus:border-amber-400"
+                >
+                  <option value="RARITY">レアリティ順</option>
+                  <option value="OBTAINED">入手順</option>
+                  <option value="STAT">性能順 (ATK/DEF)</option>
+                  <option value="LEVEL">レベル順</option>
+                  <option value="COUNT">所持数順</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => { sound.playClick(); setStackDuplicates(v => !v); }}
+                  className={`px-2.5 py-1.5 rounded-lg border font-bold transition-colors ${
+                    stackDuplicates
+                      ? 'bg-amber-400/20 border-amber-400/70 text-amber-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  まとめる: {stackDuplicates ? 'ON' : 'OFF'}
+                </button>
+              </div>
             </div>
 
             {/* Weapons */}
             <div className="space-y-2">
-              <div className="text-xs font-bold text-amber-400">所持武器 ({hunter.ownedWeapons.length}本 · ← 横スクロール)</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-amber-400">
+                  所持武器 ({hunter.ownedWeapons.length}本{stackDuplicates ? ` / ${weaponGroups.length}種表示` : ''})
+                </div>
+                {duplicateWeaponSellInfo.sellIds.length > 0 && (
+                  confirmBulkSell === 'WEAPON' ? (
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={handleBulkSellDuplicateWeapons}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black"
+                      >
+                        確定: {duplicateWeaponSellInfo.sellIds.length}本を売却 (+{duplicateWeaponSellInfo.totalGold.toLocaleString()}G)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBulkSell(null)}
+                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold"
+                      >
+                        戻る
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { sound.playClick(); setConfirmBulkSell('WEAPON'); }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-950/60 border border-amber-500/50 hover:bg-amber-900/60 text-amber-200 text-[10px] font-bold flex items-center gap-1"
+                    >
+                      <Coins className="w-3 h-3" />
+                      <span>被り一括売却 ({duplicateWeaponSellInfo.sellIds.length}本 / +{duplicateWeaponSellInfo.totalGold.toLocaleString()}G)</span>
+                    </button>
+                  )
+                )}
+              </div>
               <div className="flex flex-row gap-2.5 overflow-x-auto pb-2">
-                {hunter.ownedWeapons.map(w => {
+                {weaponGroups.map(group => {
+                  const w = group.rep;
+                  const count = group.items.length;
                   const isCurrent = hunter.equippedWeapon.id === w.id || hunter.subWeapon?.id === w.id;
                   const petOwner = hunter.recruitedMonsters.find(m => m.equippedWeapon?.id === w.id);
+                  const sellCandidate = group.items.find(x => !isWeaponEquippedAnywhere(x.id)) || null;
+                  const sellPrice = getWeaponSellPrice(w);
                   return (
                     <div
-                      key={w.id}
+                      key={group.key}
                       draggable
                       onDragStart={e => {
                         const payload: DragPayload = { kind: 'WEAPON', id: w.id };
@@ -605,33 +910,57 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                       }}
                       onDragEnd={() => { setDragging(null); setOverSlot(null); }}
                       onClick={() => setSelectedWeaponId(w.id)}
-                      className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 select-none cursor-grab active:cursor-grabbing transition-all ${
+                      className={`relative min-w-[255px] shrink-0 p-2.5 rounded-xl border flex flex-col gap-2 select-none cursor-grab active:cursor-grabbing transition-all ${
                         isCurrent
                           ? 'bg-amber-950/40 border-amber-500'
                           : 'bg-slate-950 border-slate-800 hover:border-amber-500/50'
                       }`}
                     >
-                      <GripVertical className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <VisualBadge
-                        type="weapon"
-                        name={w.name}
-                        rarity={w.rarity}
-                        element={w.element}
-                        weaponType={w.type}
-                        limitBreak={w.limitBreak}
-                        size="sm"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-mono text-amber-300">{w.rarity} · Lv.{w.level}</span>
-                          {w.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{w.limitBreak}凸</span>}
+                      {count > 1 && (
+                        <span className="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black font-mono shadow">
+                          ×{count}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-2.5">
+                        <GripVertical className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <VisualBadge
+                          type="weapon"
+                          name={w.name}
+                          rarity={w.rarity}
+                          element={w.element}
+                          weaponType={w.type}
+                          limitBreak={w.limitBreak}
+                          size="sm"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-mono text-amber-300">{w.rarity === 'INFINITY' ? 'INF' : w.rarity} · Lv.{w.level}</span>
+                            {w.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{w.limitBreak}凸</span>}
+                          </div>
+                          <div className="text-xs font-bold text-slate-200 truncate">{w.name}</div>
+                          <div className="text-[10px] text-amber-400 font-mono">
+                            ATK +{w.atk}{petOwner ? ` · ${petOwner.name}装備中` : ''}
+                          </div>
                         </div>
-                        <div className="text-xs font-bold text-slate-200 truncate">{w.name}</div>
-                        <div className="text-[10px] text-amber-400 font-mono">
-                          ATK +{w.atk}{petOwner ? ` · ${petOwner.name}装備中` : ''}
-                        </div>
+                        {isCurrent && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
                       </div>
-                      {isCurrent && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
+                        <span className="text-[10px] font-mono text-slate-400">
+                          売値: <strong className="text-amber-300">{sellPrice.toLocaleString()} G</strong>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!sellCandidate || hunter.ownedWeapons.length <= 1}
+                          onClick={e => {
+                            e.stopPropagation();
+                            if (sellCandidate) handleSellWeapon(sellCandidate.id);
+                          }}
+                          className="px-2 py-0.5 rounded bg-slate-900 border border-amber-500/40 hover:bg-amber-500/20 disabled:opacity-35 text-amber-200 text-[10px] font-bold flex items-center gap-1"
+                        >
+                          <Coins className="w-2.5 h-2.5" />
+                          <span>{count > 1 ? '1本売却' : '売却'}</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -640,14 +969,51 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
 
             {/* Armors */}
             <div className="space-y-2 pt-3 border-t border-slate-800">
-              <div className="text-xs font-bold text-cyan-400">所持防具 ({hunter.ownedArmors.length}着 · ← 横スクロール)</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-cyan-400">
+                  所持防具 ({hunter.ownedArmors.length}着{stackDuplicates ? ` / ${armorGroups.length}種表示` : ''})
+                </div>
+                {duplicateArmorSellInfo.sellIds.length > 0 && (
+                  confirmBulkSell === 'ARMOR' ? (
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={handleBulkSellDuplicateArmors}
+                        className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black"
+                      >
+                        確定: {duplicateArmorSellInfo.sellIds.length}着を売却 (+{duplicateArmorSellInfo.totalGold.toLocaleString()}G)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBulkSell(null)}
+                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold"
+                      >
+                        戻る
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { sound.playClick(); setConfirmBulkSell('ARMOR'); }}
+                      className="px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-500/50 hover:bg-cyan-900/60 text-cyan-200 text-[10px] font-bold flex items-center gap-1"
+                    >
+                      <Coins className="w-3 h-3" />
+                      <span>被り一括売却 ({duplicateArmorSellInfo.sellIds.length}着 / +{duplicateArmorSellInfo.totalGold.toLocaleString()}G)</span>
+                    </button>
+                  )
+                )}
+              </div>
               <div className="flex flex-row gap-2.5 overflow-x-auto pb-2">
-                {hunter.ownedArmors.map(a => {
+                {armorGroups.map(group => {
+                  const a = group.rep;
+                  const count = group.items.length;
                   const isCurrent = hunter.equippedArmor.id === a.id;
                   const petOwner = hunter.recruitedMonsters.find(m => m.equippedArmor?.id === a.id);
+                  const sellCandidate = group.items.find(x => !isArmorEquippedAnywhere(x.id)) || null;
+                  const sellPrice = getArmorSellPrice(a);
                   return (
                     <div
-                      key={a.id}
+                      key={group.key}
                       draggable
                       onDragStart={e => {
                         const payload: DragPayload = { kind: 'ARMOR', id: a.id };
@@ -656,25 +1022,49 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                       }}
                       onDragEnd={() => { setDragging(null); setOverSlot(null); }}
                       onClick={() => setSelectedArmorId(a.id)}
-                      className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 select-none cursor-grab active:cursor-grabbing transition-all ${
+                      className={`relative min-w-[255px] shrink-0 p-2.5 rounded-xl border flex flex-col gap-2 select-none cursor-grab active:cursor-grabbing transition-all ${
                         isCurrent
                           ? 'bg-cyan-950/40 border-cyan-500'
                           : 'bg-slate-950 border-slate-800 hover:border-cyan-500/50'
                       }`}
                     >
-                      <GripVertical className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <VisualBadge type="armor" name={a.name} rarity={a.rarity} limitBreak={a.limitBreak} size="sm" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-mono text-cyan-300">{a.rarity} · Lv.{a.level}</span>
-                          {a.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{a.limitBreak}凸</span>}
+                      {count > 1 && (
+                        <span className="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-md bg-cyan-400 text-slate-950 text-[10px] font-black font-mono shadow">
+                          ×{count}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-2.5">
+                        <GripVertical className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <VisualBadge type="armor" name={a.name} rarity={a.rarity} limitBreak={a.limitBreak} size="sm" />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-mono text-cyan-300">{a.rarity === 'INFINITY' ? 'INF' : a.rarity} · Lv.{a.level}</span>
+                            {a.limitBreak > 0 && <span className="text-[9px] px-1 bg-amber-400 text-slate-950 font-bold rounded">{a.limitBreak}凸</span>}
+                          </div>
+                          <div className="text-xs font-bold text-slate-200 truncate">{a.name}</div>
+                          <div className="text-[10px] text-cyan-400 font-mono">
+                            DEF +{a.def}{petOwner ? ` · ${petOwner.name}装備中` : ''}
+                          </div>
                         </div>
-                        <div className="text-xs font-bold text-slate-200 truncate">{a.name}</div>
-                        <div className="text-[10px] text-cyan-400 font-mono">
-                          DEF +{a.def}{petOwner ? ` · ${petOwner.name}装備中` : ''}
-                        </div>
+                        {isCurrent && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
                       </div>
-                      {isCurrent && <Check className="w-4 h-4 text-cyan-400 shrink-0" />}
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
+                        <span className="text-[10px] font-mono text-slate-400">
+                          売値: <strong className="text-amber-300">{sellPrice.toLocaleString()} G</strong>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!sellCandidate || hunter.ownedArmors.length <= 1}
+                          onClick={e => {
+                            e.stopPropagation();
+                            if (sellCandidate) handleSellArmor(sellCandidate.id);
+                          }}
+                          className="px-2 py-0.5 rounded bg-slate-900 border border-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-35 text-cyan-200 text-[10px] font-bold flex items-center gap-1"
+                        >
+                          <Coins className="w-2.5 h-2.5" />
+                          <span>{count > 1 ? '1着売却' : '売却'}</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -774,19 +1164,6 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
             <div>
               <h2 className="text-sm font-bold text-slate-100 font-serif">出撃オトモ魔物編成 (最大3体)</h2>
               <p className="text-xs text-slate-400 mt-0.5">仲間モンスターをタップして装備詳細を開き、武器・防具をD&D装着できます。</p>
-            </div>
-            <div className="flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-lg text-xs">
-              {(['AGGRESSIVE', 'DEFENSIVE', 'BALANCED'] as TacticMode[]).map(t => (
-                <button
-                  key={t}
-                  onClick={() => handleChangeTactic(t)}
-                  className={`px-2.5 py-1 rounded font-bold transition-colors ${
-                    hunter.tactic === t ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
-                  }`}
-                >
-                  {t === 'AGGRESSIVE' ? 'ガンガン' : t === 'DEFENSIVE' ? 'いのちだいじ' : 'バランス'}
-                </button>
-              ))}
             </div>
           </div>
 
@@ -894,23 +1271,23 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       {/* TAB 6: ARMOR UPGRADE */}
       {activeTab === 'UPGRADE_ARMOR' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
-          <h2 className="text-sm font-bold text-slate-100 font-serif">防具強化＆限界突破 (0〜5凸)</h2>
+          <h2 className="text-sm font-bold text-slate-100 font-serif">防具強化 (最大Lv.{ARMOR_MAX_LEVEL}) ＆ 限界突破 (0〜5凸)</h2>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             <div className="md:col-span-5 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
               <div className="flex items-center gap-3">
                 <VisualBadge type="armor" name={selectedArmor.name} rarity={selectedArmor.rarity} limitBreak={selectedArmor.limitBreak} size="md" />
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-slate-100 truncate">{selectedArmor.name}</div>
-                  <div className="text-xs text-cyan-400 font-mono">Lv.{selectedArmor.level} · {selectedArmor.limitBreak}凸</div>
+                  <div className="text-xs text-cyan-400 font-mono">Lv.{selectedArmor.level}/{ARMOR_MAX_LEVEL} · {selectedArmor.limitBreak}凸</div>
                 </div>
               </div>
               <div className="p-3 bg-slate-900/80 rounded-lg text-xs font-mono space-y-1">
                 <div className="flex justify-between"><span>DEF</span><span className="text-cyan-400 font-bold">{selectedArmor.def}</span></div>
                 <div className="flex justify-between"><span>SPD</span><span className="text-purple-400 font-bold">{selectedArmor.spd}</span></div>
               </div>
-              <button onClick={() => handleLevelUpArmor(selectedArmor)} className="w-full py-2.5 px-3 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2">
+              <button disabled={selectedArmor.level >= ARMOR_MAX_LEVEL} onClick={() => handleLevelUpArmor(selectedArmor)} className="w-full py-2.5 px-3 bg-cyan-400 hover:bg-cyan-300 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2">
                 <ArrowUpCircle className="w-4 h-4" />
-                <span>レベルアップ ({selectedArmor.level * 100} G + 鎧玉)</span>
+                <span>{selectedArmor.level >= ARMOR_MAX_LEVEL ? `最大レベル到達 (Lv.${ARMOR_MAX_LEVEL})` : `レベルアップ (${(selectedArmor.level * 100).toLocaleString()} G + 鎧玉)`}</span>
               </button>
               <button disabled={selectedArmor.limitBreak >= 5} onClick={() => handleLimitBreakArmor(selectedArmor)} className="w-full py-2.5 px-3 bg-gradient-to-r from-cyan-400 to-purple-500 disabled:opacity-40 text-slate-950 font-black text-xs rounded-lg flex items-center justify-center gap-2">
                 <Sparkles className="w-4 h-4" />
@@ -923,7 +1300,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                   <VisualBadge type="armor" name={a.name} rarity={a.rarity} size="sm" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-slate-200 truncate">{a.name}</div>
-                    <div className="text-[10px] text-cyan-400 font-mono">Lv.{a.level} · {a.limitBreak}凸 · DEF {a.def}</div>
+                    <div className="text-[10px] text-cyan-400 font-mono">Lv.{a.level}/{ARMOR_MAX_LEVEL} · {a.limitBreak}凸 · DEF {a.def}</div>
                   </div>
                 </div>
               ))}
@@ -935,7 +1312,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       {/* TAB 7: SKILL LIMIT BREAK */}
       {activeTab === 'UPGRADE_SKILL' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
-          <h2 className="text-sm font-bold text-slate-100 font-serif">技・呪文の限界突破 (0〜5凸)</h2>
+          <h2 className="text-sm font-bold text-slate-100 font-serif">技・呪文の強化 (最大Lv.{SKILL_MAX_LEVEL}) ＆ 限界突破 (0〜5凸)</h2>
           {hunter.ownedSkills.length === 0 ? (
             <div className="text-center py-12 text-slate-500 text-xs">所持している技がありません。</div>
           ) : (
@@ -947,9 +1324,22 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                     <span className="text-blue-400 font-mono text-xs">MP {selectedSkill.mpCost}</span>
                   </div>
                   <div className="p-3 bg-slate-900/80 rounded-lg text-xs font-mono space-y-1">
+                    <div className="flex justify-between"><span>レベル</span><span className="text-emerald-300 font-bold">Lv.{selectedSkill.level || 1}/{SKILL_MAX_LEVEL}</span></div>
                     <div className="flex justify-between"><span>威力</span><span className="text-amber-400 font-bold">{selectedSkill.power}</span></div>
                     <div className="flex justify-between"><span>凸段階</span><span className="text-amber-300 font-bold">{selectedSkill.limitBreak}/5凸</span></div>
                   </div>
+                  <button
+                    disabled={(selectedSkill.level || 1) >= SKILL_MAX_LEVEL}
+                    onClick={() => handleLevelUpSkill(selectedSkill)}
+                    className="w-full py-2.5 px-3 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-2"
+                  >
+                    <ArrowUpCircle className="w-4 h-4" />
+                    <span>
+                      {(selectedSkill.level || 1) >= SKILL_MAX_LEVEL
+                        ? `最大レベル到達 (Lv.${SKILL_MAX_LEVEL})`
+                        : `スキルレベルアップ (${((selectedSkill.level || 1) * 120).toLocaleString()} G)`}
+                    </span>
+                  </button>
                   <button disabled={selectedSkill.limitBreak >= 5} onClick={() => handleLimitBreakSkill(selectedSkill)} className="w-full py-2.5 px-3 bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs rounded-lg">
                     {selectedSkill.limitBreak >= 5 ? '完凸達成済' : `技限界突破 · ${selectedSkill.limitBreak + 1}凸へ`}
                   </button>
@@ -960,7 +1350,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                   <div key={sk.id} onClick={() => setSelectedSkillId(sk.id)} className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer ${selectedSkill?.id === sk.id ? 'bg-amber-950/40 border-amber-400' : 'bg-slate-950 border-slate-800'}`}>
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-slate-200 truncate">{sk.name}</div>
-                      <div className="text-[10px] text-amber-400 font-mono">威力 {sk.power} · {sk.limitBreak}凸</div>
+                      <div className="text-[10px] text-amber-400 font-mono">Lv.{sk.level || 1}/{SKILL_MAX_LEVEL} · 威力 {sk.power} · {sk.limitBreak}凸</div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-600" />
                   </div>
@@ -978,6 +1368,9 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
         const rarityBadge = (r: Rarity) => {
           switch (r) {
             case 'INFINITY': return 'rarity-inf-badge tracking-widest';
+            case 'ULTIMATE': return 'rarity-ultimate-badge';
+            case 'UNIVERSE': return 'rarity-universe-badge';
+            case 'EARTH': return 'rarity-earth-badge';
             case 'GOD+': return 'bg-gradient-to-r from-amber-300 via-rose-400 to-yellow-200 text-slate-950 border-amber-200';
             case 'GOD': return 'bg-amber-400 text-slate-950 border-amber-200';
             case 'SEC': return 'bg-cyan-400 text-slate-950 border-cyan-200';

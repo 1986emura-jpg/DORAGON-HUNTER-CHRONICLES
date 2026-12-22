@@ -21,6 +21,9 @@ const RARITY_BADGE: Record<Rarity, string> = {
   SEC: 'bg-cyan-900/80 text-cyan-200 border border-cyan-400/70',
   GOD: 'bg-amber-400 text-slate-950 font-black',
   'GOD+': 'bg-gradient-to-r from-rose-500 via-amber-300 to-cyan-400 text-slate-950 font-black',
+  EARTH: 'rarity-earth-badge font-black',
+  UNIVERSE: 'rarity-universe-badge font-black',
+  ULTIMATE: 'rarity-ultimate-badge font-black',
   INFINITY: 'rarity-inf-badge font-black',
 };
 

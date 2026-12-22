@@ -70,6 +70,7 @@ const SHEET_PVP_LOGS = 'pvpLogs';
 const SHEET_GUILDS = 'guilds';
 const SHEET_GUILD_LOGS = 'guildBattleLogs';
 const SHEET_SEASONS = 'seasons';
+const SHEET_MAIL = 'mail';
 
 const CHUNK_SIZE = 42000;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
@@ -221,7 +222,19 @@ function jsonOut_(obj) {
 
 function gasApi(method, path, body, authHeader) {
   const m = String(method || 'GET').toUpperCase();
-  const cleanPath = String(path || '').split('?')[0];
+  const pathStr = String(path || '');
+  const qIdx = pathStr.indexOf('?');
+  const cleanPath = qIdx >= 0 ? pathStr.slice(0, qIdx) : pathStr;
+  const query = {};
+  if (qIdx >= 0) {
+    pathStr.slice(qIdx + 1).split('&').forEach(function (pair) {
+      if (!pair) return;
+      const eq = pair.indexOf('=');
+      const k = safeDecode_(eq >= 0 ? pair.slice(0, eq) : pair);
+      const v = safeDecode_(eq >= 0 ? pair.slice(eq + 1) : '');
+      if (k) query[k] = v;
+    });
+  }
   const payload = (body && typeof body === 'object') ? body : {};
   const token = extractBearerToken_(authHeader);
 
@@ -230,7 +243,7 @@ function gasApi(method, path, body, authHeader) {
   const needsLock = (m !== 'GET') && !isRtPvpPoll;
 
   try {
-    if (needsLock) lock.waitLock(12000);
+    if (needsLock) lock.waitLock(3500);
 
     // ---------- 初期一括同期（CacheServiceでシート読込を大幅削減） ----------
     if (m === 'GET' && cleanPath === '/api/state') {
@@ -242,13 +255,13 @@ function gasApi(method, path, body, authHeader) {
       const accountsMap = readAccountsMap_();
       const statePayload = {
         onlineCount: Math.max(1, countActiveSessions_(), countRtLobbyOnline_()),
-        messages: readChatMessages_(),
+        messages: getChatBufferFast_().messages.slice(-80),
         listings: readMarketListings_().map(publicListing_),
         ranking: buildTop50Ranking_(accountsMap),
       };
       try {
         const json = JSON.stringify(statePayload);
-        if (json.length < 95000) cache.put('dhc_state_v2', json, 10);
+        if (json.length < 95000) cache.put('dhc_state_v2', json, 5);
       } catch (_) {}
       return ok_(statePayload);
     }
@@ -397,12 +410,13 @@ function gasApi(method, path, body, authHeader) {
       syncRankingSheet_(readAccountsMap_());
 
       // レア固有スキルは祝福の報告ルームのみに自動通知
-      if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].indexOf(rolledUniqueSkill.rarity) !== -1) {
+      if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].indexOf(rolledUniqueSkill.rarity) !== -1) {
+        const rTag = rolledUniqueSkill.rarity === 'INFINITY' ? 'INF' : rolledUniqueSkill.rarity === 'UNIVERSE' ? 'UNI' : rolledUniqueSkill.rarity === 'ULTIMATE' ? 'ULT' : rolledUniqueSkill.rarity;
         appendChatMessage_({
           id: 'bls_usk_' + now + '_' + Utilities.getUuid().slice(0, 5),
           senderName: '祝福の鐘',
           senderHr: 99,
-          text: '✨ ' + rawName + ' が [' + rolledUniqueSkill.rarity + '] 固有スキル「' + rolledUniqueSkill.name + '」を覚醒しました！',
+          text: '✨ ' + rawName + ' が [' + rTag + '] 固有スキル「' + rolledUniqueSkill.name + '」を覚醒しました！',
           timestamp: now,
           source: 'CHAT',
           isSystem: true,
@@ -449,26 +463,27 @@ function gasApi(method, path, body, authHeader) {
     // ---------- 公開: 総合＆PvP＆ダンジョン(表+裏)ランキング ----------
     if (m === 'GET' && cleanPath === '/api/ranking') {
       const accountsMap = readAccountsMap_();
+      const statesMap = readAllHunterStatesMap_();
       const settled = ensureSeasonsSettled_(accountsMap);
       return ok_({
-        ranking: buildTop50Ranking_(accountsMap),
+        ranking: buildTop50Ranking_(accountsMap, statesMap),
         season: getRankingSeasonPayload_(settled.rankingSeason),
-        pvpRanking: buildPvpRanking_(accountsMap),
+        pvpRanking: buildPvpRanking_(accountsMap, false, statesMap),
         pvpSeason: getPvpSeasonPayload_(settled.pvpSeason),
-        dungeonRanking: buildDungeonRanking_(accountsMap),
+        dungeonRanking: buildDungeonRanking_(accountsMap, statesMap),
       });
     }
 
     // ---------- 公開: プレイヤー装備プロフィール閲覧 ----------
     const profileMatch = cleanPath.match(/^\/api\/players\/([^\/]+)\/profile$/);
     if (m === 'GET' && profileMatch) {
-      const targetName = decodeURIComponent(profileMatch[1] || '').trim();
-      const targetKey = normalizeNameKey_(targetName);
-      if (!targetKey) return fail_(400, 'プレイヤー名が指定されていません。');
+      const targetName = safeDecode_(profileMatch[1] || '').trim();
+      const targetKey = normalizeName_(targetName);
+      if (!targetKey) return err_(400, 'プレイヤー名が指定されていません。');
       const accountsMap = readAccountsMap_();
       const targetAcc = accountsMap[targetKey];
       const s = targetAcc ? readHunterState_(targetKey) : null;
-      if (!targetAcc || !s) return fail_(404, 'プレイヤーの装備データが見つかりませんでした。');
+      if (!targetAcc || !s) return err_(404, 'プレイヤーの装備データが見つかりませんでした。');
       const activeIds = Array.isArray(s.activePartyIds) ? s.activePartyIds : [];
       const recruited = Array.isArray(s.recruitedMonsters) ? s.recruitedMonsters : [];
       const partyMonsters = activeIds
@@ -551,6 +566,34 @@ function gasApi(method, path, body, authHeader) {
         if (check.ok) meKey = check.account.nameKey;
       }
       return ok_(buildGuildOverview_(meKey));
+    }
+
+    // ---------- 公開: カジノ 10分共通モンスター闘技場 ----------
+    if (m === 'GET' && cleanPath === '/api/casino/arena') {
+      return ok_(getGasArenaPayload_(String(query.name || '')));
+    }
+    if (m === 'POST' && cleanPath === '/api/casino/arena/bet') {
+      const slot = Math.floor(Number(payload.slot));
+      const currency = payload.currency === 'GEMS' ? 'GEMS' : 'GOLD';
+      const amount = Math.floor(Number(payload.amount) || 0);
+      const bettorName = String(payload.bettorName || 'ゲスト狩人').trim().slice(0, 24);
+      if (slot < 0 || slot > 3 || amount <= 0) return err_(400, '有効な賭け内容を指定してください。');
+      const now = Date.now();
+      const roundId = Math.floor(now / 600000);
+      const store = readGasArenaBets_(roundId);
+      const entry = {
+        id: 'abet_' + now + '_' + Utilities.getUuid().slice(0, 6),
+        roundId: roundId,
+        bettorName: bettorName,
+        slot: slot,
+        currency: currency,
+        amount: amount,
+        oddsAtBet: 2.5,
+        createdAt: now,
+      };
+      store.bets.push(entry);
+      writeGasArenaBets_(roundId, store);
+      return ok_({ ok: true, bet: entry, arena: getGasArenaPayload_(bettorName) });
     }
 
     // ---------- 以下はログイン必須 ----------
@@ -649,15 +692,16 @@ function gasApi(method, path, body, authHeader) {
       account.updatedAt = Date.now();
       upsertAccount_(account);
       writeHunterState_(account.nameKey, state);
-      syncRankingSheet_(readAccountsMap_());
+      // Skip blocking full-sheet ranking rebuild during unique-skill rerolls for ultra-fast responses
       invalidateStateCache_();
 
-      if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].indexOf(rolled.rarity) !== -1) {
+      if (['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].indexOf(rolled.rarity) !== -1) {
+        const rTag = rolled.rarity === 'INFINITY' ? 'INF' : rolled.rarity === 'UNIVERSE' ? 'UNI' : rolled.rarity === 'ULTIMATE' ? 'ULT' : rolled.rarity;
         appendChatMessage_({
           id: 'bls_usk_' + Date.now() + '_' + Utilities.getUuid().slice(0, 5),
           senderName: '祝福の鐘',
           senderHr: 99,
-          text: '✨ ' + account.name + ' が [' + rolled.rarity + '] 固有スキル「' + rolled.name + '」を覚醒しました！',
+          text: '✨ ' + account.name + ' が [' + rTag + '] 固有スキル「' + rolled.name + '」を覚醒しました！',
           timestamp: Date.now(),
           source: 'CHAT',
           isSystem: true,
@@ -1180,6 +1224,139 @@ function gasApi(method, path, body, authHeader) {
       return ok_(buildGuildOverview_(account.nameKey));
     }
 
+    // ---------- メール・DM・ゴールド/竜晶石譲渡 ----------
+    if (m === 'GET' && cleanPath === '/api/mail') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const items = readUserMailGas_(account.nameKey);
+      const unreadCount = items.filter(function (x) { return !x.read; }).length;
+      const unclaimedCount = items.filter(function (x) { return (x.type === 'TRANSFER_GOLD' || x.type === 'TRANSFER_GEMS') && !x.claimed; }).length;
+      const badgeCount = items.filter(function (x) { return !x.read || ((x.type === 'TRANSFER_GOLD' || x.type === 'TRANSFER_GEMS') && !x.claimed); }).length;
+      return ok_({ mails: items, unreadCount: unreadCount, unclaimedCount: unclaimedCount, badgeCount: badgeCount });
+    }
+    if (m === 'POST' && cleanPath === '/api/mail/dm') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const recName = String(payload.recipientName || '').trim();
+      const bodyTxt = String(payload.body || '').trim().slice(0, 500);
+      const subj = String(payload.subject || '').trim().slice(0, 60) || (account.name + ' からのDM');
+      if (!recName || !bodyTxt) return err_(400, '宛先とメッセージを入力してください。');
+      const tKey = normalizeName_(recName);
+      if (tKey === account.nameKey) return err_(400, '自分自身には送信できません。');
+      const accs = readAccountsMap_();
+      const rec = accs[tKey];
+      if (!rec) return err_(404, 'アカウント「' + recName + '」が見つかりません。');
+      const mail = pushUserMailGas_(tKey, {
+        type: 'DM', senderName: account.name, recipientName: rec.name, subject: subj, body: bodyTxt, claimed: true,
+      });
+      return ok_({ ok: true, mail: mail });
+    }
+    if (m === 'POST' && cleanPath === '/api/mail/transfer') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const recName = String(payload.recipientName || '').trim();
+      const currency = payload.currency === 'GEMS' ? 'GEMS' : 'GOLD';
+      const amount = Math.floor(Number(payload.amount) || 0);
+      const note = String(payload.body || '').trim().slice(0, 300);
+      if (!recName || amount <= 0) return err_(400, '宛先と1以上の金額を入力してください。');
+      const tKey = normalizeName_(recName);
+      if (tKey === account.nameKey) return err_(400, '自分自身には譲渡できません。');
+      const accs = readAccountsMap_();
+      const rec = accs[tKey];
+      if (!rec) return err_(404, 'アカウント「' + recName + '」が見つかりません。');
+      const st = readHunterState_(account.nameKey);
+      if (!st) return err_(400, 'セーブデータがありません。');
+      if (currency === 'GOLD') {
+        if ((Number(st.gold) || 0) < amount) return err_(400, 'ゴールドが不足しています。');
+        st.gold = (Number(st.gold) || 0) - amount;
+      } else {
+        if ((Number(st.gems) || 0) < amount) return err_(400, '竜晶石が不足しています。');
+        st.gems = (Number(st.gems) || 0) - amount;
+      }
+      writeHunterState_(account.nameKey, st);
+      const unit = currency === 'GOLD' ? 'G' : '竜晶石';
+      const mail = pushUserMailGas_(tKey, {
+        type: currency === 'GOLD' ? 'TRANSFER_GOLD' : 'TRANSFER_GEMS',
+        senderName: account.name, recipientName: rec.name,
+        subject: account.name + ' から ' + amount.toLocaleString() + ' ' + unit + ' の譲渡',
+        body: note || (account.name + ' さんから ' + amount.toLocaleString() + ' ' + unit + ' が届きました！'),
+        amount: amount, claimed: false,
+      });
+      return ok_({ ok: true, mail: mail, hunterState: st });
+    }
+    if (m === 'POST' && /^\/api\/mail\/claim\/[^/]+$/.test(cleanPath)) {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const mailId = safeDecode_(cleanPath.split('/').pop());
+      const st = readHunterState_(account.nameKey);
+      if (!st) return err_(400, 'セーブデータがありません。');
+      const items = readUserMailGas_(account.nameKey);
+      const mail = items.find(function (x) { return x.id === mailId; });
+      if (!mail) return err_(404, 'メールが見つかりません。');
+      if (mail.claimed || (mail.type !== 'TRANSFER_GOLD' && mail.type !== 'TRANSFER_GEMS')) return err_(400, 'すでに受取済か譲渡メールではありません。');
+      const amt = Math.max(0, Math.floor(Number(mail.amount) || 0));
+      if (mail.type === 'TRANSFER_GOLD') st.gold = (Number(st.gold) || 0) + amt;
+      else st.gems = (Number(st.gems) || 0) + amt;
+      mail.claimed = true; mail.read = true;
+      writeUserMailGas_(account.nameKey, items);
+      writeHunterState_(account.nameKey, st);
+      return ok_({ ok: true, mail: mail, hunterState: st });
+    }
+    if (m === 'POST' && cleanPath === '/api/mail/read') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const items = readUserMailGas_(account.nameKey);
+      items.forEach(function (x) { x.read = true; });
+      writeUserMailGas_(account.nameKey, items);
+      return ok_({ ok: true });
+    }
+    if (m === 'DELETE' && /^\/api\/mail\/[^/]+$/.test(cleanPath)) {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const mailId = safeDecode_(cleanPath.split('/').pop());
+      const items = readUserMailGas_(account.nameKey);
+      const target = items.find(function (x) { return x.id === mailId; });
+      if (!target) return err_(404, 'メールが見つかりません。');
+      if ((target.type === 'TRANSFER_GOLD' || target.type === 'TRANSFER_GEMS') && !target.claimed) return err_(400, '未受取の譲渡メールは削除できません。');
+      writeUserMailGas_(account.nameKey, items.filter(function (x) { return x.id !== mailId; }));
+      return ok_({ ok: true });
+    }
+
+    // ---------- 非同期PVP（手動バトル vs 戦略CPU） ----------
+    if (m === 'POST' && cleanPath === '/api/pvp/async/start') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const tKey = normalizeName_(payload.targetName || '');
+      if (!tKey || tKey === account.nameKey) return err_(400, '対戦相手が無効です。');
+      const accs = readAccountsMap_();
+      const def = accs[tKey];
+      if (!def) return err_(404, '相手が見つかりません。');
+      const fA = buildPvpFighter_(account, readHunterState_(account.nameKey) || {});
+      const fB = buildPvpFighter_(def, readHunterState_(def.nameKey) || {});
+      const matchId = 'apvp_' + Date.now() + '_' + Utilities.getUuid().slice(0, 6);
+      CacheService.getScriptCache().put('dhc_apvp_' + matchId, JSON.stringify({ c: account.nameKey, d: def.nameKey }), 900);
+      return ok_({ ok: true, matchId: matchId, me: fA, opponent: fB });
+    }
+    if (m === 'POST' && cleanPath === '/api/pvp/async/finish') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const matchId = String(payload.matchId || '');
+      const cache = CacheService.getScriptCache();
+      const raw = cache.get('dhc_apvp_' + matchId);
+      if (!raw) return err_(404, '対戦セッションが見つかりません。');
+      cache.remove('dhc_apvp_' + matchId);
+      const pending = JSON.parse(raw);
+      if (pending.c !== account.nameKey) return err_(403, '権限がありません。');
+      const accs = readAccountsMap_();
+      const def = accs[pending.d];
+      if (!def) return err_(404, '相手データが見つかりません。');
+      const won = Boolean(payload.won);
+      const winner = won ? account : def;
+      const loser = won ? def : account;
+      const wPts = typeof winner.pvpPoints === 'number' ? winner.pvpPoints : 1000;
+      const lPts = typeof loser.pvpPoints === 'number' ? loser.pvpPoints : 1000;
+      const transfer = Math.min(lPts, Math.max(15, Math.min(50, 25 + Math.floor((lPts - wPts) / 25))));
+      winner.pvpPoints = wPts + transfer; loser.pvpPoints = Math.max(0, lPts - transfer);
+      winner.pvpWins = (winner.pvpWins || 0) + 1; loser.pvpLosses = (loser.pvpLosses || 0) + 1;
+      upsertAccount_(winner); upsertAccount_(loser);
+      return ok_({
+        ok: true, won: won, winnerName: winner.name, loserName: loser.name,
+        pointsTransferred: transfer, myPointsAfter: account.pvpPoints || 0, opponentPointsAfter: def.pvpPoints || 0,
+      });
+    }
+
     return err_(404, 'Not Found: ' + m + ' ' + cleanPath);
   } catch (err) {
     return err_(500, 'サーバーエラー: ' + String(err.message || err));
@@ -1499,25 +1676,22 @@ function getPvpSeasonPayload_(ps) {
 
 function computePowerScore_(state) {
   if (!state || typeof state !== 'object') return 0;
-  const subAtk = (state.currentJobId === 'MAJIN' && state.subWeapon) ? Math.floor((Number(state.subWeapon.atk) || 0) * 0.85) : 0;
-  const atk = (Number(state.baseAtk) || 0) + (Number(state.equippedWeapon && state.equippedWeapon.atk) || 0) + subAtk;
-  const def = (Number(state.baseDef) || 0) + (Number(state.equippedArmor && state.equippedArmor.def) || 0);
-  const spd = (Number(state.baseSpd) || 0) + (Number(state.equippedWeapon && state.equippedWeapon.spd) || 0) + (Number(state.equippedArmor && state.equippedArmor.spd) || 0);
-  const maxHp = Number(state.maxHp) || 0;
-  const maxMp = Number(state.maxMp) || 0;
-  const questBonus = (Array.isArray(state.clearedQuestIds) ? state.clearedQuestIds.length : 0) * 120;
-  const skillBonus = Array.isArray(state.equippedSkills) ? state.equippedSkills.reduce(function (s, sk) { return s + (Number(sk.power) || 0); }, 0) : 0;
-  return Math.max(0, Math.floor(atk * 4 + def * 3 + spd * 2 + maxHp / 8 + maxMp / 4 + questBonus + skillBonus + (Number(state.level) || 1) * 50));
+  const clearedCount = Array.isArray(state.clearedQuestIds) ? state.clearedQuestIds.length : 0;
+  const totalKills = Math.max(Number(state.totalKills) || 0, clearedCount);
+  const hr = Math.max(1, Number(state.hr) || 1);
+  return Math.max(0, Math.floor(totalKills * 10 + hr * 100));
 }
 
-function buildTop50Ranking_(accountsMap) {
-  const statesMap = readAllHunterStatesMap_();
+function buildTop50Ranking_(accountsMap, preloadedStatesMap) {
+  const statesMap = preloadedStatesMap || readAllHunterStatesMap_();
   return Object.keys(accountsMap)
     .map(function (k) {
       const a = accountsMap[k], s = statesMap[k];
       if (!s) return null;
       return {
-        name: a.name, avatarUrl: a.avatarUrl || '', powerScore: computePowerScore_(s),
+        name: a.name, avatarUrl: a.avatarUrl || '',
+        equippedTitleId: s.equippedTitleId || null,
+        powerScore: computePowerScore_(s),
         level: Math.max(1, Number(s.level) || 1), hr: Math.max(1, Number(s.hr) || 1),
         jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
         clearedQuests: Array.isArray(s.clearedQuestIds) ? s.clearedQuestIds.length : 0, updatedAt: a.updatedAt,
@@ -1532,8 +1706,8 @@ function buildTop50Ranking_(accountsMap) {
     });
 }
 
-function buildDungeonRanking_(accountsMap) {
-  const statesMap = readAllHunterStatesMap_();
+function buildDungeonRanking_(accountsMap, preloadedStatesMap) {
+  const statesMap = preloadedStatesMap || readAllHunterStatesMap_();
   return Object.keys(accountsMap)
     .map(function (k) {
       const a = accountsMap[k], s = statesMap[k];
@@ -1543,6 +1717,7 @@ function buildDungeonRanking_(accountsMap) {
       return {
         name: a.name,
         avatarUrl: a.avatarUrl || '',
+        equippedTitleId: s.equippedTitleId || null,
         normalFloor: normalFloor,
         uraFloor: uraFloor,
         totalFloor: normalFloor + uraFloor,
@@ -1563,14 +1738,15 @@ function buildDungeonRanking_(accountsMap) {
     });
 }
 
-function buildPvpRanking_(accountsMap, includeAll) {
-  const statesMap = readAllHunterStatesMap_();
+function buildPvpRanking_(accountsMap, includeAll, preloadedStatesMap) {
+  const statesMap = preloadedStatesMap || readAllHunterStatesMap_();
   const list = Object.keys(accountsMap)
     .map(function (k) {
       const a = accountsMap[k], s = statesMap[k];
       if (!s) return null;
       return {
         name: a.name, nameKey: a.nameKey, avatarUrl: a.avatarUrl || '',
+        equippedTitleId: s.equippedTitleId || null,
         level: Math.max(1, Number(s.level) || 1), hr: Math.max(1, Number(s.hr) || 1),
         jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
         powerScore: computePowerScore_(s),
@@ -1588,12 +1764,48 @@ function buildPvpRanking_(accountsMap, includeAll) {
 
 function buildPvpFighter_(acc, s) {
   const subAtk = (s.currentJobId === 'MAJIN' && s.subWeapon) ? Math.floor((Number(s.subWeapon.atk) || 0) * 0.85) : 0;
+  const activeIds = Array.isArray(s.activePartyIds) ? s.activePartyIds : [];
+  const recruited = Array.isArray(s.recruitedMonsters) ? s.recruitedMonsters : [];
+  const partyAtkBonus = activeIds.reduce(function (sum, id) {
+    const m = recruited.find(function (x) { return x && x.id === id; });
+    return sum + (m ? ((Number(m.atk) || 0) + (Number(m.equippedWeapon && m.equippedWeapon.atk) || 0)) : 0);
+  }, 0);
+  const eqSkills = Array.isArray(s.equippedSkills) ? s.equippedSkills : [];
+  const ownSkills = Array.isArray(s.ownedSkills) ? s.ownedSkills : [];
+  const skills = (eqSkills.length > 0 ? eqSkills : ownSkills).slice(0, 4).map(function (sk) {
+    return {
+      id: String(sk.id || 'sk'),
+      name: String(sk.name || '技'),
+      rarity: sk.rarity || 'N',
+      mpCost: Math.max(0, Number(sk.mpCost) || 0),
+      power: Math.max(0, Number(sk.power) || 0),
+      type: sk.type || 'ATTACK',
+      element: sk.element || 'NONE',
+      inflictsStatus: sk.inflictsStatus || undefined,
+      debuffAtkPct: Number(sk.debuffAtkPct) || undefined,
+      debuffTurns: Number(sk.debuffTurns) || undefined,
+      sealEnemySkills: Boolean(sk.sealEnemySkills) || undefined,
+      sealTurns: Number(sk.sealTurns) || undefined,
+    };
+  });
+  const maxHp = Math.max(120, Math.floor((Number(s.maxHp) || 45) * 4 + 100));
+  const maxMp = Math.max(40, Math.floor((Number(s.maxMp) || 20) * 1.5 + 30));
   return {
     name: acc.name,
-    maxHp: Math.max(120, Math.floor((Number(s.maxHp) || 45) * 4 + 100)),
+    nameKey: acc.nameKey,
+    avatarUrl: acc.avatarUrl || '',
+    level: Math.max(1, Number(s.level) || 1),
+    hr: Math.max(1, Number(s.hr) || 1),
+    jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
+    weaponName: String((s.equippedWeapon && s.equippedWeapon.name) || '木の棒'),
+    pvpPoints: typeof acc.pvpPoints === 'number' ? acc.pvpPoints : 1000,
+    maxHp: maxHp,
+    maxMp: maxMp,
     atk: Math.max(10, Math.floor((Number(s.baseAtk) || 5) + (Number(s.equippedWeapon && s.equippedWeapon.atk) || 0) + subAtk)),
     def: Math.max(5, Math.floor((Number(s.baseDef) || 3) + (Number(s.equippedArmor && s.equippedArmor.def) || 0))),
     spd: Math.max(1, Math.floor((Number(s.baseSpd) || 4) + (Number(s.equippedWeapon && s.equippedWeapon.spd) || 0) + (Number(s.equippedArmor && s.equippedArmor.spd) || 0))),
+    partyAtkBonus: partyAtkBonus,
+    skills: skills,
   };
 }
 
@@ -1798,9 +2010,12 @@ const CHAT_HEADERS = ['id', 'senderName', 'senderHr', 'text', 'timestamp', 'sour
 
 function readChatMessages_() {
   const sheet = getSheet_(SHEET_CHAT, CHAT_HEADERS);
+  if (sheet.getLastColumn() < CHAT_HEADERS.length) {
+    try { sheet.getRange(1, 1, 1, CHAT_HEADERS.length).setValues([CHAT_HEADERS]); } catch (_) {}
+  }
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return DEFAULT_MESSAGES.slice();
-  const cols = Math.max(7, sheet.getLastColumn());
+  const cols = Math.max(CHAT_HEADERS.length, sheet.getLastColumn());
   const msgs = sheet.getRange(2, 1, lastRow - 1, cols).getValues()
     .filter(function (r) { return String(r[3] || '').trim() !== ''; })
     .slice(-200)
@@ -1938,6 +2153,8 @@ function buildRtLobbyPayload_() {
   const activeQueue = queue.filter(function (q) { return q && (now - q.joinedAt) < 120000; });
   const list = Object.keys(lobby).map(function (k) {
     const p = lobby[k];
+    const rawState = String(p.state || p.status || 'IDLE');
+    const normState = rawState === 'QUEUED' ? 'QUEUE' : (['IDLE', 'QUEUE', 'WAITING_ROOM', 'IN_BATTLE'].indexOf(rawState) !== -1 ? rawState : 'IDLE');
     return {
       name: p.name,
       nameKey: p.nameKey,
@@ -1946,7 +2163,8 @@ function buildRtLobbyPayload_() {
       hr: p.hr || 1,
       jobName: p.jobName || '戦士',
       pvpPoints: typeof p.pvpPoints === 'number' ? p.pvpPoints : 1000,
-      status: p.status || 'IDLE',
+      powerScore: Number(p.powerScore) || 0,
+      state: normState,
     };
   });
   return { onlinePlayers: list, queueCount: activeQueue.length };
@@ -1957,8 +2175,10 @@ function buildRtFighter_(account, state) {
   const subAtk = (s.currentJobId === 'MAJIN' && s.subWeapon) ? Math.floor((Number(s.subWeapon.atk) || 0) * 0.85) : 0;
   const usk = s.equippedUniqueSkill || {};
   const maxHp = Math.max(120, Math.floor(((Number(s.maxHp) || 45) + (Number(usk.hpBonus) || 0)) * 4 + 100));
-  const maxMp = Math.max(30, Math.floor((Number(s.maxMp) || 15) * 2 + 20));
-  const skills = (Array.isArray(s.equippedSkills) ? s.equippedSkills : []).slice(0, 4).map(function (sk) {
+  const maxMp = Math.max(40, Math.floor((Number(s.maxMp) || 20) * 1.5 + 30));
+  const eqSkills = Array.isArray(s.equippedSkills) ? s.equippedSkills : [];
+  const ownSkills = Array.isArray(s.ownedSkills) ? s.ownedSkills : [];
+  const skills = (eqSkills.length > 0 ? eqSkills : ownSkills).slice(0, 4).map(function (sk) {
     return {
       id: String(sk.id || 'sk'),
       name: String(sk.name || '技'),
@@ -2119,6 +2339,17 @@ function resolveRtTurn_(room, side, actionType, skillId) {
             amount: heal, isHeal: true, text: actor.name + ' の「' + sk.name + '」！ HPが ' + heal + ' 回復！', timestamp: now,
           };
           room.logs.push(evH); room.lastEvent = evH;
+        } else if (sk.type === 'BUFF') {
+          actor.status = null; actor.atkDebuffPct = 0; actor.atkDebuffTurns = 0; actor.guarding = true;
+          const regen = Math.min(actor.maxHp - actor.hp, Math.max(25, Math.floor(actor.maxHp * 0.12)));
+          actor.hp = Math.min(actor.maxHp, actor.hp + regen);
+          const evB = {
+            id: room.nextLogId++, turn: room.turn, actorSide: side, actorName: actor.name,
+            targetSide: side, targetName: actor.name, actionType: 'SKILL', actionName: sk.name,
+            amount: regen, isHeal: regen > 0, tag: '強化・浄化',
+            text: actor.name + ' の「' + sk.name + '」！ 弱体/異常解除＆防御態勢！' + (regen > 0 ? ' HP+' + regen : ''), timestamp: now,
+          };
+          room.logs.push(evB); room.lastEvent = evB;
         } else {
           let dmg = 0;
           if (sk.type === 'ATTACK' || sk.power > 0) {
@@ -2246,7 +2477,8 @@ function handleRtPvpEvent_(token, payload) {
     hr: Math.max(1, Number(state.hr) || 1),
     jobName: JOB_LABELS[String(state.currentJobId || 'WARRIOR')] || '戦士',
     pvpPoints: typeof acc.pvpPoints === 'number' ? acc.pvpPoints : 1000,
-    status: (lobby[acc.nameKey] && lobby[acc.nameKey].status) || 'IDLE',
+    powerScore: computePowerScore_(state),
+    state: (lobby[acc.nameKey] && (lobby[acc.nameKey].state || lobby[acc.nameKey].status)) || 'IDLE',
     lastSeen: now,
   };
   rtCachePut_('rtpvp_lobby_v1', lobby, 120);
@@ -2270,7 +2502,7 @@ function handleRtPvpEvent_(token, payload) {
     }
     queue.push({ nameKey: acc.nameKey, joinedAt: now });
     rtCachePut_('rtpvp_queue_v1', queue, 180);
-    lobby[acc.nameKey].status = 'QUEUED';
+    lobby[acc.nameKey].state = 'QUEUE';
     rtCachePut_('rtpvp_lobby_v1', lobby, 120);
     return { lobby: buildRtLobbyPayload_(), notice: 'マッチング待機中です…' };
   }
@@ -2278,7 +2510,7 @@ function handleRtPvpEvent_(token, payload) {
   if (type === 'RTPVP_QUEUE_LEAVE') {
     const queue = rtCacheGet_('rtpvp_queue_v1', []).filter(function (q) { return q && q.nameKey !== acc.nameKey; });
     rtCachePut_('rtpvp_queue_v1', queue, 180);
-    lobby[acc.nameKey].status = 'IDLE';
+    lobby[acc.nameKey].state = 'IDLE';
     rtCachePut_('rtpvp_lobby_v1', lobby, 120);
     return { lobby: buildRtLobbyPayload_() };
   }
@@ -2319,8 +2551,8 @@ function handleRtPvpEvent_(token, payload) {
     return { room: room, lobby: buildRtLobbyPayload_() };
   }
 
-  if (type === 'RTPVP_INVITE_SEND') {
-    const targetKey = normalizeName_(payload.targetNameKey || payload.targetName || '');
+  if (type === 'RTPVP_INVITE' || type === 'RTPVP_INVITE_SEND') {
+    const targetKey = normalizeName_(payload.targetKey || payload.targetNameKey || payload.targetName || '');
     if (!targetKey || targetKey === acc.nameKey) return { error: '招待先が無効です。' };
     const accountsMap = readAccountsMap_();
     const targetAcc = accountsMap[targetKey];
@@ -2420,7 +2652,7 @@ function clearAllAppCaches_() {
 function resetExceptAccounts() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   clearAllAppCaches_();
-  [SHEET_SESSIONS, SHEET_MARKET, SHEET_FRIENDS, SHEET_FRIEND_REQS, SHEET_CHAT, SHEET_PVP_LOGS, SHEET_GUILDS, SHEET_GUILD_LOGS, SHEET_SEASONS].forEach(function (name) {
+  [SHEET_SESSIONS, SHEET_MARKET, SHEET_FRIENDS, SHEET_FRIEND_REQS, SHEET_CHAT, SHEET_PVP_LOGS, SHEET_GUILDS, SHEET_GUILD_LOGS, SHEET_SEASONS, SHEET_MAIL].forEach(function (name) {
     const sh = ss.getSheetByName(name);
     if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(1, sh.getLastColumn())).clearContent();
   });
@@ -2455,6 +2687,7 @@ function resetSpreadsheet() {
     [SHEET_GUILDS, ['id', 'json']],
     [SHEET_GUILD_LOGS, ['id', 'json']],
     [SHEET_SEASONS, ['key', 'json']],
+    [SHEET_MAIL, ['recipientKey', 'json']],
   ];
   sheetDefs.forEach(function (def) {
     const sh = getSheet_(def[0], def[1]);
@@ -2463,4 +2696,95 @@ function resetSpreadsheet() {
     }
   });
   Logger.log('スプレッドシートを完全初期化しました（全シートのヘッダー行を保持・キャッシュ消去済み）。');
+}
+
+// ==================== メール＆10分闘技場 ヘルパー ====================
+
+function readUserMailGas_(nameKey) {
+  const sh = getSheet_(SHEET_MAIL, ['recipientKey', 'json']);
+  const rows = sh.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === nameKey) {
+      try { return JSON.parse(String(rows[i][1] || '[]')); } catch (_) { return []; }
+    }
+  }
+  return [];
+}
+
+function writeUserMailGas_(nameKey, list) {
+  const sh = getSheet_(SHEET_MAIL, ['recipientKey', 'json']);
+  const rows = sh.getDataRange().getValues();
+  const payload = JSON.stringify((list || []).slice(0, 60));
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === nameKey) {
+      sh.getRange(i + 1, 2).setValue(payload);
+      return;
+    }
+  }
+  sh.appendRow([nameKey, payload]);
+}
+
+function pushUserMailGas_(recipientKey, mail) {
+  const list = readUserMailGas_(recipientKey);
+  const entry = {
+    id: 'mail_' + Date.now() + '_' + Utilities.getUuid().slice(0, 6),
+    type: mail.type,
+    senderName: mail.senderName,
+    recipientName: mail.recipientName,
+    subject: mail.subject,
+    body: mail.body,
+    amount: mail.amount,
+    claimed: Boolean(mail.claimed),
+    read: false,
+    createdAt: Date.now(),
+  };
+  list.unshift(entry);
+  writeUserMailGas_(recipientKey, list);
+  return entry;
+}
+
+function readGasArenaBets_(roundId) {
+  try {
+    const raw = CacheService.getScriptCache().get('dhc_arena_' + roundId);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return { roundId: roundId, bets: [] };
+}
+
+function writeGasArenaBets_(roundId, data) {
+  try {
+    CacheService.getScriptCache().put('dhc_arena_' + roundId, JSON.stringify(data), 1200);
+  } catch (_) {}
+}
+
+function getGasArenaPayload_(bettorName) {
+  const now = Date.now();
+  const roundId = Math.floor(now / 600000);
+  const store = readGasArenaBets_(roundId);
+  const goldBySlot = [0, 0, 0, 0];
+  const gemsBySlot = [0, 0, 0, 0];
+  const names = {};
+  (store.bets || []).forEach(function (b) {
+    if (b.slot >= 0 && b.slot < 4) {
+      if (b.currency === 'GOLD') goldBySlot[b.slot] += b.amount;
+      else gemsBySlot[b.slot] += b.amount;
+      names[b.bettorName] = true;
+    }
+  });
+  const poolWeights = [0, 1, 2, 3].map(function (i) {
+    return 5000 + goldBySlot[i] + gemsBySlot[i] * 40;
+  });
+  const totalW = poolWeights.reduce(function (a, b) { return a + b; }, 0) || 1;
+  const liveOdds = poolWeights.map(function (w) {
+    return Number(Math.min(7.5, Math.max(1.25, 0.94 / Math.max(0.1, w / totalW))).toFixed(2));
+  });
+  return {
+    roundId: roundId,
+    startsAt: roundId * 600000,
+    bettingEndsAt: (roundId + 1) * 600000,
+    serverNow: now,
+    pools: { goldBySlot: goldBySlot, gemsBySlot: gemsBySlot, totalBettors: Object.keys(names).length },
+    liveOdds: liveOdds,
+    myBets: bettorName ? (store.bets || []).filter(function (b) { return b.bettorName === bettorName; }) : [],
+  };
 }

@@ -1,4 +1,4 @@
-import { Skill } from '../types/game';
+import { ElementType, Rarity, Skill } from '../types/game';
 
 export const ALL_SKILLS: Skill[] = [
   // GOD+ (超越神話級 0.05%)
@@ -723,7 +723,7 @@ const EXPANSION_ARTS = [
   { label: '神癒の祈歌', elem: 'HOLY' as const, type: 'HEAL' as const, mp: 22, desc: '味方全体の傷を優しく癒やす奇跡の詠唱。' },
   { label: '呪縛の炎霧', elem: 'FIRE' as const, type: 'STATUS' as const, mp: 16, desc: '炎霧で包み込みやけどを付与する。', status: 'BURN' as const },
 ];
-const EXPANSION_RARITIES: Skill['rarity'][] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+const EXPANSION_RARITIES: Skill['rarity'][] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
 
 // Handcrafted INFINITY & Job signature skills (included in the +200 expansion)
 const HANDCRAFTED_EXPANSION: Skill[] = [
@@ -733,8 +733,8 @@ const HANDCRAFTED_EXPANSION: Skill[] = [
     rarity: 'INFINITY',
     mpCost: 85,
     element: 'DARK',
-    description: '無限の空間ごと敵を両断するINF級神刀奥義。防御耐性を完全無視して絶大ダメージ。',
-    power: 1250,
+    description: '無限の空間ごと敵を両断する超強化INF級神刀奥義。防御耐性を完全無視して絶大ダメージ。',
+    power: 2450,
     type: 'ATTACK',
     target: 'ENEMY',
     limitBreak: 0,
@@ -746,11 +746,52 @@ const HANDCRAFTED_EXPANSION: Skill[] = [
     rarity: 'INFINITY',
     mpCost: 90,
     element: 'DRAGON',
-    description: '対の魔剣が無限の軌跡を描いて敵全体を葬るINF級双魔剣奥義。',
-    power: 1180,
+    description: '対の魔剣が無限の軌跡を描いて敵全体を葬る超強化INF級双魔剣奥義。',
+    power: 2280,
     type: 'ATTACK',
     target: 'ALL_ENEMIES',
     limitBreak: 0,
+    isGachaExclusive: true,
+  },
+  {
+    id: 'sk_ult_genesis_nova',
+    name: '終極創滅・ラグナノヴァ',
+    rarity: 'ULTIMATE',
+    mpCost: 78,
+    element: 'DRAGON',
+    description: '究極領域の破壊光線を放ち、神獣すら蒸発させる超絶奥義。',
+    power: 1620,
+    type: 'ATTACK',
+    target: 'ENEMY',
+    limitBreak: 0,
+    isGachaExclusive: true,
+  },
+  {
+    id: 'sk_uni_astral_collapse',
+    name: '銀河崩壊・コズミックレイ',
+    rarity: 'UNIVERSE',
+    mpCost: 72,
+    element: 'THUNDER',
+    description: '星雲のエネルギーを一点収束させ貫く宇宙級呪文。',
+    power: 1260,
+    type: 'ATTACK',
+    target: 'ENEMY',
+    limitBreak: 0,
+    isGachaExclusive: true,
+  },
+  {
+    id: 'sk_ear_gaia_quake',
+    name: '大地天変・ガイアブレイク',
+    rarity: 'EARTH',
+    mpCost: 66,
+    element: 'FIRE',
+    description: '大陸ごと粉砕する激震を放ち、高確率で敵を麻痺させる。',
+    power: 960,
+    type: 'STATUS',
+    target: 'ENEMY',
+    limitBreak: 0,
+    inflictsStatus: 'PARALYSIS',
+    statusChance: 0.75,
     isGachaExclusive: true,
   },
   {
@@ -817,7 +858,10 @@ for (let i = 0; i < remainingToAdd; i++) {
   const rarityIdx = Math.min(EXPANSION_RARITIES.length - 1, Math.floor((i / Math.max(1, remainingToAdd - 1)) * EXPANSION_RARITIES.length));
   const rarity = EXPANSION_RARITIES[rarityIdx];
   const tierPower =
-    rarity === 'INFINITY' ? 980 :
+    rarity === 'INFINITY' ? 1950 :
+    rarity === 'ULTIMATE' ? 1380 :
+    rarity === 'UNIVERSE' ? 1060 :
+    rarity === 'EARTH' ? 840 :
     rarity === 'GOD+' ? 660 :
     rarity === 'GOD' ? 490 :
     rarity === 'SEC' ? 390 :
@@ -843,4 +887,104 @@ for (let i = 0; i < remainingToAdd; i++) {
     ...(art.status ? { inflictsStatus: art.status, statusChance: Math.min(1, 0.65 + rarityIdx * 0.03) } : {}),
   });
 }
+
+(function ensure100HighTierSkills() {
+  const usedNames = new Set(ALL_SKILLS.map(s => s.name));
+  const TIER_SPECS: Array<{
+    rarity: Rarity;
+    basePow: number;
+    powStep: number;
+    baseMp: number;
+    prefixes: string[];
+    arts: Array<{ label: string; elem: ElementType; type: Skill['type']; status?: Skill['inflictsStatus']; desc: string }>;
+  }> = [
+    {
+      rarity: 'EARTH',
+      basePow: 880,
+      powStep: 5,
+      baseMp: 56,
+      prefixes: ['大地', 'ガイア', '翠岩', '地脈', '泰山', '大陸', '玄土', '星核', '剛脈', '山嶽'],
+      arts: [
+        { label: '裂岩断', elem: 'NONE', type: 'ATTACK', desc: '大地ごと敵を切り裂く豪撃。' },
+        { label: '地脈砲', elem: 'DRAGON', type: 'ATTACK', desc: '圧縮した地脈エネルギーを撃ち抜く。' },
+        { label: '震天撃', elem: 'THUNDER', type: 'ATTACK', status: 'PARALYSIS', desc: '激しい衝撃波で敵を痺れさせる。' },
+        { label: 'マグマ波', elem: 'FIRE', type: 'ATTACK', status: 'BURN', desc: '灼熱の溶岩流で焼き尽くす。' },
+        { label: '氷河崩', elem: 'ICE', type: 'ATTACK', desc: '万年氷の塊を落下させ粉砕する。' },
+        { label: '大瀑布', elem: 'WATER', type: 'ATTACK', desc: '激流で強敵を押し流す。' },
+        { label: '地母の癒し', elem: 'HOLY', type: 'HEAL', desc: '大地の恵みで味方全体を大回復する。' },
+        { label: '黒土の呪印', elem: 'DARK', type: 'STATUS', status: 'POISON', desc: '瘴気を放ち敵を毒状態にする。' },
+        { label: '聖域の咆哮', elem: 'HOLY', type: 'ATTACK', desc: '黄金の衝撃で邪悪を浄化する。' },
+        { label: '竜脈乱舞', elem: 'DRAGON', type: 'ATTACK', desc: '地底竜の連撃で敵を粉砕する。' },
+      ],
+    },
+    {
+      rarity: 'UNIVERSE',
+      basePow: 1180,
+      powStep: 6,
+      baseMp: 68,
+      prefixes: ['星雲', '銀河', '天体', '蒼穹', '星海', 'コズミック', '超新星', '流星', '天球', '星界'],
+      arts: [
+        { label: 'メテオフォール', elem: 'FIRE', type: 'ATTACK', desc: '無数の隕石群を降らせ敵を焼き払う。' },
+        { label: 'パルサー波', elem: 'THUNDER', type: 'ATTACK', status: 'PARALYSIS', desc: '中性子星の電磁波で敵を麻痺させる。' },
+        { label: 'アブソリュート零', elem: 'ICE', type: 'ATTACK', desc: '宇宙空間の絶対零度で凍結破砕する。' },
+        { label: 'ブラックホール', elem: 'DARK', type: 'ATTACK', status: 'CONFUSION', desc: '重力井戸で敵の平衡を崩し引き裂く。' },
+        { label: 'スターライトヒール', elem: 'HOLY', type: 'HEAL', desc: '星々の光で味方全体を超回復する。' },
+        { label: 'ギャラクシー斬', elem: 'DRAGON', type: 'ATTACK', desc: '銀河の軌跡を描いて斬り伏せる。' },
+        { label: 'ノヴァバースト', elem: 'FIRE', type: 'ATTACK', status: 'BURN', desc: '超新星爆発の余波で灼熱の損傷を与える。' },
+        { label: 'アクアネビュラ', elem: 'WATER', type: 'ATTACK', desc: '星雲の雫を束ねて貫く魔砲。' },
+        { label: 'コスモベノム', elem: 'DARK', type: 'STATUS', status: 'TOXIC', desc: '星間毒素を注ぎ猛毒状態にする。' },
+        { label: 'セレスティアレイ', elem: 'HOLY', type: 'ATTACK', desc: '天体から収束させた極光の一閃。' },
+      ],
+    },
+    {
+      rarity: 'ULTIMATE',
+      basePow: 1520,
+      powStep: 7,
+      baseMp: 82,
+      prefixes: ['究極', '絶極', '神極', '創極', '至高', 'アルティマ', '極天', '覇極', '終極', '天極'],
+      arts: [
+        { label: 'ジェネシスブレイク', elem: 'DRAGON', type: 'ATTACK', desc: '創世の覇気で空間ごと両断する。' },
+        { label: 'オメガフレア', elem: 'FIRE', type: 'ATTACK', status: 'BURN', desc: '万物を灰燼と化す終末の紅蓮。' },
+        { label: 'クロノサンダー', elem: 'THUNDER', type: 'ATTACK', status: 'PARALYSIS', desc: '時空を穿つ神雷を落とし麻痺させる。' },
+        { label: 'コキュートス極', elem: 'ICE', type: 'ATTACK', desc: '魂ごと凍らせる極限の吹雪。' },
+        { label: 'エリシオンブレス', elem: 'HOLY', type: 'HEAL', desc: '至高の祝福で味方全体を完全回復する。' },
+        { label: 'アビスディザスター', elem: 'DARK', type: 'ATTACK', status: 'TOXIC', desc: '深淵の呪詛で猛毒と破滅を与える。' },
+        { label: 'ゼニススラッシュ', elem: 'HOLY', type: 'ATTACK', desc: '天の頂より降り注ぐ究極の聖刃。' },
+        { label: 'テンペストストーム', elem: 'WATER', type: 'ATTACK', desc: '神域の暴風雨で敵陣を飲み込む。' },
+        { label: 'カオスノヴァ', elem: 'DARK', type: 'STATUS', status: 'CONFUSION', desc: '理を捻じ曲げ敵を深い混乱へ落とす。' },
+        { label: '覇王昇天撃', elem: 'DRAGON', type: 'ATTACK', desc: '究極竜の咆哮と共に叩きつける奥義。' },
+      ],
+    },
+  ];
+
+  for (const spec of TIER_SPECS) {
+    let existing = ALL_SKILLS.filter(s => s.rarity === spec.rarity).length;
+    let i = 0;
+    while (existing < 100) {
+      const p = spec.prefixes[i % spec.prefixes.length];
+      const art = spec.arts[Math.floor(i / spec.prefixes.length) % spec.arts.length];
+      let name = `${p}・${art.label}`;
+      if (usedNames.has(name)) name = `${p}・${art.label}Mk${i + 1}`;
+      usedNames.add(name);
+
+      ALL_SKILLS.push({
+        id: `sk_tr_${spec.rarity.toLowerCase()}_${i + 1}`,
+        name,
+        rarity: spec.rarity,
+        mpCost: spec.baseMp + (i % 15) * 2,
+        element: art.elem,
+        description: `${p}の権能で放つ。${art.desc}`,
+        power: spec.basePow + (i % 45) * spec.powStep,
+        type: art.type,
+        target: art.type === 'HEAL' ? 'ALL_ALLIES' : 'ENEMY',
+        limitBreak: 0,
+        isGachaExclusive: existing % 2 === 1,
+        ...(art.status ? { inflictsStatus: art.status, statusChance: 0.85 } : {}),
+      });
+
+      existing++;
+      i++;
+    }
+  }
+})();
 

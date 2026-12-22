@@ -31,7 +31,10 @@ export function getMonsterExpReward(rarity: Rarity, level: number = 1): number {
     'SEC': 4200,
     'GOD': 6500,
     'GOD+': 10000,
-    'INFINITY': 18000,
+    'EARTH': 14500,
+    'UNIVERSE': 20000,
+    'ULTIMATE': 28000,
+    'INFINITY': 48000,
   };
 
   const base = baseTable[rarity] || 50;

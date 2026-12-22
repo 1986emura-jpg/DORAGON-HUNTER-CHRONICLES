@@ -30,10 +30,13 @@ const RARITY_BADGE: Record<Rarity, string> = {
   SEC: 'bg-cyan-900/80 text-cyan-200 border border-cyan-400/70',
   GOD: 'bg-amber-400 text-slate-950 font-black',
   'GOD+': 'bg-gradient-to-r from-rose-500 via-amber-300 to-cyan-400 text-slate-950 font-black',
+  EARTH: 'rarity-earth-badge font-black',
+  UNIVERSE: 'rarity-universe-badge font-black',
+  ULTIMATE: 'rarity-ultimate-badge font-black',
   INFINITY: 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950 font-black',
 };
 
-const RARITY_FILTERS: Array<'ALL' | Rarity> = ['ALL', 'N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'];
+const RARITY_FILTERS: Array<'ALL' | Rarity> = ['ALL', 'N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
 
 export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter }) => {
   const [activeTab, setActiveTab] = useState<'COOK' | 'SHOP'>('COOK');
