@@ -258,6 +258,7 @@ function gasApi(method, path, body, authHeader) {
         messages: getChatBufferFast_().messages.slice(-80),
         listings: readMarketListings_().map(publicListing_),
         ranking: buildTop50Ranking_(accountsMap),
+        raid: buildGasWorldRaidPayload_(null),
       };
       try {
         const json = JSON.stringify(statePayload);
@@ -596,10 +597,152 @@ function gasApi(method, path, body, authHeader) {
       return ok_({ ok: true, bet: entry, arena: getGasArenaPayload_(bettorName) });
     }
 
+    // ---------- ワールドボスレイド取得（未ログイン閲覧可） ----------
+    if (m === 'GET' && cleanPath === '/api/raid') {
+      let viewerKey = null;
+      if (token) {
+        const opt = requireAuth_(token);
+        if (opt && opt.ok && opt.account) viewerKey = opt.account.nameKey;
+      }
+      return ok_({ raid: buildGasWorldRaidPayload_(viewerKey) });
+    }
+
     // ---------- 以下はログイン必須 ----------
     const auth = requireAuth_(token);
     if (!auth.ok) return err_(401, auth.error);
     const account = auth.account;
+
+    // ---------- ワールドボスレイド攻撃 ----------
+    if (m === 'POST' && cleanPath === '/api/raid/attack') {
+      const now = Date.now();
+      const cycle = ensureGasWorldRaidCycle_(now);
+      const record = cycle.record;
+      if (cycle.phase !== 'ACTIVE') {
+        return err_(400, '現在はインターバル休止中です。次回のボス出現をお待ちください。');
+      }
+      if (record.defeated || record.hp <= 0) {
+        return err_(400, 'この回のワールドボスは既に討伐されました！報酬を受け取ってください。');
+      }
+
+      const rawReq = Math.floor(Number(payload.damage) || 0);
+      const state = readHunterState_(account.nameKey);
+      const power = state ? computePowerScore_(state) : 500;
+      const maxAllowedHit = Math.max(5000, Math.min(250000, Math.floor(power * 1.35 + 15000)));
+      const appliedDamage = Math.max(1, Math.min(maxAllowedHit, rawReq, record.hp));
+
+      record.hp = Math.max(0, record.hp - appliedDamage);
+      if (!record.contributors) record.contributors = {};
+      const existing = record.contributors[account.nameKey];
+      if (existing) {
+        existing.name = account.name;
+        existing.avatarUrl = account.avatarUrl || '';
+        existing.damage = (Number(existing.damage) || 0) + appliedDamage;
+        existing.hits = (Number(existing.hits) || 0) + 1;
+        existing.updatedAt = now;
+      } else {
+        record.contributors[account.nameKey] = {
+          name: account.name,
+          nameKey: account.nameKey,
+          avatarUrl: account.avatarUrl || '',
+          damage: appliedDamage,
+          hits: 1,
+          updatedAt: now,
+        };
+      }
+
+      let justDefeated = false;
+      if (record.hp <= 0 && !record.defeated) {
+        record.defeated = true;
+        record.defeatedAt = now;
+        justDefeated = true;
+        const sortedTop = Object.keys(record.contributors)
+          .map(function (k) { return record.contributors[k]; })
+          .sort(function (a, b) { return b.damage - a.damage; });
+        const top = sortedTop[0];
+        appendChatMessage_({
+          id: 'raid_' + now + '_' + Utilities.getUuid().slice(0, 6),
+          senderName: '祝福の報告',
+          senderHr: 99,
+          text: '【ワールドレイド討伐達成！】「' + record.bossName + '」を全ハンターで撃破しました！最大貢献者: 「' + (top ? top.name : account.name) + '」様（累計 ' + (top ? top.damage : appliedDamage).toLocaleString() + ' ダメージ）！全員報酬を受取可能です！',
+          timestamp: now,
+          source: 'CHAT',
+          isSystem: true,
+          isBlessing: true,
+          room: 'BLESSING',
+        });
+      }
+
+      saveGasWorldRaidRecord_(record);
+      return ok_({
+        ok: true,
+        appliedDamage: appliedDamage,
+        justDefeated: justDefeated,
+        raid: buildGasWorldRaidPayload_(account.nameKey),
+      });
+    }
+
+    // ---------- ワールドボスレイド報酬受取 ----------
+    if (m === 'POST' && cleanPath === '/api/raid/claim') {
+      const state = readHunterState_(account.nameKey);
+      if (!state) return err_(400, '先にセーブデータを同期してください。');
+      const cycle = ensureGasWorldRaidCycle_(Date.now());
+      const record = cycle.record;
+      const mine = record.contributors && record.contributors[account.nameKey];
+      if (!mine || mine.damage <= 0) {
+        return err_(400, 'まだこのレイドに参加（攻撃）していません。');
+      }
+      if (!record.defeated && cycle.phase === 'ACTIVE') {
+        return err_(400, '討伐達成後、または30分の出現時間終了後に報酬を受け取れます。');
+      }
+      if (!Array.isArray(record.claimedKeys)) record.claimedKeys = [];
+      if (record.claimedKeys.indexOf(account.nameKey) >= 0) {
+        return err_(400, 'この回のレイド報酬は既に受け取り済みです。');
+      }
+
+      const sorted = Object.keys(record.contributors)
+        .map(function (k) { return record.contributors[k]; })
+        .sort(function (a, b) { return b.damage - a.damage; });
+      const rank = sorted.findIndex(function (c) { return c.nameKey === account.nameKey; }) + 1;
+
+      let rewardGold = 15000;
+      let rewardGems = 500;
+      if (record.defeated) {
+        rewardGold += 50000;
+        rewardGems += 2000;
+      }
+      if (rank === 1) {
+        rewardGold += 100000;
+        rewardGems += 5000;
+      } else if (rank === 2) {
+        rewardGold += 60000;
+        rewardGems += 3000;
+      } else if (rank === 3) {
+        rewardGold += 40000;
+        rewardGems += 2000;
+      } else if (rank <= 10) {
+        rewardGold += 20000;
+        rewardGems += 1000;
+      }
+
+      record.claimedKeys.push(account.nameKey);
+      saveGasWorldRaidRecord_(record);
+
+      state.gold = (Number(state.gold) || 0) + rewardGold;
+      state.gems = (Number(state.gems) || 0) + rewardGems;
+      account.updatedAt = Date.now();
+      upsertAccount_(account);
+      writeHunterState_(account.nameKey, state);
+
+      return ok_({
+        ok: true,
+        rank: rank,
+        defeated: Boolean(record.defeated),
+        rewardGold: rewardGold,
+        rewardGems: rewardGems,
+        hunterState: state,
+        raid: buildGasWorldRaidPayload_(account.nameKey),
+      });
+    }
 
     if (m === 'POST' && cleanPath === '/api/auth/logout') {
       deleteSession_(token);
@@ -2788,3 +2931,135 @@ function getGasArenaPayload_(bettorName) {
     myBets: bettorName ? (store.bets || []).filter(function (b) { return b.bettorName === bettorName; }) : [],
   };
 }
+
+// ==================== ワールドボスレイド ヘルパー（30分出現 / 10分休止） ====================
+
+const GAS_RAID_ACTIVE_MS = 30 * 60 * 1000;
+const GAS_RAID_COOLDOWN_MS = 10 * 60 * 1000;
+const GAS_RAID_CYCLE_MS = GAS_RAID_ACTIVE_MS + GAS_RAID_COOLDOWN_MS;
+const GAS_RAID_BOSS_MAX_HP = 10000000;
+const GAS_RAID_BOSS_ATK = 500;
+const GAS_RAID_BOSS_DEF = 5000;
+const GAS_RAID_PROP_KEY = 'dhc_world_raid_v1';
+const GAS_RAID_CACHE_KEY = 'dhc_world_raid_cache_v1';
+
+const GAS_RAID_BOSS_POOL = [
+  { name: '終焉覇竜・オメガクロニクル【襲来】', title: '全ハンター協力レイド · 30分限定降臨（ATK 500 / DEF 5,000）', element: 'DRAGON' },
+  { name: '星滅古龍・エクリプスゼロ', title: '全ハンター協力レイド · 漆黒の天災（ATK 500 / DEF 5,000）', element: 'DARK' },
+  { name: '劫火神竜・インフェルノレギオン', title: '全ハンター協力レイド · 灼熱覇王（ATK 500 / DEF 5,000）', element: 'FIRE' },
+  { name: '蒼雷天帝・テンペストゼノ', title: '全ハンター協力レイド · 雷鳴災厄（ATK 500 / DEF 5,000）', element: 'THUNDER' },
+];
+
+function readGasWorldRaidRecord_() {
+  try {
+    const cached = CacheService.getScriptCache().get(GAS_RAID_CACHE_KEY);
+    if (cached) return JSON.parse(cached);
+  } catch (_) {}
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(GAS_RAID_PROP_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      try { CacheService.getScriptCache().put(GAS_RAID_CACHE_KEY, raw, 20); } catch (_) {}
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function saveGasWorldRaidRecord_(record) {
+  const json = JSON.stringify(record);
+  try { CacheService.getScriptCache().put(GAS_RAID_CACHE_KEY, json, 20); } catch (_) {}
+  try { PropertiesService.getScriptProperties().setProperty(GAS_RAID_PROP_KEY, json); } catch (_) {}
+  try { CacheService.getScriptCache().remove('dhc_state_v2'); } catch (_) {}
+}
+
+function createGasWorldRaidForCycle_(cycleId, lastWinner) {
+  const picked = GAS_RAID_BOSS_POOL[Math.abs(cycleId) % GAS_RAID_BOSS_POOL.length];
+  return {
+    cycleId: cycleId,
+    bossName: picked.name,
+    bossTitle: picked.title,
+    bossElement: picked.element,
+    hp: GAS_RAID_BOSS_MAX_HP,
+    maxHp: GAS_RAID_BOSS_MAX_HP,
+    defeated: false,
+    defeatedAt: null,
+    contributors: {},
+    claimedKeys: [],
+    lastRoundWinner: lastWinner || null,
+  };
+}
+
+function ensureGasWorldRaidCycle_(now) {
+  const ts = now || Date.now();
+  const cycleId = Math.floor(ts / GAS_RAID_CYCLE_MS);
+  const cycleStart = cycleId * GAS_RAID_CYCLE_MS;
+  const elapsed = ts - cycleStart;
+  const phase = elapsed < GAS_RAID_ACTIVE_MS ? 'ACTIVE' : 'COOLDOWN';
+  const phaseStartedAt = phase === 'ACTIVE' ? cycleStart : cycleStart + GAS_RAID_ACTIVE_MS;
+  const phaseEndsAt = phase === 'ACTIVE' ? cycleStart + GAS_RAID_ACTIVE_MS : cycleStart + GAS_RAID_CYCLE_MS;
+
+  let record = readGasWorldRaidRecord_();
+  if (!record || record.cycleId !== cycleId) {
+    let lastWinner = record ? record.lastRoundWinner : null;
+    if (record && record.contributors) {
+      const sorted = Object.keys(record.contributors)
+        .map(function (k) { return record.contributors[k]; })
+        .sort(function (a, b) { return b.damage - a.damage; });
+      const totalDmg = sorted.reduce(function (s, c) { return s + (Number(c.damage) || 0); }, 0);
+      lastWinner = {
+        cycleId: record.cycleId,
+        bossName: record.bossName,
+        defeated: Boolean(record.defeated),
+        topContributor: sorted[0] ? sorted[0].name : null,
+        topDamage: sorted[0] ? sorted[0].damage : 0,
+        totalDamage: totalDmg,
+      };
+    }
+    record = createGasWorldRaidForCycle_(cycleId, lastWinner);
+    saveGasWorldRaidRecord_(record);
+  }
+  return { record: record, phase: phase, phaseStartedAt: phaseStartedAt, phaseEndsAt: phaseEndsAt };
+}
+
+function buildGasWorldRaidPayload_(viewerKey) {
+  const now = Date.now();
+  const cycle = ensureGasWorldRaidCycle_(now);
+  const record = cycle.record;
+  const map = record.contributors || {};
+  const list = Object.keys(map)
+    .map(function (k) { return map[k]; })
+    .sort(function (a, b) { return (b.damage - a.damage) || (b.hits - a.hits); })
+    .slice(0, 50);
+  const totalDamage = Object.keys(map).reduce(function (s, k) { return s + (Number(map[k].damage) || 0); }, 0);
+  const mine = viewerKey ? map[viewerKey] : null;
+  const claimed = Array.isArray(record.claimedKeys) ? record.claimedKeys : [];
+
+  return {
+    cycleId: record.cycleId,
+    phase: cycle.phase,
+    phaseStartedAt: cycle.phaseStartedAt,
+    phaseEndsAt: cycle.phaseEndsAt,
+    remainingMs: Math.max(0, cycle.phaseEndsAt - now),
+    serverNow: now,
+    boss: {
+      name: record.bossName,
+      title: String(record.bossTitle || '').replace(/防御貫通/g, 'ATK '),
+      maxHp: record.maxHp,
+      hp: Math.max(0, record.hp),
+      atk: GAS_RAID_BOSS_ATK,
+      def: GAS_RAID_BOSS_DEF,
+      element: record.bossElement,
+      rarity: 'INFINITY',
+    },
+    defeated: Boolean(record.defeated),
+    defeatedAt: record.defeatedAt || null,
+    totalDamage: totalDamage,
+    contributors: list,
+    myDamage: mine ? mine.damage : 0,
+    myHits: mine ? mine.hits : 0,
+    myClaimed: Boolean(viewerKey && claimed.indexOf(viewerKey) >= 0),
+    lastRoundWinner: record.lastRoundWinner || null,
+  };
+}
+
