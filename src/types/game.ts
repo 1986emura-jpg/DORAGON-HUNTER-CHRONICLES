@@ -114,6 +114,38 @@ export interface Armor {
   isSynthesized?: boolean;
 }
 
+export interface AccessoryEffect {
+  statusImmune?: boolean; // デバフ・状態異常無効化
+  atkPct?: number;        // 攻撃力 +%
+  defPct?: number;        // 防御力 +%
+  spdPct?: number;        // 素早さ +%
+  hpPct?: number;         // 最大HP +%
+  mpPct?: number;         // 最大MP +%
+  critRate?: number;      // 会心率 +%
+  critDamage?: number;    // 会心倍率 +%
+  damageCut?: number;     // 被ダメ軽減 +%
+  evasion?: number;       // 回避率 +%
+  regenHpPct?: number;    // 毎ターンHP回復 %
+  regenMp?: number;       // 毎ターンMP回復
+  dropLuck?: number;      // ドロップ運 +%
+  statusInflict?: number; // 異常付与率 +%
+  bossDmgPct?: number;    // ボス特攻 +%
+}
+
+export interface Accessory {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  element: ElementType;
+  iconSymbol: string;
+  effects: AccessoryEffect;
+  requiredMaterials: Array<{ name: string; count: number }>;
+  cost: number;
+  description: string;
+  isCraftable: boolean;
+}
+
+
 export interface Monster {
   id: string;
   name: string;
@@ -313,12 +345,16 @@ export interface HunterState {
   equippedWeapon: Weapon;
   subWeapon?: Weapon | null; // 魔人 二刀流サブ武器
   equippedArmor: Armor;
+  equippedAccessory?: Accessory | null;
   equippedSkills: Skill[]; // up to 4 skills
   ownedWeapons: Weapon[];
   ownedArmors: Armor[];
+  ownedAccessories?: Accessory[];
   ownedSkills: Skill[];
   ownedUniqueSkills?: UniqueSkill[];
   equippedUniqueSkill?: UniqueSkill | null;
+  hasDragonOniAura?: boolean;
+  dragonOniAuraEnabled?: boolean;
   activePartyIds: string[]; // Monster IDs (up to 3)
   recruitedMonsters: Monster[];
   inventory: InventoryItem[];
@@ -460,6 +496,7 @@ export interface PlayerPublicProfile {
   equippedWeapon: Weapon | null;
   subWeapon?: Weapon | null;
   equippedArmor: Armor | null;
+  equippedAccessory?: Accessory | null;
   equippedSkills: Skill[];
   equippedUniqueSkill?: UniqueSkill | null;
   partyMonsters: Array<{

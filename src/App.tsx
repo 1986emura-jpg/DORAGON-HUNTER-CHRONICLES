@@ -90,12 +90,16 @@ function createInitialHunter(): HunterState {
     gems: 100,
     equippedWeapon: INITIAL_STARTER_WEAPON,
     equippedArmor: INITIAL_STARTER_ARMOR,
+    equippedAccessory: null,
     equippedSkills: [],
     ownedWeapons: [INITIAL_STARTER_WEAPON],
     ownedArmors: [INITIAL_STARTER_ARMOR],
+    ownedAccessories: [],
     ownedSkills: [],
     ownedUniqueSkills: [],
     equippedUniqueSkill: null,
+    hasDragonOniAura: false,
+    dragonOniAuraEnabled: true,
     activePartyIds: [],
     recruitedMonsters: [],
     inventory: [...INITIAL_INVENTORY],
@@ -116,13 +120,32 @@ function createInitialHunter(): HunterState {
   };
 }
 
+function migrateDragonOniAura(state: HunterState): HunterState {
+  const prevOwned = Array.isArray(state.ownedUniqueSkills) ? state.ownedUniqueSkills : [];
+  const hadLegacyOwned = prevOwned.some(u => u && u.id === DRAGON_ONI_AURA.id);
+  const hadLegacyEquipped = state.equippedUniqueSkill?.id === DRAGON_ONI_AURA.id;
+  const hasAura = Boolean(state.hasDragonOniAura || state.dungeonDangerCleared || hadLegacyOwned || hadLegacyEquipped);
+  if (!hadLegacyOwned && !hadLegacyEquipped && state.hasDragonOniAura === hasAura && Array.isArray(state.ownedAccessories)) {
+    return state;
+  }
+  return {
+    ...state,
+    ownedUniqueSkills: hadLegacyOwned ? prevOwned.filter(u => u && u.id !== DRAGON_ONI_AURA.id) : prevOwned,
+    equippedUniqueSkill: hadLegacyEquipped ? null : state.equippedUniqueSkill,
+    hasDragonOniAura: hasAura,
+    dragonOniAuraEnabled: state.dragonOniAuraEnabled !== false,
+    ownedAccessories: Array.isArray(state.ownedAccessories) ? state.ownedAccessories : [],
+    equippedAccessory: state.equippedAccessory ?? null,
+  };
+}
+
 function loadGuestSave(): HunterState {
   try {
     const raw = localStorage.getItem(GUEST_SAVE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && parsed.equippedWeapon && parsed.equippedArmor) {
-        return { ...createInitialHunter(), ...parsed };
+        return migrateDragonOniAura({ ...createInitialHunter(), ...parsed });
       }
     }
   } catch {
@@ -700,7 +723,7 @@ export default function App() {
 
   const handleSyncServerState = (nextState: HunterState) => {
     skipNextSaveRef.current = true;
-    setHunter(prev => ({ ...prev, ...nextState }));
+    setHunter(prev => migrateDragonOniAura({ ...prev, ...nextState }));
   };
 
   const handleClaimLoginReward = (reward: LoginReward) => {
@@ -761,6 +784,22 @@ export default function App() {
     setBattleMonster(freshMonster);
     setCurrentTab('battle');
     showToast(`クエスト出発: ${quest.title}！`);
+  };
+
+  const handleFightMonster = (monster: Monster) => {
+    sound.playFanfare();
+    const freshMonster: Monster = {
+      ...monster,
+      hp: monster.maxHp,
+      parts: monster.parts ? monster.parts.map(p => ({ ...p, hp: p.maxHp, broken: false })) : [],
+    };
+    setActiveQuest(null);
+    setActiveDungeonFloor(null);
+    setDungeonRunState(null);
+    setBattleKey(k => k + 1);
+    setBattleMonster(freshMonster);
+    setCurrentTab('battle');
+    showToast(`素材狩り開始: ${monster.name} に挑む！`);
   };
 
   const handleStartDungeonFloor = (floor: number, mode: DungeonMode = 'NORMAL') => {
@@ -928,16 +967,15 @@ export default function App() {
         grantedDangerAura = true;
         void handleBlessingPull({
           itemType: 'UNIQUE_SKILL',
-          name: DRAGON_ONI_AURA.name,
-          rarity: DRAGON_ONI_AURA.rarity,
+          name: '竜鬼神のオーラ（秘宝オーラ）',
+          rarity: 'INFINITY',
           sourceLabel: '危険ダンジョン100F制覇',
         });
-        setRevealedUniqueSkill(DRAGON_ONI_AURA);
       }
 
       if (grantedDangerAura) {
         sound.playFanfare();
-        showToast('危険100F完全制覇！超強化オメガクロニクルを撃破し固有スキル「竜鬼神のオーラ(毎T攻撃+15%)」を獲得！');
+        showToast('危険100F完全制覇！超強化オメガクロニクルを撃破し秘宝「竜鬼神のオーラ(固有スキル別枠・毎T攻撃+15%)」を開放！');
       } else if (unlockedExclusiveName) {
         sound.playFanfare();
         void handleBlessingPull({
@@ -1003,13 +1041,6 @@ export default function App() {
         const recoverHp = isContinuingRun ? Math.min(prev.maxHp, prev.hp + Math.round(prev.maxHp * 0.15)) : prev.hp;
         const recoverMp = isContinuingRun ? Math.min(prev.maxMp, prev.mp + Math.round(prev.maxMp * 0.2)) : prev.mp;
         const prevOwnedUnique = Array.isArray(prev.ownedUniqueSkills) ? prev.ownedUniqueSkills : [];
-        const hasAuraAlready = prevOwnedUnique.some(u => u.id === DRAGON_ONI_AURA.id);
-        const nextOwnedUnique = grantedDangerAura && !hasAuraAlready
-          ? [...prevOwnedUnique, DRAGON_ONI_AURA]
-          : prevOwnedUnique;
-        const nextEquippedUnique = grantedDangerAura
-          ? DRAGON_ONI_AURA
-          : prev.equippedUniqueSkill;
         return {
           ...prev,
           hp: recoverHp,
@@ -1021,8 +1052,10 @@ export default function App() {
           ownedArmors: updatedOwnedArmors,
           ownedSkills: updatedOwnedSkills,
           equippedSkills: updatedEquippedSkills,
-          ownedUniqueSkills: nextOwnedUnique,
-          equippedUniqueSkill: nextEquippedUnique,
+          ownedUniqueSkills: prevOwnedUnique,
+          equippedUniqueSkill: prev.equippedUniqueSkill,
+          hasDragonOniAura: grantedDangerAura ? true : prev.hasDragonOniAura,
+          dragonOniAuraEnabled: grantedDangerAura ? true : prev.dragonOniAuraEnabled,
           activePartyIds: updatedPartyIds,
           recruitedMonsters: updatedRecruited,
           inventory: updatedInv,
@@ -1482,6 +1515,7 @@ export default function App() {
             hunter={hunter}
             onUpdateHunter={handleUpdateHunter}
             onBlessingPull={handleBlessingPull}
+            onFightMonster={handleFightMonster}
           />
         )}
 

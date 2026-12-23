@@ -11,6 +11,7 @@ import { getEffectiveHunterStats, getJobById } from '../data/jobsData';
 import { rollRandomUniqueSkill } from '../data/uniqueSkillsData';
 import { WEAPON_MAX_LEVEL, getWeaponUpgradeGoldCost } from '../data/weaponsData';
 import { ARMOR_MAX_LEVEL } from '../data/armorsData';
+import { formatAccessoryEffects } from '../data/accessoriesData';
 import { sound } from '../utils/audio';
 
 const SKILL_MAX_LEVEL = 100;
@@ -37,7 +38,7 @@ function getEquipStackKey(item: { name: string; rarity: Rarity; level: number; l
   return `${item.name}__${item.rarity}__${item.level}__${item.limitBreak || 0}__${item.isSynthesized ? '1' : '0'}`;
 }
 
-export type LoadoutTab = 'EQUIP' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
+export type LoadoutTab = 'EQUIP' | 'ACCESSORY' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
 
 interface LoadoutViewProps {
   hunter: HunterState;
@@ -600,6 +601,19 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                 : '固有スキル未装備'}
             </span>
           </button>
+          {hunter.hasDragonOniAura && (
+            <button
+              type="button"
+              onClick={() => { sound.playClick(); setActiveTab('UNIQUE_SKILLS'); }}
+              className={`px-2.5 py-1 rounded-lg font-bold border text-[11px] transition-colors ${
+                hunter.dragonOniAuraEnabled !== false
+                  ? 'bg-rose-950/70 border-rose-400/70 text-rose-200'
+                  : 'bg-slate-950 border-slate-700 text-slate-400'
+              }`}
+            >
+              秘宝: 竜鬼神のオーラ {hunter.dragonOniAuraEnabled !== false ? 'ON' : 'OFF'}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-row gap-3 overflow-x-auto pb-1 text-xs font-mono">
@@ -634,6 +648,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
         <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-slate-800 text-xs">
           {[
             { id: 'EQUIP', label: '装備変更 (D&D)' },
+            { id: 'ACCESSORY', label: `アクセ (${(hunter.ownedAccessories || []).length})` },
             { id: 'SYNTHESIS', label: '同種合成 (×0.8)', icon: true },
             { id: 'SKILLS', label: `技編成 (${hunter.equippedSkills.length}/4)` },
             { id: 'UNIQUE_SKILLS', label: `固有スキル (${(hunter.ownedUniqueSkills || []).length})` },
@@ -1075,6 +1090,108 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       )}
 
       {/* TAB 2: SAME-TYPE SYNTHESIS */}
+      {activeTab === 'ACCESSORY' && (() => {
+        const ownedAcc = Array.isArray(hunter.ownedAccessories) ? hunter.ownedAccessories : [];
+        const eqAcc = hunter.equippedAccessory || null;
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-100 font-serif flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-fuchsia-400" />
+                  <span>アクセサリー装備（工房で作成可能・全100種）</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  デバフ無効化・攻撃力%UP・毎ターン再生・ボス特攻など多彩な効果を1つ装備できます。
+                </p>
+              </div>
+              {eqAcc && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onUpdateHunter({ equippedAccessory: null });
+                    notify('アクセサリーを外しました。');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-xs font-bold shrink-0"
+                >
+                  装備中のアクセサリーを外す
+                </button>
+              )}
+            </div>
+
+            {eqAcc ? (
+              <div className="p-4 rounded-xl bg-fuchsia-950/30 border border-fuchsia-400/60 space-y-2">
+                <div className="text-[11px] font-bold text-fuchsia-300">現在装備中</div>
+                <div className="text-base font-black text-white flex items-center gap-2">
+                  <span>{eqAcc.name}</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-black/50 border border-fuchsia-400/50 text-fuchsia-200">
+                    {eqAcc.rarity === 'INFINITY' ? 'INF' : eqAcc.rarity}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-300">{eqAcc.description}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {formatAccessoryEffects(eqAcc.effects).map((t, i) => (
+                    <span key={i} className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-950 border border-fuchsia-400/40 text-amber-200">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-dashed border-slate-700 text-xs text-slate-400">
+                アクセサリー未装備です。工房の「アクセサリー」タブで作成するとここに表示されます。
+              </div>
+            )}
+
+            {ownedAcc.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400">
+                まだアクセサリーを所持していません。「工房 → アクセサリー」で作成しましょう！
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {ownedAcc.map(acc => {
+                  const isEq = eqAcc?.id === acc.id;
+                  return (
+                    <button
+                      type="button"
+                      key={acc.id}
+                      onClick={() => {
+                        sound.playClick();
+                        onUpdateHunter({ equippedAccessory: isEq ? null : acc });
+                        notify(isEq ? `「${acc.name}」を外しました。` : `「${acc.name}」を装備しました！`);
+                      }}
+                      className={`p-3.5 rounded-xl border text-left space-y-2 transition-colors ${
+                        isEq
+                          ? 'bg-fuchsia-950/40 border-fuchsia-400 ring-1 ring-fuchsia-400'
+                          : 'bg-slate-950 border-slate-800 hover:border-fuchsia-500/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-100 truncate">{acc.name}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-fuchsia-300 shrink-0">
+                          {acc.rarity === 'INFINITY' ? 'INF' : acc.rarity}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {formatAccessoryEffects(acc.effects).map((t, i) => (
+                          <span key={i} className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-200">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="text-[10px] font-bold text-right text-fuchsia-300">
+                        {isEq ? '✓ 装備中（タップで解除）' : 'タップして装備'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {activeTab === 'SYNTHESIS' && (
         <SynthesisView hunter={hunter} onUpdateHunter={onUpdateHunter} />
       )}
@@ -1501,6 +1618,47 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                 </div>
               </div>
             )}
+
+            {/* Separate Secret Aura Slot: 竜鬼神のオーラ */}
+            <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              hunter.hasDragonOniAura
+                ? hunter.dragonOniAuraEnabled !== false
+                  ? 'bg-gradient-to-r from-rose-950/60 via-slate-950 to-amber-950/40 border-rose-400/70'
+                  : 'bg-slate-950/70 border-slate-700'
+                : 'bg-slate-950/40 border-dashed border-slate-800'
+            }`}>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded bg-rose-950 border border-rose-400/60 text-rose-200">
+                    秘宝オーラ（固有スキル別枠）
+                  </span>
+                  <span className="text-sm font-black text-white">竜鬼神のオーラ</span>
+                </div>
+                <p className="text-[11px] text-slate-300">
+                  危険ダンジョン100F制覇報酬。固有スキル枠を消費せず、戦闘中に毎ターン攻撃力が15%ずつ累積上昇します。
+                </p>
+              </div>
+              {hunter.hasDragonOniAura ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    const nextEnabled = hunter.dragonOniAuraEnabled === false;
+                    onUpdateHunter({ dragonOniAuraEnabled: nextEnabled });
+                    notify(nextEnabled ? '秘宝「竜鬼神のオーラ」をONにしました。' : '秘宝「竜鬼神のオーラ」をOFFにしました。');
+                  }}
+                  className={`px-4 py-2 rounded-lg text-xs font-black shrink-0 border transition-colors ${
+                    hunter.dragonOniAuraEnabled !== false
+                      ? 'bg-rose-500 hover:bg-rose-400 text-white border-rose-300'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-600'
+                  }`}
+                >
+                  {hunter.dragonOniAuraEnabled !== false ? '発動中 (ON)' : '停止中 (OFF)'}
+                </button>
+              ) : (
+                <span className="text-[11px] font-bold text-slate-500 shrink-0">未解放（危険100F制覇）</span>
+              )}
+            </div>
 
             {/* Active Unique Skill Slot */}
             <div className={`p-4 rounded-xl border ${

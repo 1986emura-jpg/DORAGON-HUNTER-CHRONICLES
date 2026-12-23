@@ -112,6 +112,7 @@ function buildPartitions(hunter: HunterState): PartitionData[] {
     equippedWeapon: hunter.equippedWeapon,
     subWeapon: hunter.subWeapon ?? null,
     equippedArmor: hunter.equippedArmor,
+    equippedAccessory: hunter.equippedAccessory ?? null,
     equippedSkills: hunter.equippedSkills || [],
     equippedUniqueSkill: hunter.equippedUniqueSkill ?? null,
     tactic: hunter.tactic || 'BALANCED',
@@ -131,6 +132,8 @@ function buildPartitions(hunter: HunterState): PartitionData[] {
       dungeonNormalCleared: Boolean(hunter.dungeonNormalCleared),
       dungeonUraCleared: Boolean(hunter.dungeonUraCleared),
       dungeonDangerCleared: Boolean(hunter.dungeonDangerCleared),
+      hasDragonOniAura: Boolean(hunter.hasDragonOniAura),
+      dragonOniAuraEnabled: hunter.dragonOniAuraEnabled !== false,
       achievedRank1Power: Boolean(hunter.achievedRank1Power),
       achievedRank1Dungeon: Boolean(hunter.achievedRank1Dungeon),
       achievedRank1Pvp: Boolean(hunter.achievedRank1Pvp),
@@ -153,6 +156,7 @@ function buildPartitions(hunter: HunterState): PartitionData[] {
 
   const armorsPayload = sanitizeValue({
     items: hunter.ownedArmors || [],
+    accessories: hunter.ownedAccessories || [],
   }) as Record<string, unknown>;
 
   const skillsPayload = sanitizeValue({
@@ -479,6 +483,8 @@ export async function loadHunterFromFirestore(baseState: HunterState): Promise<H
     equippedWeapon: (core.equippedWeapon as HunterState['equippedWeapon']) || baseState.equippedWeapon,
     subWeapon: (core.subWeapon as HunterState['subWeapon']) ?? baseState.subWeapon,
     equippedArmor: (core.equippedArmor as HunterState['equippedArmor']) || baseState.equippedArmor,
+    equippedAccessory:
+      (core.equippedAccessory as HunterState['equippedAccessory']) ?? baseState.equippedAccessory ?? null,
     equippedSkills: Array.isArray(core.equippedSkills)
       ? (core.equippedSkills as HunterState['equippedSkills'])
       : baseState.equippedSkills,
@@ -525,6 +531,14 @@ export async function loadHunterFromFirestore(baseState: HunterState): Promise<H
       typeof flags.dungeonDangerCleared === 'boolean'
         ? flags.dungeonDangerCleared
         : baseState.dungeonDangerCleared,
+    hasDragonOniAura:
+      typeof flags.hasDragonOniAura === 'boolean'
+        ? flags.hasDragonOniAura
+        : baseState.hasDragonOniAura,
+    dragonOniAuraEnabled:
+      typeof flags.dragonOniAuraEnabled === 'boolean'
+        ? flags.dragonOniAuraEnabled
+        : baseState.dragonOniAuraEnabled,
     achievedRank1Power:
       typeof flags.achievedRank1Power === 'boolean'
         ? flags.achievedRank1Power
@@ -568,6 +582,9 @@ export async function loadHunterFromFirestore(baseState: HunterState): Promise<H
     ownedArmors: Array.isArray(byPart.armors?.items)
       ? (byPart.armors!.items as HunterState['ownedArmors'])
       : baseState.ownedArmors,
+    ownedAccessories: Array.isArray(byPart.armors?.accessories)
+      ? (byPart.armors!.accessories as HunterState['ownedAccessories'])
+      : baseState.ownedAccessories || [],
     ownedSkills: Array.isArray(byPart.skills?.items)
       ? (byPart.skills!.items as HunterState['ownedSkills'])
       : baseState.ownedSkills,

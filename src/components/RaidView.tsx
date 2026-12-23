@@ -59,7 +59,7 @@ export const RaidView: React.FC<RaidViewProps> = ({
   const [lastBossHit, setLastBossHit] = useState<number | null>(null);
   const [lastPlayerHit, setLastPlayerHit] = useState<number | null>(null);
   const [showHealMenu, setShowHealMenu] = useState<boolean>(false);
-  const [fullBattleMode, setFullBattleMode] = useState<boolean>(false);
+  const [fullBattleMode, setFullBattleMode] = useState<boolean>(true);
   const lastCycleRef = useRef<number | null>(null);
 
   const eff = getEffectiveHunterStats(hunter);
@@ -357,7 +357,7 @@ export const RaidView: React.FC<RaidViewProps> = ({
       }
     : null;
 
-  if (fullBattleMode && raidBattleMonster && raid) {
+  if (fullBattleMode && account && isActive && hunter.hp > 0 && raidBattleMonster && raid) {
     return (
       <BattleView
         key={`raid_full_${raid.cycleId}`}

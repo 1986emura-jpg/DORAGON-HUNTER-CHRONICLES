@@ -145,8 +145,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setBattleLogs(prev => [msg, ...prev.slice(0, 15)]);
   };
 
-  // INF rank unique skill passive effect checks
+  // INF rank unique skill passive effect checks + separate Dragon Oni Aura + Accessory effects
   const usk = hunter.equippedUniqueSkill;
+  const acc = hunter.equippedAccessory;
+  const accFx = acc?.effects;
+  const isDragonOniAuraActive = Boolean(hunter.hasDragonOniAura && hunter.dragonOniAuraEnabled !== false);
   const uskFx = usk?.specialEffect || (
     usk?.id?.startsWith('usk_201') ? 'REGEN_HP_15' :
     usk?.id?.startsWith('usk_202') ? 'STACK_ATK_15' :
@@ -158,8 +161,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     usk?.id?.startsWith('usk_208') ? 'CRIT_BOOST' :
     undefined
   );
+  const hasAtkStack15 = uskFx === 'STACK_ATK_15' || isDragonOniAuraActive;
+  const hasStatusImmune = uskFx === 'STATUS_IMMUNE' || Boolean(accFx?.statusImmune);
   const infStackTurns = Math.max(0, turn - 1);
-  const totalHunterAtkWithInf = uskFx === 'STACK_ATK_15'
+  const totalHunterAtkWithInf = hasAtkStack15
     ? Math.floor(totalHunterAtk * (1 + 0.15 * infStackTurns))
     : totalHunterAtk;
   const totalHunterDefWithInf = uskFx === 'STACK_DEF_15'
@@ -190,8 +195,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const hasHunterStatus = (t: ActiveStatus['type']) => activeHunterStatuses.some(s => s.type === t);
 
   const applyHunterStatus = (statusType: ReturnType<typeof applyStatusCondition>['type']) => {
-    if (uskFx === 'STATUS_IMMUNE') {
-      addLog(`✨【異常状態無効】固有スキル「${usk?.name}」の聖域が状態異常を防いだ！`);
+    if (hasStatusImmune) {
+      const source = accFx?.statusImmune ? `アクセサリー「${acc?.name}」` : `固有スキル「${usk?.name}」`;
+      addLog(`✨【異常状態無効】${source}が状態異常を防いだ！`);
       return;
     }
     const newStatus = applyStatusCondition(statusType);
@@ -204,8 +210,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   // Omega Chronicle inflicts EVERY debuff simultaneously in a single attack!
   const applyAllDebuffsToHunter = () => {
-    if (uskFx === 'STATUS_IMMUNE') {
-      addLog(`✨【異常状態無効】固有スキル「${usk?.name}」の聖域が終焉覇竜の全デバフを無効化した！`);
+    if (hasStatusImmune) {
+      const source = accFx?.statusImmune ? `アクセサリー「${acc?.name}」` : `固有スキル「${usk?.name}」`;
+      addLog(`✨【異常状態無効】${source}が終焉覇竜の全デバフを無効化した！`);
       return;
     }
     const allTypes: Array<ActiveStatus['type']> = ['POISON', 'PARALYSIS', 'BURN', 'TOXIC', 'CONFUSION'];
@@ -339,10 +346,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
       : totalHunterAtkWithInf;
     let baseDmg = effAtkNow + (isSkill ? Math.floor(skillPower * spellBoost) : 0);
     if (isCrit) baseDmg = Math.floor(baseDmg * (hidden.critDamage / 100));
-    // Stronger monster DEF impact in regular & dungeon battles
-    let totalDmg = Math.max(1, Math.floor(baseDmg - enemy.def * 0.65));
+    // Status-inflicting debuff skills bypass target DEF (防御貫通)
+    const isStatusDebuffPierce = Boolean(skill && (skill.inflictsStatus || skill.type === 'STATUS'));
+    let totalDmg = isStatusDebuffPierce
+      ? Math.max(1, Math.floor(baseDmg))
+      : Math.max(1, Math.floor(baseDmg - enemy.def * 0.65));
     if (uskFx === 'BOSS_DMG_100' && isBossEnemy) {
       totalDmg = Math.floor(totalDmg * 2);
+    }
+    if (accFx?.bossDmgPct && isBossEnemy) {
+      totalDmg = Math.floor(totalDmg * (1 + accFx.bossDmgPct / 100));
     }
 
     // Double action check (ニンジャ/魔人/大魔道士 etc.)
@@ -419,14 +432,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     pushEnemyPopup(
       `-${totalDmg.toLocaleString()}`,
-      isCrit ? 'text-amber-300' : 'text-white',
-      isCrit ? '会心！' : isDoubleAction ? '2回行動' : isSkill ? skillName : undefined,
+      isCrit ? 'text-amber-300' : isStatusDebuffPierce ? 'text-fuchsia-300' : 'text-white',
+      isStatusDebuffPierce ? '防御貫通' : isCrit ? '会心！' : isDoubleAction ? '2回行動' : isSkill ? skillName : undefined,
       isCrit
     );
     setLastEnemyDmg({
       amount: totalDmg,
       isCrit,
-      label: isCrit ? '会心の一撃' : isSkill ? skillName : '通常攻撃',
+      label: isStatusDebuffPierce ? `${skillName} (防御貫通)` : isCrit ? '会心の一撃' : isSkill ? skillName : '通常攻撃',
     });
 
     const atkLabel = isSkill ? `【${skillName}】` : `${hunter.name} の攻撃！`;
@@ -587,8 +600,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           enemyHp = Math.max(0, enemyHp - tickDmg);
           const meta = STATUS_META_MAP[enemy.status.type];
           reportRaidHit(tickDmg, `${meta.name}ダメージ`);
-          pushEnemyPopup(`-${tickDmg.toLocaleString()}`, 'text-purple-300', meta.name);
-          addLog(`${meta.icon}【${meta.name}ダメージ】${enemy.name} は状態異常により ${tickDmg} のダメージを受けた！`);
+          pushEnemyPopup(`-${tickDmg.toLocaleString()}`, 'text-purple-300', `${meta.name}・貫通`);
+          addLog(`${meta.icon}【${meta.name}ダメージ(防御貫通)】${enemy.name} は状態異常により ${tickDmg.toLocaleString()} のダメージを受けた！`);
         }
 
         // Confusion turn tick
@@ -624,9 +637,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (totalTickDmg > 0) {
           const nextHunterHp = Math.max(0, hunter.hp - totalTickDmg);
           onUpdateHunter({ hp: nextHunterHp });
-          pushHunterPopup(`-${totalTickDmg.toLocaleString()}`, 'text-purple-300', tickNames.join('・'));
-          setLastHunterDmg({ amount: totalTickDmg, label: tickNames.join('・') });
-          addLog(`☠️【状態異常ダメージ(${tickNames.join('・')})】${hunter.name} は合計 ${totalTickDmg.toLocaleString()} のダメージを受けた！`);
+          pushHunterPopup(`-${totalTickDmg.toLocaleString()}`, 'text-purple-300', `${tickNames.join('・')}・貫通`);
+          setLastHunterDmg({ amount: totalTickDmg, label: `${tickNames.join('・')} (防御貫通)` });
+          addLog(`☠️【状態異常ダメージ(${tickNames.join('・')}・防御貫通)】${hunter.name} は合計 ${totalTickDmg.toLocaleString()} のダメージを受けた！`);
 
           if (nextHunterHp <= 0) {
             addLog(`状態異常のダメージにより力尽きてしまった……`);
@@ -725,13 +738,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const effHunterDef = hunterDefDebuff
           ? Math.max(0, Math.floor(totalHunterDefWithInf * (1 - hunterDefDebuff.pct)))
           : totalHunterDefWithInf;
-        let rawEnemyDmg = Math.max(1, Math.floor(effectiveEnemyAtk * 1.2 - effHunterDef * 0.4));
+
+        // Pre-decide if enemy uses a status-inflicting debuff attack (defense-piercing!)
+        const statusSkill = enemy.skills.find(s => s.inflictsStatus);
+        const sealBlocked = enemySkillSealTurns > 0;
+        const willInflictStatus = Boolean(
+          !isOmegaChronicleBoss && statusSkill && statusSkill.inflictsStatus && !sealBlocked && Math.random() < 0.28
+        );
+
+        let rawEnemyDmg = willInflictStatus
+          ? Math.max(1, Math.floor(effectiveEnemyAtk * 1.2))
+          : Math.max(1, Math.floor(effectiveEnemyAtk * 1.2 - effHunterDef * 0.4));
 
         // Enemy status condition: Burn halves raw damage!
         rawEnemyDmg = applyStatusDamageModifier(rawEnemyDmg, enemy.status);
 
-        // Hidden stat: Damage Cut mitigation
-        rawEnemyDmg = Math.max(1, Math.floor(rawEnemyDmg * (1 - hidden.damageCut / 100)));
+        // Hidden stat: Damage Cut mitigation (status-inflicting debuff attacks bypass DEF & damageCut)
+        if (!willInflictStatus) {
+          rawEnemyDmg = Math.max(1, Math.floor(rawEnemyDmg * (1 - hidden.damageCut / 100)));
+        }
 
         // Hunter guarding reduces damage by half!
         if (isHunterGuarding) {
@@ -743,6 +768,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
         // Hidden stat: per-turn MP regen
         const nextMp = Math.min(hunter.maxMp, hunter.mp + hidden.mpRegen);
+        const totalRegenPct = (uskFx === 'REGEN_HP_15' ? 15 : 0) + (accFx?.regenHpPct || 0);
 
         if (evaded) {
           sound.playClick();
@@ -750,18 +776,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
           addLog(`${enemy.name} の攻撃を華麗に回避した！（回避率 ${hidden.evasion}%）`);
           onUpdateHunter({ mp: nextMp });
         } else {
-          // Omega Chronicle inflicts ALL debuffs every attack!
-          const statusSkill = enemy.skills.find(s => s.inflictsStatus);
-          const sealBlocked = enemySkillSealTurns > 0;
           if (isOmegaChronicleBoss) {
             sound.playMagic('thunder');
             applyAllDebuffsToHunter();
             pushHunterPopup(`-${rawEnemyDmg.toLocaleString()}`, 'text-fuchsia-300', '全デバフ攻撃');
             addLog(`💥 ${enemy.name} の終焉の連撃！ ${hunter.name} は ${rawEnemyDmg.toLocaleString()} のダメージ＆全デバフを受けた！`);
-          } else if (statusSkill && statusSkill.inflictsStatus && !sealBlocked && Math.random() < 0.28) {
+          } else if (willInflictStatus && statusSkill && statusSkill.inflictsStatus) {
             sound.playMagic('fire');
             applyHunterStatus(statusSkill.inflictsStatus);
-            pushHunterPopup(`-${rawEnemyDmg.toLocaleString()}`, 'text-rose-400', STATUS_META_MAP[statusSkill.inflictsStatus].name);
+            pushHunterPopup(`-${rawEnemyDmg.toLocaleString()}`, 'text-fuchsia-300', `${STATUS_META_MAP[statusSkill.inflictsStatus].name}・貫通`);
+            addLog(`☠️ ${enemy.name} の異常付与攻撃（防御貫通）！ ${hunter.name} は ${rawEnemyDmg.toLocaleString()} ダメージ！`);
           } else {
             sound.playMagic('fire');
             if (sealBlocked && statusSkill) {
@@ -782,14 +806,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           setLastHunterDmg({
             amount: rawEnemyDmg,
-            label: isHunterGuarding ? 'ガード軽減' : enemy.name,
+            label: isHunterGuarding ? 'ガード軽減' : willInflictStatus ? `${enemy.name} (防御貫通)` : enemy.name,
           });
           const newHunterHp = Math.max(0, hunter.hp - rawEnemyDmg);
-          if (newHunterHp > 0 && uskFx === 'REGEN_HP_15') {
-            const regenAmt = Math.max(1, Math.floor(hunter.maxHp * 0.15));
+          if (newHunterHp > 0 && totalRegenPct > 0) {
+            const regenAmt = Math.max(1, Math.floor(hunter.maxHp * (totalRegenPct / 100)));
             const healedHp = Math.min(hunter.maxHp, newHunterHp + regenAmt);
-            pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', '無限再生15%');
-            addLog(`💚【無限再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (15%) 回復した！`);
+            pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', `再生+${totalRegenPct}%`);
+            addLog(`💚【自動再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (${totalRegenPct}%) 回復した！`);
             onUpdateHunter({ hp: healedHp, mp: nextMp });
           } else {
             onUpdateHunter({ hp: newHunterHp, mp: nextMp });
@@ -800,17 +824,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
             setBattlePhase('GAMEOVER');
           }
         }
-        if (evaded && uskFx === 'REGEN_HP_15' && hunter.hp < hunter.maxHp) {
-          const regenAmt = Math.max(1, Math.floor(hunter.maxHp * 0.15));
-          pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', '無限再生15%');
-          addLog(`💚【無限再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (15%) 回復した！`);
+        if (evaded && totalRegenPct > 0 && hunter.hp < hunter.maxHp) {
+          const regenAmt = Math.max(1, Math.floor(hunter.maxHp * (totalRegenPct / 100)));
+          pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', `再生+${totalRegenPct}%`);
+          addLog(`💚【自動再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (${totalRegenPct}%) 回復した！`);
           onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + regenAmt), mp: nextMp });
         }
-        if (uskFx === 'STACK_ATK_15') {
-          addLog(`🔥【無限闘気】攻撃力がさらに15%上昇！（累積 +${(turn) * 15}%）`);
+        if (hasAtkStack15) {
+          const label = isDragonOniAuraActive && uskFx !== 'STACK_ATK_15' ? '竜鬼神のオーラ' : '無限闘気';
+          addLog(`🔥【${label}】攻撃力がさらに15%上昇！（累積 +${turn * 15}%）`);
         }
         if (uskFx === 'STACK_DEF_15') {
-          addLog(`🛡️【無限神壁】防御力がさらに15%上昇！（累積 +${(turn) * 15}%）`);
+          addLog(`🛡️【無限神壁】防御力がさらに15%上昇！（累積 +${turn * 15}%）`);
         }
 
         // Countdown ATK debuff & skill seal turns

@@ -467,22 +467,23 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
 
   const usk = hunter.equippedUniqueSkill;
   const food = hunter.foodHiddenBonus || {};
+  const accFx = hunter.equippedAccessory?.effects || {};
   const isCritBoostInf = usk?.specialEffect === 'CRIT_BOOST' || usk?.id?.startsWith('usk_208');
-  const isStatusImmuneInf = usk?.specialEffect === 'STATUS_IMMUNE' || usk?.id?.startsWith('usk_206');
+  const isStatusImmuneInf = Boolean(usk?.specialEffect === 'STATUS_IMMUNE' || usk?.id?.startsWith('usk_206') || accFx.statusImmune);
 
   return {
-    critRate: Math.min(98, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0) + (food.critRate || 0) + (isCritBoostInf ? 30 : 0)),
-    critDamage: 150 + (b.critDamage || 0) + hrScale * 2 + weaponTierBonus + (food.critDamage || 0),
-    evasion: Math.min(75, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3) + (food.evasion || 0)),
+    critRate: Math.min(98, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0) + (food.critRate || 0) + (accFx.critRate || 0) + (isCritBoostInf ? 30 : 0)),
+    critDamage: 150 + (b.critDamage || 0) + hrScale * 2 + weaponTierBonus + (food.critDamage || 0) + (accFx.critDamage || 0),
+    evasion: Math.min(75, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3) + (food.evasion || 0) + (accFx.evasion || 0)),
     spellPower: 100 + (b.spellPower || 0) + hrScale * 2 + ivMag + (food.spellPower || 0),
     healPower: 100 + (b.healPower || 0) + hrScale * 2 + ivMag + (food.healPower || 0),
-    statusInflict: Math.min(98, 10 + (b.statusInflict || 0) + Math.floor(hrScale * 1.5) + (food.statusInflict || 0)),
+    statusInflict: Math.min(98, 10 + (b.statusInflict || 0) + Math.floor(hrScale * 1.5) + (food.statusInflict || 0) + (accFx.statusInflict || 0)),
     statusResist: isStatusImmuneInf ? 100 : Math.min(95, 5 + (b.statusResist || 0) + hrScale + Math.floor(ivDef / 3) + (food.statusResist || 0)),
-    damageCut: Math.min(75, (b.damageCut || 0) + Math.floor(hrScale / 2) + (food.damageCut || 0)),
+    damageCut: Math.min(80, (b.damageCut || 0) + Math.floor(hrScale / 2) + (food.damageCut || 0) + (accFx.damageCut || 0)),
     counterRate: Math.min(70, (b.counterRate || 0) + Math.floor(ivDef / 4) + (food.counterRate || 0)),
     doubleAction: Math.min(65, (b.doubleAction || 0) + Math.floor(hrScale / 3) + (food.doubleAction || 0)),
-    mpRegen: 2 + (b.mpRegen || 0) + Math.floor(hrScale / 2) + (food.mpRegen || 0),
-    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0) + (food.dropLuck || 0),
+    mpRegen: 2 + (b.mpRegen || 0) + Math.floor(hrScale / 2) + (food.mpRegen || 0) + (accFx.regenMp || 0),
+    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0) + (food.dropLuck || 0) + (accFx.dropLuck || 0),
     gachaLuck: food.gachaLuck || 0,
     ivGrade,
     ivTotal,
@@ -492,19 +493,25 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
 export function getEffectiveHunterStats(hunter: HunterState) {
   const job = getJobById(hunter.currentJobId);
   const usk = hunter.equippedUniqueSkill;
+  const accFx = hunter.equippedAccessory?.effects || {};
   const subAtk = job.dualWield && hunter.subWeapon ? Math.floor(hunter.subWeapon.atk * 0.85) : 0;
   const subSpd = job.dualWield && hunter.subWeapon ? Math.floor(hunter.subWeapon.spd * 0.5) : 0;
   const rawAtk = hunter.baseAtk + hunter.equippedWeapon.atk + subAtk + (usk?.atkBonus || 0);
   const rawDef = hunter.baseDef + hunter.equippedArmor.def + (usk?.defBonus || 0);
   const rawSpd = hunter.baseSpd + hunter.equippedWeapon.spd + hunter.equippedArmor.spd + subSpd + (usk?.spdBonus || 0);
   const dmgMult = usk?.damageMult || 1;
+  const accAtkMult = 1 + (accFx.atkPct || 0) / 100;
+  const accDefMult = 1 + (accFx.defPct || 0) / 100;
+  const accSpdMult = 1 + (accFx.spdPct || 0) / 100;
+  const accHpMult = 1 + (accFx.hpPct || 0) / 100;
+  const accMpMult = 1 + (accFx.mpPct || 0) / 100;
 
   return {
-    atk: Math.max(1, Math.floor(rawAtk * job.statMult.atk * dmgMult)),
-    def: Math.max(1, Math.floor(rawDef * job.statMult.def)),
-    spd: Math.max(1, Math.floor(rawSpd * job.statMult.spd)),
-    maxHp: Math.max(10, Math.floor((hunter.maxHp + (usk?.hpBonus || 0)) * job.statMult.hp)),
-    maxMp: Math.max(5, Math.floor(hunter.maxMp * job.statMult.mp)),
+    atk: Math.max(1, Math.floor(rawAtk * job.statMult.atk * dmgMult * accAtkMult)),
+    def: Math.max(1, Math.floor(rawDef * job.statMult.def * accDefMult)),
+    spd: Math.max(1, Math.floor(rawSpd * job.statMult.spd * accSpdMult)),
+    maxHp: Math.max(10, Math.floor((hunter.maxHp + (usk?.hpBonus || 0)) * job.statMult.hp * accHpMult)),
+    maxMp: Math.max(5, Math.floor(hunter.maxMp * job.statMult.mp * accMpMult)),
     job,
     subAtk,
     hidden: calculateHiddenStats(hunter),
