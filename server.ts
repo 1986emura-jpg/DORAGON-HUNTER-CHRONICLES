@@ -3885,22 +3885,53 @@ function handleRtAction(
 
 // ==================== WEBSOCKET ====================
 
+function getLiveOnlineCount(): number {
+  let count = 0;
+  for (const ws of connectedClients) {
+    if (ws.readyState === WebSocket.OPEN) count++;
+    else connectedClients.delete(ws);
+  }
+  return count;
+}
+
+setInterval(() => {
+  const before = connectedClients.size;
+  for (const ws of connectedClients) {
+    const alive = (ws as WebSocket & { isAlive?: boolean }).isAlive;
+    if (alive === false || ws.readyState !== WebSocket.OPEN) {
+      connectedClients.delete(ws);
+      try { ws.terminate(); } catch { /* ignore */ }
+      continue;
+    }
+    (ws as WebSocket & { isAlive?: boolean }).isAlive = false;
+    try { ws.ping(); } catch { connectedClients.delete(ws); }
+  }
+  if (connectedClients.size !== before) {
+    broadcast({ type: 'ONLINE_COUNT', payload: { onlineCount: getLiveOnlineCount() } });
+  }
+}, 10_000);
+
 wss.on('connection', (ws: WebSocket) => {
+  (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
+  ws.on('pong', () => {
+    (ws as WebSocket & { isAlive?: boolean }).isAlive = true;
+  });
   connectedClients.add(ws);
 
   ws.send(JSON.stringify({
     type: 'INIT_STATE',
     payload: {
-      onlineCount: connectedClients.size,
+      onlineCount: getLiveOnlineCount(),
       messages: store.messages,
       listings: store.market.map(publicListing),
       ranking: buildTop50Ranking(),
+      raid: buildWorldRaidPayload(),
     },
   }));
 
   broadcast({
     type: 'ONLINE_COUNT',
-    payload: { onlineCount: connectedClients.size },
+    payload: { onlineCount: getLiveOnlineCount() },
   });
 
   ws.on('message', (raw: Buffer | string) => {
@@ -4187,7 +4218,7 @@ wss.on('connection', (ws: WebSocket) => {
     }
     broadcast({
       type: 'ONLINE_COUNT',
-      payload: { onlineCount: connectedClients.size },
+      payload: { onlineCount: getLiveOnlineCount() },
     });
   });
 });

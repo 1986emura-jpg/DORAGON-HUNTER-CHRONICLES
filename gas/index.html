@@ -64,6 +64,10 @@
     this.onerror = null;
 
     var authToken = "";
+    var clientId = "c_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+    function onLeave() { try { callGas("GET", "/api/presence?cid=" + encodeURIComponent(clientId) + "&leave=1", null, ""); } catch (_) {} }
+    window.addEventListener("pagehide", onLeave);
+    window.addEventListener("beforeunload", onLeave);
     var stateInFlight = false;
     var chatInFlight = false;
     var rtInFlight = false;
@@ -118,13 +122,14 @@
       if (closed) return;
       if (document.hidden || stateInFlight) { scheduleStatePoll(); return; }
       stateInFlight = true;
-      callGas("GET", "/api/state", null, "").then(function(res) {
+      callGas("GET", "/api/state?cid=" + encodeURIComponent(clientId), null, "").then(function(res) {
         if (res && res.status === 200 && res.body) {
           if (Array.isArray(res.body.messages)) {
             res.body.messages.forEach(function(m){ if (m && m.timestamp > lastChatTs) lastChatTs = m.timestamp; });
           }
           emit("INIT_STATE", res.body);
           if (res.body.raid) emit("RAID_UPDATE", res.body.raid);
+          if (typeof res.body.onlineCount === "number") emit("ONLINE_COUNT", { onlineCount: res.body.onlineCount });
         }
       }).finally(function() {
         stateInFlight = false;
@@ -142,10 +147,11 @@
       if (closed) return;
       if (document.hidden || chatInFlight) { scheduleChatPoll(); return; }
       chatInFlight = true;
-      var qs = "/api/chat/poll?since=" + encodeURIComponent(String(Math.max(0, lastChatTs - 2000))) + "&ver=" + encodeURIComponent(String(lastChatVer));
+      var qs = "/api/chat/poll?cid=" + encodeURIComponent(clientId) + "&since=" + encodeURIComponent(String(Math.max(0, lastChatTs - 2000))) + "&ver=" + encodeURIComponent(String(lastChatVer));
       callGas("GET", qs, null, "").then(function(res) {
         if (res && res.status === 200 && res.body) {
           if (res.body.ver) lastChatVer = Number(res.body.ver) || lastChatVer;
+          if (typeof res.body.onlineCount === "number") emit("ONLINE_COUNT", { onlineCount: res.body.onlineCount });
           if (!res.body.unchanged && Array.isArray(res.body.messages)) {
             res.body.messages.forEach(function(m) {
               if (!m || !m.id) return;
@@ -237,6 +243,9 @@
       if (stateTimer) clearTimeout(stateTimer);
       if (chatTimer) clearTimeout(chatTimer);
       if (rtTimer) clearTimeout(rtTimer);
+      onLeave();
+      window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("beforeunload", onLeave);
       if (self.onclose) self.onclose({});
     };
 
@@ -37303,16 +37312,32 @@ var RankingView = ({ hunter, account, sessionToken, ranking, friendsState, onRef
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0",
 										children: [
-											(entry.equippedTitleName || entry.equippedTitleId) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-amber-950/70 border border-[#d4af57]/55 text-[#f5df9e] truncate max-w-[210px]",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "material-symbols-outlined text-[11px] leading-none",
-													children: "military_tech"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "truncate",
-													children: entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name
-												})]
-											}),
+											(entry.equippedTitleName || entry.equippedTitleId) && (() => {
+												const tDef = getTitleById(entry.equippedTitleId);
+												const tName = entry.equippedTitleName || tDef?.name || "";
+												const r = tDef?.rarity || "COMMON";
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: `inline-flex items-center gap-1 text-[10px] font-black tracking-wide px-2 py-0.5 mb-1 rounded-md border truncate max-w-[240px] ${r === "MYTHIC" ? "bg-gradient-to-r from-[#3a0a28] via-[#260d18] to-[#3f2a06] border-[#ffd86b] text-[#fff3bd] shadow-[0_0_12px_rgba(255,216,107,0.45)]" : r === "LEGEND" ? "bg-gradient-to-r from-[#361306] via-[#221208] to-[#3d2807] border-[#f0be59] text-[#ffe8a3] shadow-[0_0_10px_rgba(240,190,89,0.32)]" : r === "EPIC" ? "bg-gradient-to-r from-[#24103e] via-[#170e2b] to-[#35114a] border-[#c084fc] text-[#f3e8ff] shadow-[0_0_9px_rgba(192,132,252,0.28)]" : r === "RARE" ? "bg-gradient-to-r from-[#0b233a] via-[#091726] to-[#0a2f42] border-[#67e8f9] text-[#cffafe] shadow-[0_0_7px_rgba(103,232,249,0.22)]" : "bg-gradient-to-r from-[#1f1b14] via-[#14120e] to-[#262015] border-[#c9a44c]/70 text-[#f3e1ae]"}`,
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "text-[8px] opacity-80 shrink-0",
+															children: "◆"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "material-symbols-outlined text-[12px] leading-none shrink-0",
+															children: tDef?.iconSymbol || "military_tech"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "truncate font-serif",
+															children: tName
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "text-[8px] opacity-80 shrink-0",
+															children: "◆"
+														})
+													]
+												});
+											})(),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 												className: "font-black text-sm text-stone-100 truncate",
 												children: entry.name
@@ -37388,16 +37413,32 @@ var RankingView = ({ hunter, account, sessionToken, ranking, friendsState, onRef
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0",
 										children: [
-											(entry.equippedTitleName || entry.equippedTitleId) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-rose-950/70 border border-rose-400/50 text-rose-200 truncate max-w-[210px]",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "material-symbols-outlined text-[11px] leading-none",
-													children: "military_tech"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "truncate",
-													children: entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name
-												})]
-											}),
+											(entry.equippedTitleName || entry.equippedTitleId) && (() => {
+												const tDef = getTitleById(entry.equippedTitleId);
+												const tName = entry.equippedTitleName || tDef?.name || "";
+												const r = tDef?.rarity || "COMMON";
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: `inline-flex items-center gap-1 text-[10px] font-black tracking-wide px-2 py-0.5 mb-1 rounded-md border truncate max-w-[240px] ${r === "MYTHIC" ? "bg-gradient-to-r from-[#3a0a28] via-[#260d18] to-[#3f2a06] border-[#ffd86b] text-[#fff3bd] shadow-[0_0_12px_rgba(255,216,107,0.45)]" : r === "LEGEND" ? "bg-gradient-to-r from-[#361306] via-[#221208] to-[#3d2807] border-[#f0be59] text-[#ffe8a3] shadow-[0_0_10px_rgba(240,190,89,0.32)]" : r === "EPIC" ? "bg-gradient-to-r from-[#24103e] via-[#170e2b] to-[#35114a] border-[#c084fc] text-[#f3e8ff] shadow-[0_0_9px_rgba(192,132,252,0.28)]" : r === "RARE" ? "bg-gradient-to-r from-[#0b233a] via-[#091726] to-[#0a2f42] border-[#67e8f9] text-[#cffafe] shadow-[0_0_7px_rgba(103,232,249,0.22)]" : "bg-gradient-to-r from-[#2b0e18] via-[#190a10] to-[#33131f] border-rose-400/70 text-rose-100"}`,
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "text-[8px] opacity-80 shrink-0",
+															children: "◆"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "material-symbols-outlined text-[12px] leading-none shrink-0",
+															children: tDef?.iconSymbol || "military_tech"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "truncate font-serif",
+															children: tName
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "text-[8px] opacity-80 shrink-0",
+															children: "◆"
+														})
+													]
+												});
+											})(),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 												className: "font-black text-sm text-stone-100 truncate",
 												children: entry.name
@@ -37468,16 +37509,32 @@ var RankingView = ({ hunter, account, sessionToken, ranking, friendsState, onRef
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0",
 										children: [
-											(entry.equippedTitleName || entry.equippedTitleId) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-fuchsia-950/70 border border-fuchsia-400/50 text-fuchsia-200 truncate max-w-[210px]",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "material-symbols-outlined text-[11px] leading-none",
-													children: "military_tech"
-												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "truncate",
-													children: entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name
-												})]
-											}),
+											(entry.equippedTitleName || entry.equippedTitleId) && (() => {
+												const tDef = getTitleById(entry.equippedTitleId);
+												const tName = entry.equippedTitleName || tDef?.name || "";
+												const r = tDef?.rarity || "COMMON";
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: `inline-flex items-center gap-1 text-[10px] font-black tracking-wide px-2 py-0.5 mb-1 rounded-md border truncate max-w-[240px] ${r === "MYTHIC" ? "bg-gradient-to-r from-[#3a0a28] via-[#260d18] to-[#3f2a06] border-[#ffd86b] text-[#fff3bd] shadow-[0_0_12px_rgba(255,216,107,0.45)]" : r === "LEGEND" ? "bg-gradient-to-r from-[#361306] via-[#221208] to-[#3d2807] border-[#f0be59] text-[#ffe8a3] shadow-[0_0_10px_rgba(240,190,89,0.32)]" : r === "EPIC" ? "bg-gradient-to-r from-[#24103e] via-[#170e2b] to-[#35114a] border-[#c084fc] text-[#f3e8ff] shadow-[0_0_9px_rgba(192,132,252,0.28)]" : r === "RARE" ? "bg-gradient-to-r from-[#0b233a] via-[#091726] to-[#0a2f42] border-[#67e8f9] text-[#cffafe] shadow-[0_0_7px_rgba(103,232,249,0.22)]" : "bg-gradient-to-r from-[#250f36] via-[#160b21] to-[#2f123e] border-fuchsia-400/70 text-fuchsia-100"}`,
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "text-[8px] opacity-80 shrink-0",
+															children: "◆"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "material-symbols-outlined text-[12px] leading-none shrink-0",
+															children: tDef?.iconSymbol || "military_tech"
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "truncate font-serif",
+															children: tName
+														}),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "text-[8px] opacity-80 shrink-0",
+															children: "◆"
+														})
+													]
+												});
+											})(),
 											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 												className: "font-black text-sm text-stone-100 truncate",
 												children: entry.name
@@ -87679,6 +87736,7 @@ function App() {
     --color-purple-800: oklch(43.8% .218 303.724);
     --color-purple-900: oklch(38.1% .176 304.987);
     --color-purple-950: oklch(29.1% .149 302.717);
+    --color-fuchsia-100: oklch(95.2% .037 318.852);
     --color-fuchsia-200: oklch(90.3% .076 319.62);
     --color-fuchsia-300: oklch(83.3% .145 321.434);
     --color-fuchsia-400: oklch(74% .238 322.16);
@@ -88854,6 +88912,10 @@ function App() {
     max-width: 210px;
   }
 
+  .max-w-\[240px\] {
+    max-width: 240px;
+  }
+
   .max-w-\[270px\] {
     max-width: 270px;
   }
@@ -89384,6 +89446,10 @@ function App() {
     border-style: dashed;
   }
 
+  .border-\[\#67e8f9\] {
+    border-color: #67e8f9;
+  }
+
   .border-\[\#b57a49\]\/60 {
     border-color: oklab(63.0019% .0501561 .0846019 / .6);
   }
@@ -89430,6 +89496,14 @@ function App() {
 
   .border-\[\#c9a44c\]\/65 {
     border-color: oklab(73.5072% .00720927 .114582 / .65);
+  }
+
+  .border-\[\#c9a44c\]\/70 {
+    border-color: oklab(73.5072% .00720927 .114582 / .7);
+  }
+
+  .border-\[\#c084fc\] {
+    border-color: #c084fc;
   }
 
   .border-\[\#c88652\]\/50 {
@@ -89484,6 +89558,10 @@ function App() {
     border-color: #e6cb82;
   }
 
+  .border-\[\#f0be59\] {
+    border-color: #f0be59;
+  }
+
   .border-\[\#f4dfb0\] {
     border-color: #f4dfb0;
   }
@@ -89518,6 +89596,10 @@ function App() {
 
   .border-\[\#fbf0cc\]\/80 {
     border-color: oklab(95.467% -.00253463 .04827 / .8);
+  }
+
+  .border-\[\#ffd86b\] {
+    border-color: #ffd86b;
   }
 
   .border-\[\#fff2c6\]\/80 {
@@ -89657,16 +89739,6 @@ function App() {
   @supports (color: color-mix(in lab, red, red)) {
     .border-amber-500\/40 {
       border-color: color-mix(in oklab, var(--color-amber-500) 40%, transparent);
-    }
-  }
-
-  .border-amber-500\/45 {
-    border-color: #f99c0073;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .border-amber-500\/45 {
-      border-color: color-mix(in oklab, var(--color-amber-500) 45%, transparent);
     }
   }
 
@@ -91558,10 +91630,6 @@ function App() {
     background-color: #12160f;
   }
 
-  .bg-\[\#14110b\] {
-    background-color: #14110b;
-  }
-
   .bg-\[\#14161a\] {
     background-color: #14161a;
   }
@@ -93230,6 +93298,11 @@ function App() {
     background-image: radial-gradient(#c9a44c1f 0%, #080706a6 72%);
   }
 
+  .from-\[\#0b233a\] {
+    --tw-gradient-from: #0b233a;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .from-\[\#0e0a0c\] {
     --tw-gradient-from: #0e0a0c;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -93250,6 +93323,11 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .from-\[\#1f1b14\] {
+    --tw-gradient-from: #1f1b14;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .from-\[\#1f160d\] {
     --tw-gradient-from: #1f160d;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -93257,6 +93335,11 @@ function App() {
 
   .from-\[\#2a0710\] {
     --tw-gradient-from: #2a0710;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .from-\[\#2b0e18\] {
+    --tw-gradient-from: #2b0e18;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -93285,6 +93368,11 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .from-\[\#3a0a28\] {
+    --tw-gradient-from: #3a0a28;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .from-\[\#3a070c\] {
     --tw-gradient-from: #3a070c;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -93292,6 +93380,11 @@ function App() {
 
   .from-\[\#241b0c\] {
     --tw-gradient-from: #241b0c;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .from-\[\#250f36\] {
+    --tw-gradient-from: #250f36;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -93307,6 +93400,11 @@ function App() {
 
   .from-\[\#23190d\] {
     --tw-gradient-from: #23190d;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .from-\[\#24103e\] {
+    --tw-gradient-from: #24103e;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -93332,6 +93430,11 @@ function App() {
 
   .from-\[\#340712\] {
     --tw-gradient-from: #340712;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .from-\[\#361306\] {
+    --tw-gradient-from: #361306;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -94340,8 +94443,38 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
 
+  .via-\[\#160b21\] {
+    --tw-gradient-via: #160b21;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#170e2b\] {
+    --tw-gradient-via: #170e2b;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#190a10\] {
+    --tw-gradient-via: #190a10;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#260d18\] {
+    --tw-gradient-via: #260d18;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
   .via-\[\#12041c\] {
     --tw-gradient-via: #12041c;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#14120e\] {
+    --tw-gradient-via: #14120e;
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
@@ -94354,6 +94487,12 @@ function App() {
 
   .via-\[\#080706\]\/55 {
     --tw-gradient-via: oklab(12.9534% .00121512 .00330848 / .55);
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#091726\] {
+    --tw-gradient-via: #091726;
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
@@ -94372,6 +94511,12 @@ function App() {
 
   .via-\[\#170309\] {
     --tw-gradient-via: #170309;
+    --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+    --tw-gradient-stops: var(--tw-gradient-via-stops);
+  }
+
+  .via-\[\#221208\] {
+    --tw-gradient-via: #221208;
     --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
     --tw-gradient-stops: var(--tw-gradient-via-stops);
   }
@@ -94873,6 +95018,11 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .to-\[\#0a2f42\] {
+    --tw-gradient-to: #0a2f42;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .to-\[\#0a0410\] {
     --tw-gradient-to: #0a0410;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -94913,6 +95063,21 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .to-\[\#2f123e\] {
+    --tw-gradient-to: #2f123e;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .to-\[\#3d2807\] {
+    --tw-gradient-to: #3d2807;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .to-\[\#3f2a06\] {
+    --tw-gradient-to: #3f2a06;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .to-\[\#7c4c26\] {
     --tw-gradient-to: #7c4c26;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -94943,6 +95108,16 @@ function App() {
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
+  .to-\[\#33131f\] {
+    --tw-gradient-to: #33131f;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .to-\[\#35114a\] {
+    --tw-gradient-to: #35114a;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
   .to-\[\#050305\] {
     --tw-gradient-to: #050305;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
@@ -94960,6 +95135,11 @@ function App() {
 
   .to-\[\#130616\] {
     --tw-gradient-to: #130616;
+    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
+  }
+
+  .to-\[\#262015\] {
+    --tw-gradient-to: #262015;
     --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
   }
 
@@ -95801,6 +95981,10 @@ function App() {
     line-height: var(--tw-leading, var(--text-xs--line-height));
   }
 
+  .text-\[8px\] {
+    font-size: 8px;
+  }
+
   .text-\[9px\] {
     font-size: 9px;
   }
@@ -95811,6 +95995,10 @@ function App() {
 
   .text-\[11px\] {
     font-size: 11px;
+  }
+
+  .text-\[12px\] {
+    font-size: 12px;
   }
 
   .text-\[14px\] {
@@ -96002,6 +96190,10 @@ function App() {
     color: oklab(73.5072% .00720927 .114582 / .8);
   }
 
+  .text-\[\#cffafe\] {
+    color: #cffafe;
+  }
+
   .text-\[\#d4af57\] {
     color: #d4af57;
   }
@@ -96086,6 +96278,10 @@ function App() {
     color: #f3e4b8;
   }
 
+  .text-\[\#f3e8ff\] {
+    color: #f3e8ff;
+  }
+
   .text-\[\#f4e4b5\] {
     color: #f4e4b5;
   }
@@ -96124,6 +96320,14 @@ function App() {
 
   .text-\[\#f8ecc4\] {
     color: #f8ecc4;
+  }
+
+  .text-\[\#ffe8a3\] {
+    color: #ffe8a3;
+  }
+
+  .text-\[\#fff3bd\] {
+    color: #fff3bd;
   }
 
   .text-\[\#fff3d1\] {
@@ -96290,6 +96494,10 @@ function App() {
 
   .text-emerald-500 {
     color: var(--color-emerald-500);
+  }
+
+  .text-fuchsia-100 {
+    color: var(--color-fuchsia-100);
   }
 
   .text-fuchsia-200 {
@@ -96603,6 +96811,26 @@ function App() {
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
 
+  .shadow-\[0_0_7px_rgba\(103\,232\,249\,0\.22\)\] {
+    --tw-shadow: 0 0 7px var(--tw-shadow-color, #67e8f938);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+
+  .shadow-\[0_0_9px_rgba\(192\,132\,252\,0\.28\)\] {
+    --tw-shadow: 0 0 9px var(--tw-shadow-color, #c084fc47);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+
+  .shadow-\[0_0_10px_rgba\(240\,190\,89\,0\.32\)\] {
+    --tw-shadow: 0 0 10px var(--tw-shadow-color, #f0be5952);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+
+  .shadow-\[0_0_12px_rgba\(255\,216\,107\,0\.45\)\] {
+    --tw-shadow: 0 0 12px var(--tw-shadow-color, #ffd86b73);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+
   .shadow-\[0_0_18px_rgba\(34\,211\,238\,0\.45\)\] {
     --tw-shadow: 0 0 18px var(--tw-shadow-color, #22d3ee73);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -96818,6 +97046,16 @@ function App() {
     }
   }
 
+  .shadow-emerald-500 {
+    --tw-shadow-color: oklch(69.6% .17 162.48);
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .shadow-emerald-500 {
+      --tw-shadow-color: color-mix(in oklab, var(--color-emerald-500) var(--tw-shadow-alpha), transparent);
+    }
+  }
+
   .shadow-emerald-500\/40 {
     --tw-shadow-color: #00bb7f66;
   }
@@ -96905,6 +97143,16 @@ function App() {
   @supports (color: color-mix(in lab, red, red)) {
     .shadow-red-500\/30 {
       --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-red-500) 30%, transparent) var(--tw-shadow-alpha), transparent);
+    }
+  }
+
+  .shadow-red-950 {
+    --tw-shadow-color: oklch(25.8% .092 26.042);
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .shadow-red-950 {
+      --tw-shadow-color: color-mix(in oklab, var(--color-red-950) var(--tw-shadow-alpha), transparent);
     }
   }
 
@@ -97005,6 +97253,16 @@ function App() {
   @supports (color: color-mix(in lab, red, red)) {
     .shadow-rose-950\/60 {
       --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-rose-950) 60%, transparent) var(--tw-shadow-alpha), transparent);
+    }
+  }
+
+  .shadow-sky-500 {
+    --tw-shadow-color: oklch(68.5% .169 237.323);
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .shadow-sky-500 {
+      --tw-shadow-color: color-mix(in oklab, var(--color-sky-500) var(--tw-shadow-alpha), transparent);
     }
   }
 

@@ -247,14 +247,19 @@ function gasApi(method, path, body, authHeader) {
 
     // ---------- 初期一括同期（CacheServiceでシート読込を大幅削減） ----------
     if (m === 'GET' && cleanPath === '/api/state') {
+      const liveOnline = touchGasOnlinePresence_(query.cid, query.leave === '1');
       const cache = CacheService.getScriptCache();
       try {
         const cached = cache.get('dhc_state_v2');
-        if (cached) return ok_(JSON.parse(cached));
+        if (cached) {
+          const parsedCached = JSON.parse(cached);
+          parsedCached.onlineCount = liveOnline;
+          return ok_(parsedCached);
+        }
       } catch (_) {}
       const accountsMap = readAccountsMap_();
       const statePayload = {
-        onlineCount: Math.max(1, countActiveSessions_(), countRtLobbyOnline_()),
+        onlineCount: liveOnline,
         messages: getChatBufferFast_().messages.slice(-80),
         listings: readMarketListings_().map(publicListing_),
         ranking: buildTop50Ranking_(accountsMap),
@@ -267,6 +272,13 @@ function gasApi(method, path, body, authHeader) {
       return ok_(statePayload);
     }
 
+    // ---------- リアルタイム在席ハートビート ----------
+    if ((m === 'GET' || m === 'POST') && cleanPath === '/api/presence') {
+      const cid = query.cid || payload.cid || '';
+      const leaving = query.leave === '1' || Boolean(payload.leave);
+      return ok_({ onlineCount: touchGasOnlinePresence_(cid, leaving) });
+    }
+
     // ---------- 軽量リアルタイムPvP（CacheService中心・ターンごとのシート書込ゼロ） ----------
     if (m === 'GET' && cleanPath === '/api/rtpvp/poll') {
       return ok_(handleRtPvpPoll_(token));
@@ -277,16 +289,17 @@ function gasApi(method, path, body, authHeader) {
 
     // ---------- 超高速チャット差分ポーリング（CacheServiceのみ・シート読込ゼロ） ----------
     if (m === 'GET' && cleanPath === '/api/chat/poll') {
+      const liveOnline = touchGasOnlinePresence_(query.cid, false);
       const qSince = Number(query.since || 0);
       const qVer = Number(query.ver || 0);
       const buf = getChatBufferFast_();
       if (qVer > 0 && qVer === buf.ver) {
-        return ok_({ unchanged: true, ver: buf.ver });
+        return ok_({ unchanged: true, ver: buf.ver, onlineCount: liveOnline });
       }
       const list = qSince > 0
         ? buf.messages.filter(function (msg) { return (Number(msg.timestamp) || 0) >= qSince; }).slice(-50)
         : buf.messages.slice(-80);
-      return ok_({ unchanged: false, ver: buf.ver, messages: list });
+      return ok_({ unchanged: false, ver: buf.ver, messages: list, onlineCount: liveOnline });
     }
 
     // ---------- チャット送信（高速キャッシュ即時反映＋シート追記） ----------
@@ -3062,4 +3075,115 @@ function buildGasWorldRaidPayload_(viewerKey) {
     lastRoundWinner: record.lastRoundWinner || null,
   };
 }
+
+// ==================== リアルタイムオンライン人数計測（CacheService在席ハートビート） ====================
+
+const GAS_PRESENCE_CACHE_KEY = 'dhc_online_presence_v1';
+const GAS_PRESENCE_TTL_MS = 15000;
+
+function touchGasOnlinePresence_(clientId, isLeaving) {
+  const now = Date.now();
+  const cache = CacheService.getScriptCache();
+  let map = {};
+  try {
+    const raw = cache.get(GAS_PRESENCE_CACHE_KEY);
+    if (raw) map = JSON.parse(raw) || {};
+  } catch (_) {
+    map = {};
+  }
+
+  const next = {};
+  Object.keys(map).forEach(function (k) {
+    if (now - (Number(map[k]) || 0) <= GAS_PRESENCE_TTL_MS) {
+      next[k] = map[k];
+    }
+  });
+
+  const cid = String(clientId || '').trim().slice(0, 64);
+  if (cid) {
+    if (isLeaving) {
+      delete next[cid];
+    } else {
+      next[cid] = now;
+    }
+  }
+
+  try {
+    cache.put(GAS_PRESENCE_CACHE_KEY, JSON.stringify(next), 60);
+  } catch (_) {}
+
+  const count = Object.keys(next).length;
+  return isLeaving ? count : Math.max(1, count);
+}
+
+// ==================== 管理者用: 全アカウントの防具Lv10超過をLv10へ修正 ====================
+
+function clampSingleArmorTo10_(armor) {
+  if (!armor || typeof armor !== 'object') return false;
+  let changed = false;
+  const lv = Math.floor(Number(armor.level) || 1);
+  if (lv > 10) {
+    let def = Number(armor.def) || 1;
+    for (let cur = lv; cur > 10; cur--) {
+      def = Math.max(1, Math.min(def - 3, Math.round(def / 1.1)));
+    }
+    armor.level = 10;
+    armor.maxLevel = 10;
+    armor.def = def;
+    changed = true;
+  } else if (Number(armor.maxLevel) > 10) {
+    armor.maxLevel = 10;
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * GASエディタから直接実行可能:
+ * 防具レベルが10を超えている全プレイヤーの防具（装備中・所持・オトモ装備）をLv.10へ統一し、DEFも相当値に調整します。
+ */
+function clampAllArmorLevelsTo10() {
+  const accountsMap = readAccountsMap_();
+  const keys = Object.keys(accountsMap);
+  let updatedAccounts = 0;
+  let updatedArmors = 0;
+
+  keys.forEach(function (nameKey) {
+    const state = readHunterState_(nameKey);
+    if (!state || typeof state !== 'object') return;
+    let accountChanged = false;
+
+    if (clampSingleArmorTo10_(state.equippedArmor)) {
+      accountChanged = true;
+      updatedArmors++;
+    }
+    if (Array.isArray(state.ownedArmors)) {
+      state.ownedArmors.forEach(function (armor) {
+        if (clampSingleArmorTo10_(armor)) {
+          accountChanged = true;
+          updatedArmors++;
+        }
+      });
+    }
+    if (Array.isArray(state.recruitedMonsters)) {
+      state.recruitedMonsters.forEach(function (mon) {
+        if (mon && mon.equippedArmor && clampSingleArmorTo10_(mon.equippedArmor)) {
+          accountChanged = true;
+          updatedArmors++;
+        }
+      });
+    }
+
+    if (accountChanged) {
+      writeHunterState_(nameKey, state);
+      updatedAccounts++;
+    }
+  });
+
+  try { CacheService.getScriptCache().remove('dhc_state_v2'); } catch (_) {}
+  const msg = '防具Lv10上限調整完了: 対象アカウント ' + updatedAccounts + '件 / 修正防具 ' + updatedArmors + '個（全' + keys.length + 'アカウント確認）';
+  Logger.log(msg);
+  return msg;
+}
+
 

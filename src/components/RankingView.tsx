@@ -693,12 +693,29 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <>
                             <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
                             <div className="min-w-0">
-                              {(entry.equippedTitleName || entry.equippedTitleId) && (
-                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-amber-950/70 border border-[#d4af57]/55 text-[#f5df9e] truncate max-w-[210px]">
-                                  <span className="material-symbols-outlined text-[11px] leading-none">military_tech</span>
-                                  <span className="truncate">{entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name}</span>
-                                </div>
-                              )}
+                              {(entry.equippedTitleName || entry.equippedTitleId) && (() => {
+                                const tDef = getTitleById(entry.equippedTitleId);
+                                const tName = entry.equippedTitleName || tDef?.name || '';
+                                const r = tDef?.rarity || 'COMMON';
+                                const cls =
+                                  r === 'MYTHIC'
+                                    ? 'bg-gradient-to-r from-[#3a0a28] via-[#260d18] to-[#3f2a06] border-[#ffd86b] text-[#fff3bd] shadow-[0_0_12px_rgba(255,216,107,0.45)]'
+                                    : r === 'LEGEND'
+                                    ? 'bg-gradient-to-r from-[#361306] via-[#221208] to-[#3d2807] border-[#f0be59] text-[#ffe8a3] shadow-[0_0_10px_rgba(240,190,89,0.32)]'
+                                    : r === 'EPIC'
+                                    ? 'bg-gradient-to-r from-[#24103e] via-[#170e2b] to-[#35114a] border-[#c084fc] text-[#f3e8ff] shadow-[0_0_9px_rgba(192,132,252,0.28)]'
+                                    : r === 'RARE'
+                                    ? 'bg-gradient-to-r from-[#0b233a] via-[#091726] to-[#0a2f42] border-[#67e8f9] text-[#cffafe] shadow-[0_0_7px_rgba(103,232,249,0.22)]'
+                                    : 'bg-gradient-to-r from-[#1f1b14] via-[#14120e] to-[#262015] border-[#c9a44c]/70 text-[#f3e1ae]';
+                                return (
+                                  <div className={`inline-flex items-center gap-1 text-[10px] font-black tracking-wide px-2 py-0.5 mb-1 rounded-md border truncate max-w-[240px] ${cls}`}>
+                                    <span className="text-[8px] opacity-80 shrink-0">◆</span>
+                                    <span className="material-symbols-outlined text-[12px] leading-none shrink-0">{tDef?.iconSymbol || 'military_tech'}</span>
+                                    <span className="truncate font-serif">{tName}</span>
+                                    <span className="text-[8px] opacity-80 shrink-0">◆</span>
+                                  </div>
+                                );
+                              })()}
                               <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
@@ -772,12 +789,29 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <>
                             <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
                             <div className="min-w-0">
-                              {(entry.equippedTitleName || entry.equippedTitleId) && (
-                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-rose-950/70 border border-rose-400/50 text-rose-200 truncate max-w-[210px]">
-                                  <span className="material-symbols-outlined text-[11px] leading-none">military_tech</span>
-                                  <span className="truncate">{entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name}</span>
-                                </div>
-                              )}
+                              {(entry.equippedTitleName || entry.equippedTitleId) && (() => {
+                                const tDef = getTitleById(entry.equippedTitleId);
+                                const tName = entry.equippedTitleName || tDef?.name || '';
+                                const r = tDef?.rarity || 'COMMON';
+                                const cls =
+                                  r === 'MYTHIC'
+                                    ? 'bg-gradient-to-r from-[#3a0a28] via-[#260d18] to-[#3f2a06] border-[#ffd86b] text-[#fff3bd] shadow-[0_0_12px_rgba(255,216,107,0.45)]'
+                                    : r === 'LEGEND'
+                                    ? 'bg-gradient-to-r from-[#361306] via-[#221208] to-[#3d2807] border-[#f0be59] text-[#ffe8a3] shadow-[0_0_10px_rgba(240,190,89,0.32)]'
+                                    : r === 'EPIC'
+                                    ? 'bg-gradient-to-r from-[#24103e] via-[#170e2b] to-[#35114a] border-[#c084fc] text-[#f3e8ff] shadow-[0_0_9px_rgba(192,132,252,0.28)]'
+                                    : r === 'RARE'
+                                    ? 'bg-gradient-to-r from-[#0b233a] via-[#091726] to-[#0a2f42] border-[#67e8f9] text-[#cffafe] shadow-[0_0_7px_rgba(103,232,249,0.22)]'
+                                    : 'bg-gradient-to-r from-[#2b0e18] via-[#190a10] to-[#33131f] border-rose-400/70 text-rose-100';
+                                return (
+                                  <div className={`inline-flex items-center gap-1 text-[10px] font-black tracking-wide px-2 py-0.5 mb-1 rounded-md border truncate max-w-[240px] ${cls}`}>
+                                    <span className="text-[8px] opacity-80 shrink-0">◆</span>
+                                    <span className="material-symbols-outlined text-[12px] leading-none shrink-0">{tDef?.iconSymbol || 'military_tech'}</span>
+                                    <span className="truncate font-serif">{tName}</span>
+                                    <span className="text-[8px] opacity-80 shrink-0">◆</span>
+                                  </div>
+                                );
+                              })()}
                               <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · {entry.pvpWins}勝 {entry.pvpLosses}敗
@@ -844,12 +878,29 @@ export const RankingView: React.FC<RankingViewProps> = ({
                           <>
                             <AvatarImage src={entry.avatarUrl} alt={entry.name} sizeClass="w-10 h-10" />
                             <div className="min-w-0">
-                              {(entry.equippedTitleName || entry.equippedTitleId) && (
-                                <div className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 mb-0.5 rounded bg-fuchsia-950/70 border border-fuchsia-400/50 text-fuchsia-200 truncate max-w-[210px]">
-                                  <span className="material-symbols-outlined text-[11px] leading-none">military_tech</span>
-                                  <span className="truncate">{entry.equippedTitleName || getTitleById(entry.equippedTitleId)?.name}</span>
-                                </div>
-                              )}
+                              {(entry.equippedTitleName || entry.equippedTitleId) && (() => {
+                                const tDef = getTitleById(entry.equippedTitleId);
+                                const tName = entry.equippedTitleName || tDef?.name || '';
+                                const r = tDef?.rarity || 'COMMON';
+                                const cls =
+                                  r === 'MYTHIC'
+                                    ? 'bg-gradient-to-r from-[#3a0a28] via-[#260d18] to-[#3f2a06] border-[#ffd86b] text-[#fff3bd] shadow-[0_0_12px_rgba(255,216,107,0.45)]'
+                                    : r === 'LEGEND'
+                                    ? 'bg-gradient-to-r from-[#361306] via-[#221208] to-[#3d2807] border-[#f0be59] text-[#ffe8a3] shadow-[0_0_10px_rgba(240,190,89,0.32)]'
+                                    : r === 'EPIC'
+                                    ? 'bg-gradient-to-r from-[#24103e] via-[#170e2b] to-[#35114a] border-[#c084fc] text-[#f3e8ff] shadow-[0_0_9px_rgba(192,132,252,0.28)]'
+                                    : r === 'RARE'
+                                    ? 'bg-gradient-to-r from-[#0b233a] via-[#091726] to-[#0a2f42] border-[#67e8f9] text-[#cffafe] shadow-[0_0_7px_rgba(103,232,249,0.22)]'
+                                    : 'bg-gradient-to-r from-[#250f36] via-[#160b21] to-[#2f123e] border-fuchsia-400/70 text-fuchsia-100';
+                                return (
+                                  <div className={`inline-flex items-center gap-1 text-[10px] font-black tracking-wide px-2 py-0.5 mb-1 rounded-md border truncate max-w-[240px] ${cls}`}>
+                                    <span className="text-[8px] opacity-80 shrink-0">◆</span>
+                                    <span className="material-symbols-outlined text-[12px] leading-none shrink-0">{tDef?.iconSymbol || 'military_tech'}</span>
+                                    <span className="truncate font-serif">{tName}</span>
+                                    <span className="text-[8px] opacity-80 shrink-0">◆</span>
+                                  </div>
+                                );
+                              })()}
                               <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
