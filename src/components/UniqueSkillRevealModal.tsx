@@ -8,6 +8,7 @@ interface UniqueSkillRevealModalProps {
 }
 
 const RARITY_STYLE: Record<Rarity, string> = {
+  SUSHI: 'rarity-sushi-badge',
   INFINITY: 'rarity-inf-badge',
   ULTIMATE: 'rarity-ultimate-badge',
   UNIVERSE: 'rarity-universe-badge',

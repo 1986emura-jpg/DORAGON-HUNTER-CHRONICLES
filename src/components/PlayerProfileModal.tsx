@@ -25,6 +25,7 @@ const RARITY_BADGE: Record<Rarity, string> = {
   UNIVERSE: 'rarity-universe-badge font-black',
   ULTIMATE: 'rarity-ultimate-badge font-black',
   INFINITY: 'rarity-inf-badge font-black',
+  SUSHI: 'rarity-sushi-badge font-black',
 };
 
 function rarityText(r: Rarity): string {

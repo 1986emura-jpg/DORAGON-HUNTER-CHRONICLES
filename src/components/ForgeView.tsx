@@ -115,8 +115,8 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
     onFightMonster(found);
   };
 
-  const isTrulyCraftable = (item: { isCraftable: boolean; isGachaExclusive?: boolean; isDungeonExclusive?: boolean }) =>
-    Boolean(item.isCraftable && !item.isGachaExclusive && !item.isDungeonExclusive);
+  const isTrulyCraftable = (item: { isCraftable: boolean; isGachaExclusive?: boolean; isDungeonExclusive?: boolean; isNewYearExclusive?: boolean }) =>
+    Boolean(item.isCraftable && !item.isGachaExclusive && !item.isDungeonExclusive && !item.isNewYearExclusive);
 
   const filteredWeapons = WEAPONS_DATABASE.filter(w => {
     if (onlyCraftable && !isTrulyCraftable(w)) return false;
@@ -330,7 +330,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
 
                     <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1">
                       <div className="flex flex-wrap gap-1">
-                        {weapon.isDungeonExclusive ? (
+                        {weapon.isNewYearExclusive ? (
+                          <span className="text-[10px] text-rose-300 font-bold">年末ガチャ限定（0.001%・生産不可）</span>
+                        ) : weapon.isDungeonExclusive ? (
                           <span className="text-[10px] text-rose-400 font-bold">ダンジョン限定武器（生産不可）</span>
                         ) : !trulyCraftable ? (
                           <span className="text-[10px] text-amber-400 font-bold">ガチャ限定武器（生産不可）</span>
@@ -399,7 +401,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
                     </button>
                   ) : (
                     <div className="w-full py-2 bg-slate-950 border border-slate-800 text-slate-500 font-bold text-xs rounded-lg text-center">
-                      {weapon.isDungeonExclusive ? '未所持（ダンジョン限定）' : '未所持（ガチャ限定）'}
+                      {weapon.isNewYearExclusive ? '未所持（年末ガチャ限定 0.001%）' : weapon.isDungeonExclusive ? '未所持（ダンジョン限定）' : '未所持（ガチャ限定）'}
                     </div>
                   )}
                 </div>

@@ -205,16 +205,16 @@ export const RaidView: React.FC<RaidViewProps> = ({
         setLastBossHit(applied);
         if (data.raid) setRaid(data.raid);
         pushLog(
-          `⚔️ ${hunter.name} の${isGuard ? 'ガード' : `【${label}】`}${isCrit ? '（会心！）' : ''} → DEF 5,000 を越えて ${applied.toLocaleString()} ダメージ！`
+          `${hunter.name} の${isGuard ? 'ガード' : `【${label}】`}${isCrit ? '（会心！）' : ''} → DEF 5,000 を越えて ${applied.toLocaleString()} ダメージ！`
         );
         if (data.justDefeated) {
           sound.playFanfare();
-          showNotice('ok', '🎉 ワールドレイド討伐達成！！報酬を受け取ってください！');
+          showNotice('ok', '【達成】ワールドレイド討伐達成！！報酬を受け取ってください！');
         }
       } else {
         setGuarding(true);
         sound.playMagic('heal');
-        pushLog(`🛡️ ${hunter.name} はガードして身構えた！（次の被ダメージを半減）`);
+        pushLog(`${hunter.name} はガードして身構えた！（次の被ダメージを半減）`);
       }
 
       // Boss counterattacks using normal Hunter DEF mitigation (no defense-piercing)
@@ -228,7 +228,7 @@ export const RaidView: React.FC<RaidViewProps> = ({
 
       onUpdateHunter({ hp: nextHp, mp: nextMp });
       pushLog(
-        `💥 ${raid.boss.name} の攻撃！ ${hunter.name} は ${bossHit.toLocaleString()} ダメージ！${isGuard ? '（ガード半減）' : ''}`
+        `${raid.boss.name} の攻撃！ ${hunter.name} は ${bossHit.toLocaleString()} ダメージ！${isGuard ? '（ガード半減）' : ''}`
       );
       if (nextHp <= 0) {
         showNotice('err', '力尽きました！「キャンプ全回復」ボタンで復帰して再戦できます。');
@@ -251,14 +251,14 @@ export const RaidView: React.FC<RaidViewProps> = ({
       .filter(i => i.count > 0);
     onUpdateHunter({ hp: nextHp, mp: nextMp, inventory: nextInv });
     sound.playMagic('heal');
-    pushLog(`🧪 「${item.name}」を使用！ HPが ${heal.toLocaleString()} 回復した！`);
+    pushLog(`「${item.name}」を使用！ HPが ${heal.toLocaleString()} 回復した！`);
     setShowHealMenu(false);
   };
 
   const handleCampRecover = () => {
     sound.playMagic('heal');
     onUpdateHunter({ hp: hunter.maxHp, mp: hunter.maxMp, status: null });
-    pushLog('⛺ キャンプへ戻り、HP・MPを全回復しました！');
+    pushLog('キャンプへ戻り、HP・MPを全回復しました！');
   };
 
   const handleClaimReward = async () => {
@@ -279,7 +279,7 @@ export const RaidView: React.FC<RaidViewProps> = ({
       if (data.raid) setRaid(data.raid);
       showNotice(
         'ok',
-        `🎁 レイド報酬（貢献第${data.rank}位）受取！ +${Number(data.rewardGold).toLocaleString()}G ＆ 竜晶石+${Number(data.rewardGems).toLocaleString()}個`
+        `【報酬】レイド報酬（貢献第${data.rank}位）受取！ +${Number(data.rewardGold).toLocaleString()}G ＆ 竜晶石+${Number(data.rewardGems).toLocaleString()}個`
       );
     } catch {
       showNotice('err', '通信エラーが発生しました。');
@@ -308,10 +308,10 @@ export const RaidView: React.FC<RaidViewProps> = ({
       if (data.raid) setRaid(data.raid);
       const applied = Number(data.appliedDamage) || damage;
       setLastBossHit(applied);
-      pushLog(`⚔️【フルバトル・${actionLabel}】→ ${applied.toLocaleString()} ダメージ！`);
+      pushLog(`【フルバトル・${actionLabel}】→ ${applied.toLocaleString()} ダメージ！`);
       if (data.justDefeated) {
         sound.playFanfare();
-        showNotice('ok', '🎉 ワールドレイド討伐達成！！報酬を受け取ってください！');
+        showNotice('ok', '【達成】ワールドレイド討伐達成！！報酬を受け取ってください！');
       }
     } catch {
       // Keep local battle flowing smoothly; next live WS update syncs HP

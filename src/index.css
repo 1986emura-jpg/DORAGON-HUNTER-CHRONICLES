@@ -2,20 +2,20 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', 'M PLUS Rounded 1c', 'Noto Color Emoji', sans-serif;
+    font-family: 'Plus Jakarta Sans', 'M PLUS Rounded 1c', 'Noto Sans JP', sans-serif;
     background-color: #020617;
     color: #f8fafc;
   }
 
   h1, h2, h3, .font-serif {
-    font-family: 'Cinzel', 'M PLUS Rounded 1c', 'Noto Color Emoji', serif;
+    font-family: 'Cinzel', 'M PLUS Rounded 1c', 'Noto Sans JP', serif;
   }
 }
 
 .google-emoji {
-  font-family: 'Noto Color Emoji', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'M PLUS Rounded 1c', sans-serif;
   font-style: normal;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .material-symbols-outlined {
@@ -190,6 +190,29 @@
   box-shadow: 0 0 24px rgba(244, 63, 94, 0.28), 0 0 18px rgba(251, 191, 36, 0.2);
 }
 
+/* SUSHI Special Rarity - Obsidian, Crimson Lacquer & Antique Gold */
+.rarity-sushi-badge {
+  background: linear-gradient(125deg, #09090b 0%, #4c0519 32%, #9f1239 50%, #27180c 72%, #09090b 100%);
+  background-size: 220% 220%;
+  animation: infinityShimmer 3.8s ease-in-out infinite;
+  color: #fef3c7;
+  border: 1px solid rgba(253, 224, 138, 0.82);
+  box-shadow: 0 0 12px rgba(225, 29, 72, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  letter-spacing: 0.1em;
+}
+.rarity-sushi-card {
+  background:
+    linear-gradient(135deg, rgba(254, 240, 138, 0.08) 0%, transparent 28%, transparent 72%, rgba(225, 29, 72, 0.16) 100%),
+    radial-gradient(circle at 50% 35%, rgba(190, 18, 60, 0.22) 0%, transparent 62%),
+    linear-gradient(170deg, #11090c 0%, #09090b 55%, #120c08 100%);
+  border: 1px solid rgba(212, 175, 55, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.22),
+    inset 0 0 22px rgba(190, 18, 60, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.7),
+    0 0 22px rgba(225, 29, 72, 0.24);
+}
+
 @keyframes goldPulse {
   0%, 100% {
     box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
@@ -333,6 +356,11 @@
 
 .animate-win-pop {
   animation: casinoWinPop 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes marquee {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

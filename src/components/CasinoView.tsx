@@ -3,6 +3,8 @@ import { HunterState } from '../types/game';
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
 import { CasinoSlotGame, CasinoCurrency } from './CasinoSlotGame';
 import { CasinoArenaGame } from './CasinoArenaGame';
+import { CasinoRouletteGame } from './CasinoRouletteGame';
+import { CasinoBlackjackGame } from './CasinoBlackjackGame';
 import { sound } from '../utils/audio';
 
 import { ArenaApiResponse } from '../data/arenaData';
@@ -27,7 +29,7 @@ export const CasinoView: React.FC<CasinoViewProps> = ({
   onRecordWin,
   onCasinoBlessing,
 }) => {
-  const [gameTab, setGameTab] = useState<'SLOT' | 'ARENA'>('SLOT');
+  const [gameTab, setGameTab] = useState<'SLOT' | 'ARENA' | 'ROULETTE' | 'BLACKJACK'>('SLOT');
   const [sessionProfitGold, setSessionProfitGold] = useState<number>(0);
   const [sessionProfitGems, setSessionProfitGems] = useState<number>(0);
 
@@ -50,7 +52,7 @@ export const CasinoView: React.FC<CasinoViewProps> = ({
           </div>
           <h1 className="text-2xl sm:text-3xl font-black font-serif royal-text-gold">竜都カジノ</h1>
           <p className="text-xs text-stone-300">
-            ゴールドまたは竜晶石を賭けて、黄金スロットとモンスター闘技場に挑戦しましょう。大勝利は「祝福の報告」へ自動投稿されます。
+            ゴールドまたは竜晶石を賭けて、黄金スロット・モンスター闘技場・ルーレット・ブラックジャックに挑戦しましょう。大勝利は「祝福の報告」へ自動投稿されます。
           </p>
         </div>
 
@@ -81,7 +83,7 @@ export const CasinoView: React.FC<CasinoViewProps> = ({
       </div>
 
       {/* Game Switcher */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => {
@@ -120,7 +122,49 @@ export const CasinoView: React.FC<CasinoViewProps> = ({
           </span>
           <div>
             <div className="text-sm font-black text-rose-200">モンスター闘技場</div>
-            <div className="text-[11px] text-stone-400">4体トーナメント観戦・変動オッズ</div>
+            <div className="text-[11px] text-stone-400">波乱の4体トーナメント・全額ベット可</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setGameTab('ROULETTE');
+          }}
+          className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
+            gameTab === 'ROULETTE'
+              ? 'bg-gradient-to-r from-[#0e261e] to-[#0a1612] border-emerald-400/80 shadow-lg'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <span className={`material-symbols-outlined text-2xl ${gameTab === 'ROULETTE' ? 'text-emerald-300' : 'text-stone-400'}`}>
+            donut_large
+          </span>
+          <div>
+            <div className="text-sm font-black text-emerald-200">ルーレット</div>
+            <div className="text-[11px] text-stone-400">大富豪の輪・最大×14倍</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setGameTab('BLACKJACK');
+          }}
+          className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
+            gameTab === 'BLACKJACK'
+              ? 'bg-gradient-to-r from-[#0e2a20] to-[#1a150b] border-[#d4af57] shadow-lg'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+          }`}
+        >
+          <span className={`material-symbols-outlined text-2xl ${gameTab === 'BLACKJACK' ? 'text-amber-300' : 'text-stone-400'}`}>
+            playing_cards
+          </span>
+          <div>
+            <div className="text-sm font-black text-[#f5df9e]">ブラックジャック</div>
+            <div className="text-[11px] text-stone-400">BJ×2.5倍・ダブルダウン対応</div>
           </div>
         </button>
       </div>
@@ -134,10 +178,26 @@ export const CasinoView: React.FC<CasinoViewProps> = ({
           onRecordWin={onRecordWin}
           onCasinoBlessing={onCasinoBlessing}
         />
-      ) : (
+      ) : gameTab === 'ARENA' ? (
         <CasinoArenaGame
           hunter={hunter}
           arenaLiveData={arenaLiveData}
+          onUpdateHunter={onUpdateHunter}
+          onRecordResult={handleRecordResult}
+          onRecordWin={onRecordWin}
+          onCasinoBlessing={onCasinoBlessing}
+        />
+      ) : gameTab === 'ROULETTE' ? (
+        <CasinoRouletteGame
+          hunter={hunter}
+          onUpdateHunter={onUpdateHunter}
+          onRecordResult={handleRecordResult}
+          onRecordWin={onRecordWin}
+          onCasinoBlessing={onCasinoBlessing}
+        />
+      ) : (
+        <CasinoBlackjackGame
+          hunter={hunter}
           onUpdateHunter={onUpdateHunter}
           onRecordResult={handleRecordResult}
           onRecordWin={onRecordWin}

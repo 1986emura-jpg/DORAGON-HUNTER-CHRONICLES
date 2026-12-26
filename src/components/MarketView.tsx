@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Store, Lock, Tag, ShoppingCart, Trash2, Coins, Gem, AlertCircle, CheckCircle2, Sparkles, Package } from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Store, Lock, Tag, ShoppingCart, Trash2, Coins, Gem, AlertCircle, CheckCircle2, Sparkles, Package, Gavel } from 'lucide-react';
 import {
   AccountInfo,
   Armor,
+  AuctionListing,
   HunterState,
   InventoryItem,
   MarketItemType,
@@ -33,6 +34,7 @@ const ITEM_TYPE_LABEL: Record<MarketItemType, string> = {
   MONSTER: '魔物',
   UNIQUE_SKILL: '固有スキル',
   MATERIAL: '素材',
+  FOOD: '料理',
 };
 
 export const MarketView: React.FC<MarketViewProps> = ({
@@ -44,7 +46,9 @@ export const MarketView: React.FC<MarketViewProps> = ({
   onSyncServerState,
   onRefreshListings,
 }) => {
-  const [tab, setTab] = useState<'BROWSE' | 'SELL'>('BROWSE');
+  const [tab, setTab] = useState<'BROWSE' | 'SELL' | 'AUCTION'>('BROWSE');
+  const [auctions, setAuctions] = useState<AuctionListing[]>([]);
+  const [bidInputs, setBidInputs] = useState<Record<string, string>>({});
   const [typeFilter, setTypeFilter] = useState<'ALL' | MarketItemType>('ALL');
   const [sellType, setSellType] = useState<MarketItemType>('WEAPON');
   const [selectedItemId, setSelectedItemId] = useState<string>('');
@@ -53,6 +57,78 @@ export const MarketView: React.FC<MarketViewProps> = ({
   const [priceInput, setPriceInput] = useState<string>('500');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const fetchAuctions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auctions');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.auctions)) setAuctions(data.auctions);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'AUCTION') fetchAuctions();
+  }, [tab, fetchAuctions]);
+
+  const handlePlaceAuctionBid = async (auc: AuctionListing) => {
+    if (!sessionToken || !account) { onOpenAccount(); return; }
+    const minNext = auc.bidCount === 0 ? auc.startingPrice : Math.floor(auc.currentBid * 1.05) + 1;
+    const bidAmt = Math.floor(Number(bidInputs[auc.id] || minNext));
+    setBusy(true);
+    try {
+      await saveStateFirst();
+      const res = await fetch(`/api/auctions/${encodeURIComponent(auc.id)}/bid`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+        body: JSON.stringify({ amount: bidAmt }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showNotice('err', data.error || '入札に失敗しました。'); return; }
+      sound.playFanfare();
+      if (data.hunterState) onSyncServerState(data.hunterState);
+      showNotice('ok', `「${auc.itemName}」へ ${bidAmt.toLocaleString()} で最高額入札しました！`);
+      fetchAuctions();
+    } catch {
+      showNotice('err', '通信エラーが発生しました。');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateAuctionQuick = async () => {
+    if (!sessionToken || !account) { onOpenAccount(); return; }
+    const w = sellableWeapons[0];
+    if (!w) { showNotice('err', '出品できる未装備の武器がありません。'); return; }
+    setBusy(true);
+    try {
+      await saveStateFirst();
+      const res = await fetch('/api/auctions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+        body: JSON.stringify({
+          itemName: w.name,
+          itemType: 'WEAPON',
+          itemRarity: w.rarity,
+          itemData: w,
+          currency: 'GOLD',
+          startingPrice: Math.max(1000, Math.floor(w.atk * 5)),
+          durationHours: 6,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showNotice('err', data.error || 'オークション出品に失敗しました。'); return; }
+      sound.playFanfare();
+      showNotice('ok', `「${w.name}」を6時間オークションに出品しました！`);
+      fetchAuctions();
+    } catch {
+      showNotice('err', '通信エラーが発生しました。');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const showNotice = (kind: 'ok' | 'err', text: string) => {
     setNotice({ kind, text });
@@ -72,7 +148,10 @@ export const MarketView: React.FC<MarketViewProps> = ({
   );
   const sellableSkills = hunter.ownedSkills;
   const sellableUniqueSkills = hunter.ownedUniqueSkills || [];
-  const sellableMaterials = hunter.inventory.filter(i => i.count > 0);
+  const isDishItem = (i: InventoryItem) =>
+    i.id.startsWith('dish_') || (i.description || '').startsWith('[料理]');
+  const sellableFoods = hunter.inventory.filter(i => i.count > 0 && isDishItem(i));
+  const sellableMaterials = hunter.inventory.filter(i => i.count > 0 && !isDishItem(i));
   const sellableMonsters = hunter.recruitedMonsters.filter(
     m => !m.equippedWeapon && !m.equippedArmor
   );
@@ -80,6 +159,8 @@ export const MarketView: React.FC<MarketViewProps> = ({
   const selectedMaterial =
     sellType === 'MATERIAL'
       ? sellableMaterials.find(m => m.id === selectedItemId) || null
+      : sellType === 'FOOD'
+      ? sellableFoods.find(m => m.id === selectedItemId) || null
       : null;
 
   const filteredListings = listings.filter(l => typeFilter === 'ALL' || l.itemType === typeFilter);
@@ -113,7 +194,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
       return;
     }
     let quantity = 1;
-    if (sellType === 'MATERIAL') {
+    if (sellType === 'MATERIAL' || sellType === 'FOOD') {
       quantity = Math.floor(Number(qtyInput));
       if (!selectedMaterial || !Number.isFinite(quantity) || quantity < 1 || quantity > selectedMaterial.count) {
         showNotice('err', '出品個数は所持数以内の1以上で指定してください。');
@@ -133,7 +214,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
         body: JSON.stringify({
           itemType: sellType,
           itemId: selectedItemId,
-          quantity: sellType === 'MATERIAL' ? quantity : undefined,
+          quantity: sellType === 'MATERIAL' || sellType === 'FOOD' ? quantity : undefined,
           currency,
           price,
         }),
@@ -149,7 +230,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
       setQtyInput('1');
       showNotice(
         'ok',
-        `「${data.listing.itemData.name}${sellType === 'MATERIAL' && quantity > 1 ? `×${quantity}` : ''}」を ${price.toLocaleString()} ${currency === 'GOLD' ? 'G' : '竜晶石'} で出品しました！`
+        `「${data.listing.itemData.name}${(sellType === 'MATERIAL' || sellType === 'FOOD') && quantity > 1 ? `×${quantity}` : ''}」を ${price.toLocaleString()} ${currency === 'GOLD' ? 'G' : '竜晶石'} で出品しました！`
       );
       setTab('BROWSE');
     } catch {
@@ -178,7 +259,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
       }
       sound.playFanfare();
       if (data.hunterState) onSyncServerState(data.hunterState);
-      const qtyTxt = listing.itemType === 'MATERIAL' && (listing.quantity || 1) > 1 ? `×${listing.quantity}` : '';
+      const qtyTxt = (listing.itemType === 'MATERIAL' || listing.itemType === 'FOOD') && (listing.quantity || 1) > 1 ? `×${listing.quantity}` : '';
       showNotice('ok', `「${listing.itemData.name}${qtyTxt}」を購入しました！`);
     } catch {
       showNotice('err', '購入処理に失敗しました。');
@@ -239,7 +320,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
       const u = l.itemData as UniqueSkill;
       return `ATK+${u.atkBonus} DEF+${u.defBonus} 会心+${u.critBonus}% ×${u.damageMult}`;
     }
-    if (l.itemType === 'MATERIAL') {
+    if (l.itemType === 'MATERIAL' || l.itemType === 'FOOD') {
       const it = l.itemData as InventoryItem;
       return `個数 ×${l.quantity || it.count || 1} · 売値 ${(it.sellPrice || 10).toLocaleString()}G/個`;
     }
@@ -257,7 +338,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
             <span>ハンター売買マーケット</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            武器・防具・技・魔物・固有スキル・素材をゴールドまたは竜晶石の自由な価格で売買できます。
+            武器・防具・技・魔物・固有スキル・素材・料理をゴールドまたは竜晶石の自由な価格で売買できます。
           </p>
         </div>
 
@@ -321,6 +402,15 @@ export const MarketView: React.FC<MarketViewProps> = ({
             <Tag className="w-3.5 h-3.5" />
             <span>出品する</span>
           </button>
+          <button
+            onClick={() => { sound.playClick(); setTab('AUCTION'); }}
+            className={`px-4 py-2 rounded-lg flex items-center gap-1.5 transition-colors ${
+              tab === 'AUCTION' ? 'bg-fuchsia-400 text-slate-950' : 'bg-fuchsia-950/50 border border-fuchsia-500/40 text-fuchsia-300 hover:text-fuchsia-100'
+            }`}
+          >
+            <Gavel className="w-3.5 h-3.5" />
+            <span>オークション</span>
+          </button>
         </div>
 
         <button
@@ -342,6 +432,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
               { id: 'SKILL', label: '技・呪文' },
               { id: 'UNIQUE_SKILL', label: '固有スキル' },
               { id: 'MATERIAL', label: '素材' },
+              { id: 'FOOD', label: '料理' },
               { id: 'MONSTER', label: '魔物' },
             ].map(f => (
               <button
@@ -367,13 +458,16 @@ export const MarketView: React.FC<MarketViewProps> = ({
               {filteredListings.map(l => {
                 const isMine = account && l.sellerName === account.name;
                 const rarityLabel =
-                  l.itemType === 'MATERIAL'
+                  l.itemType === 'FOOD'
+                    ? '料理'
+                    : l.itemType === 'MATERIAL'
                     ? '素材'
                     : (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity === 'INFINITY'
                     ? 'INF'
                     : (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity;
                 const isInfListing =
                   l.itemType !== 'MATERIAL' &&
+                  l.itemType !== 'FOOD' &&
                   (l.itemData as Weapon | Armor | Skill | Monster | UniqueSkill).rarity === 'INFINITY';
                 return (
                   <div
@@ -392,6 +486,10 @@ export const MarketView: React.FC<MarketViewProps> = ({
                             : 'bg-gradient-to-br from-amber-500/25 to-purple-900/40 border-amber-400/50'
                         }`}>
                           <Sparkles className={`w-6 h-6 ${isInfListing ? 'text-cyan-100' : 'text-amber-300'}`} />
+                        </div>
+                      ) : l.itemType === 'FOOD' ? (
+                        <div className="w-12 h-12 rounded-xl bg-emerald-950/70 border border-emerald-500/50 flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-2xl text-emerald-300">restaurant</span>
                         </div>
                       ) : l.itemType === 'MATERIAL' ? (
                         <div className="w-12 h-12 rounded-xl bg-slate-950 border border-amber-700/50 flex items-center justify-center shrink-0">
@@ -426,7 +524,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
                         </div>
                         <h3 className="text-sm font-bold text-slate-100 truncate">
                           {l.itemData.name}
-                          {l.itemType === 'MATERIAL' && (l.quantity || 1) > 1 ? ` ×${l.quantity}` : ''}
+                          {(l.itemType === 'MATERIAL' || l.itemType === 'FOOD') && (l.quantity || 1) > 1 ? ` ×${l.quantity}` : ''}
                         </h3>
                         <div className="text-[11px] font-mono text-cyan-300">{renderItemStats(l)}</div>
                         <div className="text-[10px] text-slate-400">出品者: {l.sellerName}</div>
@@ -469,14 +567,15 @@ export const MarketView: React.FC<MarketViewProps> = ({
       {/* SELL */}
       {tab === 'SELL' && (
         <form onSubmit={handleCreateListing} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs font-bold">
-            {(['WEAPON', 'ARMOR', 'SKILL', 'UNIQUE_SKILL', 'MATERIAL', 'MONSTER'] as MarketItemType[]).map(t => {
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs font-bold">
+            {(['WEAPON', 'ARMOR', 'SKILL', 'UNIQUE_SKILL', 'MATERIAL', 'FOOD', 'MONSTER'] as MarketItemType[]).map(t => {
               const count =
                 t === 'WEAPON' ? sellableWeapons.length :
                 t === 'ARMOR' ? sellableArmors.length :
                 t === 'SKILL' ? sellableSkills.length :
                 t === 'UNIQUE_SKILL' ? sellableUniqueSkills.length :
                 t === 'MATERIAL' ? sellableMaterials.length :
+                t === 'FOOD' ? sellableFoods.length :
                 sellableMonsters.length;
               return (
                 <button
@@ -608,6 +707,32 @@ export const MarketView: React.FC<MarketViewProps> = ({
                   ))
                 ))}
 
+              {sellType === 'FOOD' &&
+                (sellableFoods.length === 0 ? (
+                  <div className="w-full py-6 text-center text-xs text-slate-500">
+                    出品可能な料理がありません。料理画面で「保管(売る)」を選ぶとここに追加されます。
+                  </div>
+                ) : (
+                  sellableFoods.map(it => (
+                    <button
+                      type="button"
+                      key={it.id}
+                      onClick={() => { setSelectedItemId(it.id); setQtyInput('1'); }}
+                      className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left ${
+                        selectedItemId === it.id ? 'bg-emerald-950/50 border-emerald-400 ring-1 ring-emerald-400' : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-emerald-950/70 border border-emerald-500/50 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-lg text-emerald-300">restaurant</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-slate-100 truncate">{it.name}</div>
+                        <div className="text-[10px] font-mono text-emerald-300">所持 ×{it.count}</div>
+                      </div>
+                    </button>
+                  ))
+                ))}
+
               {sellType === 'MONSTER' &&
                 (sellableMonsters.length === 0 ? (
                   <div className="w-full py-6 text-center text-xs text-slate-500">
@@ -634,7 +759,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
             </div>
           </div>
 
-          {sellType === 'MATERIAL' && selectedMaterial && (
+          {(sellType === 'MATERIAL' || sellType === 'FOOD') && selectedMaterial && (
             <div className="flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs">
               <label className="font-bold text-slate-300 shrink-0">出品個数 (最大 {selectedMaterial.count})</label>
               <input
@@ -705,6 +830,77 @@ export const MarketView: React.FC<MarketViewProps> = ({
             {!account ? 'ログインして出品する' : 'マーケットに出品する'}
           </button>
         </form>
+      )}
+
+      {/* #36 LIVE AUCTION BIDDING TAB */}
+      {tab === 'AUCTION' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl p-4 border border-fuchsia-500/50 bg-fuchsia-950/25 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-fuchsia-200">フリマ・ライブオークション（競売入札）</h2>
+              <p className="text-xs text-slate-300">終了時点で最高額の入札者が落札！上回られた場合、入札額は即時返金されます。</p>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleCreateAuctionQuick}
+              className="px-4 py-2 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-black text-xs"
+            >
+              未装備武器を競売に出品
+            </button>
+          </div>
+
+          {auctions.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">
+              現在開催中のオークションはありません。最初の1品を出してみましょう！
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {auctions.map(auc => {
+                const minNext = auc.bidCount === 0 ? auc.startingPrice : Math.floor(auc.currentBid * 1.05) + 1;
+                const remMin = Math.max(0, Math.ceil((auc.endsAt - Date.now()) / 60000));
+                return (
+                  <div key={auc.id} className="rounded-2xl bg-slate-900 border border-fuchsia-500/40 p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 mr-1.5">{auc.itemRarity}</span>
+                        <span className="text-sm font-black text-white">{auc.itemName}</span>
+                        <div className="text-[11px] text-slate-400 mt-0.5">出品者: {auc.sellerName} · 残り約 {remMin} 分</div>
+                      </div>
+                      <div className="text-right font-mono">
+                        <div className="text-xs text-slate-400">現在最高額</div>
+                        <div className="text-base font-black text-amber-300">
+                          {auc.currentBid.toLocaleString()} {auc.currency === 'GOLD' ? 'G' : '晶'}
+                        </div>
+                        <div className="text-[10px] text-emerald-300">
+                          {auc.highestBidder ? `最高入札: ${auc.highestBidder}` : 'まだ入札なし'}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={minNext}
+                        placeholder={String(minNext)}
+                        value={bidInputs[auc.id] ?? ''}
+                        onChange={e => setBidInputs(prev => ({ ...prev, [auc.id]: e.target.value }))}
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handlePlaceAuctionBid(auc)}
+                        className="px-4 py-2 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-black text-xs shrink-0"
+                      >
+                        入札する
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

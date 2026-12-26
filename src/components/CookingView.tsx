@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Utensils, Store, Search, CheckCircle2, Sparkles } from 'lucide-react';
-import { HunterState, InventoryItem, Rarity } from '../types/game';
+import { Utensils, Store, Search, CheckCircle2, Sparkles, Swords, X, Package } from 'lucide-react';
+import { HunterState, InventoryItem, Monster, Rarity } from '../types/game';
+import { MONSTERS_DATABASE, getMonstersDroppingMaterial } from '../data/monstersData';
 import {
   COOKING_RECIPES_200,
   FOOD_CATEGORY_META,
@@ -17,6 +18,7 @@ import { sound } from '../utils/audio';
 interface CookingViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
+  onFightMonster?: (monster: Monster) => void;
 }
 
 const RARITY_BADGE: Record<Rarity, string> = {
@@ -34,17 +36,19 @@ const RARITY_BADGE: Record<Rarity, string> = {
   UNIVERSE: 'rarity-universe-badge font-black',
   ULTIMATE: 'rarity-ultimate-badge font-black',
   INFINITY: 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950 font-black',
+  SUSHI: 'rarity-sushi-badge font-black',
 };
 
 const RARITY_FILTERS: Array<'ALL' | Rarity> = ['ALL', 'N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
 
-export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter }) => {
+export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter, onFightMonster }) => {
   const [activeTab, setActiveTab] = useState<'COOK' | 'SHOP'>('COOK');
   const [search, setSearch] = useState('');
   const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
   const [shopCat, setShopCat] = useState<'ALL' | FoodCategory>('ALL');
   const [cookFilter, setCookFilter] = useState<'ALL' | 'CRAFTABLE' | 'HIDDEN'>('ALL');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [detailRecipe, setDetailRecipe] = useState<CookingRecipe | null>(null);
 
   const showNotice = (kind: 'ok' | 'err', text: string) => {
     setNotice({ kind, text });
@@ -131,6 +135,79 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
       });
     }
     showNotice('ok', `「${recipe.name}」を調理して完食！ ${parts.join(' / ')} 恒久UP！`);
+  };
+
+  const handleCookToInventory = (recipe: CookingRecipe) => {
+    if (hunter.gold < recipe.costGold) {
+      showNotice('err', `調理費用（${recipe.costGold.toLocaleString()} G）が不足しています！`);
+      return;
+    }
+    if (!canCook(recipe)) {
+      showNotice('err', '食材が不足しています。詳細・素材狩りボタンからドロップ元モンスターを確認できます。');
+      return;
+    }
+
+    let updatedInv = [...hunter.inventory];
+    for (const req of recipe.ingredients) {
+      let remaining = req.count;
+      updatedInv = updatedInv
+        .map(item => {
+          if (item.name === req.name && remaining > 0) {
+            const take = Math.min(item.count, remaining);
+            remaining -= take;
+            return { ...item, count: item.count - take };
+          }
+          return item;
+        })
+        .filter(item => item.count > 0);
+    }
+
+    const dishId = `dish_${recipe.id}`;
+    const existing = updatedInv.find(i => i.id === dishId || i.name === recipe.name);
+    const boostParts: string[] = [];
+    if (recipe.baseBoost.hp) boostParts.push(`HP+${recipe.baseBoost.hp}`);
+    if (recipe.baseBoost.mp) boostParts.push(`MP+${recipe.baseBoost.mp}`);
+    if (recipe.baseBoost.atk) boostParts.push(`ATK+${recipe.baseBoost.atk}`);
+    if (recipe.baseBoost.def) boostParts.push(`DEF+${recipe.baseBoost.def}`);
+    if (recipe.baseBoost.spd) boostParts.push(`SPD+${recipe.baseBoost.spd}`);
+    if (recipe.hiddenBoost) {
+      Object.entries(recipe.hiddenBoost).forEach(([k, v]) => {
+        boostParts.push(`${HIDDEN_BOOST_LABELS[k as HiddenBoostKey]}+${v}`);
+      });
+    }
+
+    const nextItem: InventoryItem = existing
+      ? { ...existing, count: existing.count + 1 }
+      : {
+          id: dishId,
+          name: recipe.name,
+          count: 1,
+          type: 'MATERIAL',
+          sellPrice: Math.max(50, Math.round(recipe.costGold * 0.8)),
+          description: `[料理] ${boostParts.join(' / ')}（マーケット出品可能）`,
+        };
+
+    if (existing) {
+      updatedInv = updatedInv.map(i => (i.id === existing.id ? nextItem : i));
+    } else {
+      updatedInv.push(nextItem);
+    }
+
+    onUpdateHunter({
+      gold: hunter.gold - recipe.costGold,
+      inventory: updatedInv,
+    });
+    sound.playFanfare();
+    showNotice('ok', `「${recipe.name}」を調理して所持品に保管しました！マーケットの「料理」タブから出品できます。`);
+  };
+
+  const handleHuntMonsterById = (monsterId: string) => {
+    if (!onFightMonster) return;
+    const found = MONSTERS_DATABASE.find(m => m.id === monsterId);
+    if (!found) return;
+    sound.playSlash(true);
+    setDetailRecipe(null);
+    onFightMonster(found);
   };
 
   const handleBuyIngredient = (ing: FoodIngredient, qty: number) => {
@@ -444,17 +521,43 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
                     </div>
                     <button
                       type="button"
-                      disabled={!ready}
-                      onClick={() => handleCook(recipe)}
-                      className={`w-full py-2 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
-                        ready
-                          ? 'bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow'
-                          : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                      }`}
+                      onClick={() => {
+                        sound.playClick();
+                        setDetailRecipe(recipe);
+                      }}
+                      className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-200 font-bold text-[11px] rounded-lg flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <Utensils className="w-3.5 h-3.5" />
-                      <span>調理して食べる ({recipe.costGold.toLocaleString()} G)</span>
+                      <Search className="w-3.5 h-3.5" />
+                      <span>詳細・素材狩り</span>
                     </button>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!ready}
+                        onClick={() => handleCook(recipe)}
+                        className={`py-2 px-1.5 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 ${
+                          ready
+                            ? 'bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <Utensils className="w-3.5 h-3.5 shrink-0" />
+                        <span>食べる</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!ready}
+                        onClick={() => handleCookToInventory(recipe)}
+                        className={`py-2 px-1.5 rounded-lg text-[11px] font-black transition-all flex items-center justify-center gap-1 border ${
+                          ready
+                            ? 'bg-emerald-950/80 hover:bg-emerald-900 border-emerald-400/70 text-emerald-200 shadow'
+                            : 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <Package className="w-3.5 h-3.5 shrink-0" />
+                        <span>保管(売る)</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -528,6 +631,109 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
               );
             })
           )}
+        </div>
+      )}
+      {/* Recipe Detail & Material Drop Lookup Modal */}
+      {detailRecipe && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDetailRecipe(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-slate-950 border border-amber-500/50 rounded-2xl p-5 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <div className="text-[11px] font-mono text-amber-400 font-bold">
+                  料理レシピ詳細 · {detailRecipe.rarity === 'INFINITY' ? 'INF' : detailRecipe.rarity} · {detailRecipe.categoryLabel}
+                </div>
+                <h2 className="text-lg font-black text-white mt-0.5">{detailRecipe.name}</h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  調理して食べるか、保管してマーケットの「料理」カテゴリで販売できます。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailRecipe(null)}
+                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-700 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-xs font-bold text-amber-300">
+                必要食材とドロップ元モンスター（ボタンから即バトル開始！）
+              </div>
+
+              {detailRecipe.ingredients.map((req, idx) => {
+                const playerHas = countOwned(req.name);
+                const hasEnough = playerHas >= req.count;
+                const isShopBasic = SHOP_BASIC_INGREDIENTS.some(s => s.name === req.name);
+                const sources = getMonstersDroppingMaterial(req.name);
+
+                return (
+                  <div key={`${req.name}_${idx}`} className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-100">
+                        {req.name}
+                        {isShopBasic && (
+                          <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-500/50 text-emerald-300 font-normal">
+                            基本食材屋で購入可
+                          </span>
+                        )}
+                      </span>
+                      <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
+                        hasEnough
+                          ? 'bg-emerald-950/70 border-emerald-600/50 text-emerald-300'
+                          : 'bg-rose-950/60 border-rose-600/50 text-rose-300'
+                      }`}>
+                        所持 {playerHas} / 必要 {req.count}
+                      </span>
+                    </div>
+
+                    {sources.length === 0 ? (
+                      <div className="text-xs text-slate-400">
+                        {isShopBasic ? '「基本食材屋」タブで購入できます。' : 'ダンジョン宝箱や素材屋で入手できます。'}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {sources.slice(0, 10).map((src, sIdx) => (
+                          <div
+                            key={`${src.monsterId}_${sIdx}`}
+                            className="p-2 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-200 truncate">{src.monsterName}</div>
+                              <div className="text-[10px] font-mono text-slate-400">
+                                [{src.monsterRarity === 'INFINITY' ? 'INF' : src.monsterRarity}] ドロップ率 {Math.round(src.chance * 100)}%
+                              </div>
+                            </div>
+                            {onFightMonster && (
+                              <button
+                                type="button"
+                                onClick={() => handleHuntMonsterById(src.monsterId)}
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] flex items-center gap-1 shrink-0 shadow"
+                              >
+                                <Swords className="w-3 h-3" />
+                                <span>今すぐ討伐</span>
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs font-mono">
+                <span className="text-slate-400">調理費用: <strong className="text-amber-300">{detailRecipe.costGold.toLocaleString()} G</strong></span>
+                <span className="text-slate-400">所持ゴールド: <strong className="text-slate-200">{hunter.gold.toLocaleString()} G</strong></span>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

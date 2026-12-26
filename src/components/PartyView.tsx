@@ -28,9 +28,11 @@ export const PartyView: React.FC<PartyViewProps> = ({ hunter, onUpdateHunter }) 
     hunter.recruitedMonsters[0]?.id || MONSTERS_DATABASE[0].id
   );
   const [equipModalMonster, setEquipModalMonster] = useState<Monster | null>(null);
-  const [viewMode, setViewMode] = useState<'PARTY' | 'TRAINING' | 'COMPENDIUM'>('PARTY');
+  const [viewMode, setViewMode] = useState<'PARTY' | 'TRAINING' | 'BREED' | 'COMPENDIUM'>('PARTY');
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
   const [trainingMsg, setTrainingMsg] = useState<string | null>(null);
+  const [parentAId, setParentAId] = useState<string>('');
+  const [parentBId, setParentBId] = useState<string>('');
 
   useEffect(() => {
     if (viewMode !== 'TRAINING' && !(hunter.trainingMonsters?.length)) return;
@@ -208,6 +210,15 @@ export const PartyView: React.FC<PartyViewProps> = ({ hunter, onUpdateHunter }) 
             <span>練習場 ({trainingList.length})</span>
           </button>
           <button
+            onClick={() => { sound.playClick(); setViewMode('BREED'); }}
+            className={`px-3 py-1.5 rounded font-bold transition-colors flex items-center gap-1 ${
+              viewMode === 'BREED' ? 'bg-fuchsia-400 text-slate-950' : 'text-fuchsia-300 hover:text-fuchsia-200'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[14px]">auto_awesome</span>
+            <span>配合</span>
+          </button>
+          <button
             onClick={() => { sound.playClick(); setViewMode('COMPENDIUM'); }}
             className={`px-3 py-1.5 rounded font-bold transition-colors ${
               viewMode === 'COMPENDIUM' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'
@@ -221,12 +232,151 @@ export const PartyView: React.FC<PartyViewProps> = ({ hunter, onUpdateHunter }) 
       {trainingMsg && (
         <div className="p-3 rounded-xl bg-emerald-950/70 border border-emerald-500/60 text-emerald-200 text-xs font-bold flex items-center justify-between gap-2">
           <span>{trainingMsg}</span>
-          <button onClick={() => setTrainingMsg(null)} className="text-emerald-300 font-bold">✕</button>
+          <button onClick={() => setTrainingMsg(null)} className="text-emerald-300 font-bold">× </button>
         </div>
       )}
 
-      {/* TRAINING GROUND VIEW */}
-      {viewMode === 'TRAINING' ? (
+      {/* MONSTER BREEDING / INHERITANCE (#12) */}
+      {viewMode === 'BREED' ? (() => {
+        const BREED_COST = 3000;
+        const breedable = hunter.recruitedMonsters.filter(
+          m => !trainingMap.has(m.id) && !m.equippedWeapon && !m.equippedArmor
+        );
+        const pA = breedable.find(m => m.id === parentAId) || null;
+        const pB = breedable.find(m => m.id === parentBId && m.id !== parentAId) || null;
+        const canBreed = Boolean(pA && pB && hunter.gold >= BREED_COST);
+
+        const handleBreed = () => {
+          if (!pA || !pB || hunter.gold < BREED_COST) return;
+          const strongParent = pA.maxHp + pA.atk * 5 >= pB.maxHp + pB.atk * 5 ? pA : pB;
+          const inheritedSkills = [...pA.skills, ...pB.skills].filter(
+            (s, idx, arr) => arr.findIndex(x => x.id === s.id) === idx
+          ).slice(0, 4);
+          const offspringLevel = Math.min(
+            MONSTER_MAX_LEVEL,
+            Math.max(pA.level, pB.level) + Math.max(1, Math.floor(Math.min(pA.level, pB.level) * 0.25))
+          );
+          const offspring: Monster = {
+            ...strongParent,
+            id: `bred_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: `${strongParent.name}・改`,
+            title: '配合継承体',
+            level: offspringLevel,
+            exp: 0,
+            maxHp: Math.round(Math.max(pA.maxHp, pB.maxHp) * 1.25 + Math.min(pA.maxHp, pB.maxHp) * 0.15),
+            hp: Math.round(Math.max(pA.maxHp, pB.maxHp) * 1.25 + Math.min(pA.maxHp, pB.maxHp) * 0.15),
+            maxMp: Math.round(Math.max(pA.maxMp, pB.maxMp) * 1.2),
+            mp: Math.round(Math.max(pA.maxMp, pB.maxMp) * 1.2),
+            atk: Math.round(Math.max(pA.atk, pB.atk) * 1.22 + Math.min(pA.atk, pB.atk) * 0.15),
+            def: Math.round(Math.max(pA.def, pB.def) * 1.2 + Math.min(pA.def, pB.def) * 0.12),
+            spd: Math.round(Math.max(pA.spd, pB.spd) * 1.15),
+            friendship: Math.min(100, Math.max(pA.friendship, pB.friendship) + 15),
+            skills: inheritedSkills,
+            equippedWeapon: null,
+            equippedArmor: null,
+          };
+          const remaining = hunter.recruitedMonsters.filter(m => m.id !== pA.id && m.id !== pB.id);
+          const nextParty = hunter.activePartyIds.filter(id => id !== pA.id && id !== pB.id);
+          sound.playFanfare();
+          onUpdateHunter({
+            gold: hunter.gold - BREED_COST,
+            recruitedMonsters: [offspring, ...remaining],
+            activePartyIds: nextParty.length < 3 ? [...nextParty, offspring.id] : nextParty,
+            monsterBreedingCount: (hunter.monsterBreedingCount || 0) + 1,
+          });
+          setParentAId('');
+          setParentBId('');
+          setSelectedMonsterId(offspring.id);
+          notifyTraining(`配合大成功！「${offspring.name}」(Lv.${offspring.level} / ATK ${offspring.atk}) が誕生しました！`);
+        };
+
+        return (
+          <div className="space-y-5">
+            <div className="rounded-2xl p-5 border border-fuchsia-500/50 bg-gradient-to-br from-fuchsia-950/50 via-slate-950 to-indigo-950/40 space-y-2">
+              <div className="text-[10px] font-bold tracking-widest text-fuchsia-300">MONSTER BREEDING & INHERITANCE</div>
+              <h2 className="text-lg font-black text-white">モンスター配合（継承システム）</h2>
+              <p className="text-xs text-slate-300">
+                2体のオトモ魔物を配合して、能力大幅強化＆スキル最大4種を継承した上位個体「〜・改」を生み出します（費用 {BREED_COST.toLocaleString()} G）。※装備中・練習場預け中の個体は除外されます。
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-2">
+                <div className="text-xs font-black text-amber-300">親モンスター A（選択中: {pA?.name || '未選択'}）</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                  {breedable.map(m => (
+                    <button
+                      key={`a_${m.id}`}
+                      type="button"
+                      disabled={m.id === parentBId}
+                      onClick={() => { sound.playClick(); setParentAId(m.id); }}
+                      className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
+                        parentAId === m.id
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-100'
+                          : m.id === parentBId
+                          ? 'opacity-40 bg-slate-950 border-slate-800 cursor-not-allowed'
+                          : 'bg-slate-950 border-slate-800 hover:border-slate-600 text-slate-200'
+                      }`}
+                    >
+                      <div className="font-bold truncate">{m.name}</div>
+                      <div className="text-[10px] font-mono text-slate-400">Lv.{m.level} · HP {m.maxHp} · ATK {m.atk}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-2">
+                <div className="text-xs font-black text-cyan-300">親モンスター B（選択中: {pB?.name || '未選択'}）</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                  {breedable.map(m => (
+                    <button
+                      key={`b_${m.id}`}
+                      type="button"
+                      disabled={m.id === parentAId}
+                      onClick={() => { sound.playClick(); setParentBId(m.id); }}
+                      className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
+                        parentBId === m.id
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100'
+                          : m.id === parentAId
+                          ? 'opacity-40 bg-slate-950 border-slate-800 cursor-not-allowed'
+                          : 'bg-slate-950 border-slate-800 hover:border-slate-600 text-slate-200'
+                      }`}
+                    >
+                      <div className="font-bold truncate">{m.name}</div>
+                      <div className="text-[10px] font-mono text-slate-400">Lv.{m.level} · HP {m.maxHp} · ATK {m.atk}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-slate-950 border border-fuchsia-500/50 p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-xs text-slate-300">
+                {pA && pB ? (
+                  <span>
+                    <strong className="text-amber-300">{pA.name}</strong> × <strong className="text-cyan-300">{pB.name}</strong>
+                    {' → '}能力大幅強化＋スキル継承個体誕生！（所持G: {hunter.gold.toLocaleString()}）
+                  </span>
+                ) : (
+                  <span>配合する2体のモンスターを選択してください（現在候補 {breedable.length}体）。</span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={!canBreed}
+                onClick={handleBreed}
+                className={`px-6 py-2.5 rounded-xl text-xs font-black transition-all ${
+                  canBreed
+                    ? 'bg-gradient-to-r from-fuchsia-500 to-amber-500 hover:from-fuchsia-400 hover:to-amber-400 text-slate-950 shadow-lg'
+                    : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                }`}
+              >
+                配合を実行（{BREED_COST.toLocaleString()} G）
+              </button>
+            </div>
+          </div>
+        );
+      })() : viewMode === 'TRAINING' ? (
         <div className="space-y-5">
           <div className="royal-surface rounded-2xl p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">

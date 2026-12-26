@@ -34,6 +34,7 @@ const WEAPON_UPGRADE_RARITY_MULT: Record<Rarity, number> = {
   UNIVERSE: 155.0,
   ULTIMATE: 195.0,
   INFINITY: 260.0,
+  SUSHI: 180.0,
 };
 
 /** Rarity & level scaled Gold cost for weapon leveling up to Lv.100 */
@@ -69,6 +70,9 @@ export function generate300Weapons(): Weapon[] {
 
   // Flagship, INFINITY (INF), GOD+, GOD, SEC, LR & new weapon types (Pure Japanese names)
   const SPECIAL_WEAPONS: Array<Partial<Weapon> & { name: string; type: WeaponType; rarity: Rarity; atk: number; spd: number; elem: ElementType }> = [
+    // Special SUSHI Rank (Year-End Limited Gacha ONLY: 0.001%)
+    { id: 'w_sushi_sword', name: '寿司ソード', type: 'KATANA', rarity: 'SUSHI', atk: 10000, spd: 350, elem: 'WATER', isCraftable: false, isGachaExclusive: false, isNewYearExclusive: true, description: '【年末限定ガチャ専用・0.001%】特殊SUSHIランクの至高の刀（初期ATK 10,000）。相手から攻撃を受けるごとにATKが +5% → +10% → +15%… と段階的に増え続ける伝説の一振り。' },
+
     // INFINITY (INF) — Supreme pinnacle tier (BUFFED!)
     { name: '6ちゃんソード', type: 'LONGSWORD', rarity: 'INFINITY', atk: 8800, spd: 888, elem: 'DRAGON', isDungeonExclusive: true, isCraftable: false, description: '裏・危険ダンジョン100Fを制した者のみが手にする究極の覇王剣。次元ごと両断する絶対の刃（ATK 8800）。' },
     { name: '魔の双剣・テンペスト', type: 'DUAL_MAGIC', rarity: 'INFINITY', atk: 3600, spd: 480, elem: 'THUNDER', isGachaExclusive: true, description: '嵐と魔雷を自在に操る禁忌の双魔剣。旋風の魔刃が敵を瞬時に斬り刻む。' },
@@ -151,7 +155,7 @@ export function generate300Weapons(): Weapon[] {
     const wt = WEAPON_TYPES.find(w => w.type === spec.type) || WEAPON_TYPES[1];
     const recipe = CRAFT_RECIPES_BY_NAME[spec.name];
     weapons.push({
-      id: `w_spec_${idx + 1}`,
+      id: spec.id || `w_spec_${idx + 1}`,
       name: spec.name,
       type: spec.type,
       typeName: wt.typeName,
@@ -169,9 +173,10 @@ export function generate300Weapons(): Weapon[] {
         : [],
       description: spec.description || '',
       iconSymbol: wt.icon,
-      isCraftable: Boolean(spec.isCraftable && !spec.isGachaExclusive && !spec.isDungeonExclusive),
+      isCraftable: Boolean(spec.isCraftable && !spec.isGachaExclusive && !spec.isDungeonExclusive && !spec.isNewYearExclusive),
       isGachaExclusive: spec.isGachaExclusive || false,
       isDungeonExclusive: spec.isDungeonExclusive || false,
+      isNewYearExclusive: spec.isNewYearExclusive || false,
     });
   });
 
@@ -204,6 +209,7 @@ export function generate300Weapons(): Weapon[] {
     UNIVERSE: { cost: 220000, mats: ['蝕日の灰鱗', '無限の嵐晶', 'クロノブレイクの欠片'], counts: [7, 10] },
     ULTIMATE: { cost: 280000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '創滅の竜血'], counts: [7, 11] },
     INFINITY: { cost: 360000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'クロノブレイクの欠片', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [8, 12] },
+    SUSHI: { cost: 180000, mats: ['深海の蒼核', '清流の真珠', '王冠スライムの結晶', '無限の嵐晶'], counts: [3, 5] },
   };
 
   const usedNames = new Set(weapons.map(w => w.name));

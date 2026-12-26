@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Shield, Sword, ArrowUpCircle, Sparkles, Check, Layers, ChevronRight, GripVertical, Combine, RefreshCw, Coins } from 'lucide-react';
-import { HunterState, Weapon, Armor, Skill, Monster, TacticMode, UniqueSkill, Rarity } from '../types/game';
+import { HunterState, Weapon, Armor, Skill, Monster, TacticMode, UniqueSkill, Rarity, LoadoutPreset } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { SwordVisual } from './SwordVisual';
 import { ExpBar } from './ExpBar';
@@ -12,12 +12,13 @@ import { rollRandomUniqueSkill } from '../data/uniqueSkillsData';
 import { WEAPON_MAX_LEVEL, getWeaponUpgradeGoldCost } from '../data/weaponsData';
 import { ARMOR_MAX_LEVEL } from '../data/armorsData';
 import { formatAccessoryEffects } from '../data/accessoriesData';
+import { SECRET_AURAS, getUnlockedAurasForHunter } from '../data/extraSystemsData';
 import { sound } from '../utils/audio';
 
 const SKILL_MAX_LEVEL = 100;
 
 const RARITY_ORDER: Record<Rarity, number> = {
-  N: 1, UC: 2, R: 3, SR: 4, SSR: 5, UR: 6, LR: 7, SEC: 8, GOD: 9, 'GOD+': 10, EARTH: 11, UNIVERSE: 12, ULTIMATE: 13, INFINITY: 14,
+  N: 1, UC: 2, R: 3, SR: 4, SSR: 5, UR: 6, LR: 7, SEC: 8, GOD: 9, 'GOD+': 10, EARTH: 11, UNIVERSE: 12, ULTIMATE: 13, INFINITY: 14, SUSHI: 15,
 };
 
 type EquipSortMode = 'OBTAINED' | 'RARITY' | 'STAT' | 'LEVEL' | 'COUNT';
@@ -542,7 +543,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       {notification && (
         <div className="p-3 bg-amber-500/20 border border-amber-400 text-amber-200 text-xs rounded-xl shadow-lg flex items-center justify-between">
           <span>{notification}</span>
-          <button onClick={() => setNotification(null)} className="text-amber-300 font-bold ml-2">✕</button>
+          <button onClick={() => setNotification(null)} className="text-amber-300 font-bold ml-2">× </button>
         </div>
       )}
 
@@ -672,7 +673,105 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
       </div>
 
       {/* TAB 1: DRAG & DROP EQUIP */}
-      {activeTab === 'EQUIP' && (
+      {activeTab === 'EQUIP' && (() => {
+        const presets = hunter.loadoutPresets || [];
+        const savePreset = (slot: number) => {
+          sound.playClick();
+          const entry: LoadoutPreset = {
+            slot,
+            name: `マイセット${slot}`,
+            weaponId: hunter.equippedWeapon.id,
+            subWeaponId: hunter.subWeapon?.id || null,
+            armorId: hunter.equippedArmor.id,
+            accessoryId: hunter.equippedAccessory?.id || null,
+            skillIds: hunter.equippedSkills.map(s => s.id),
+            uniqueSkillId: hunter.equippedUniqueSkill?.id || null,
+            activeAuraId: hunter.activeAuraId || null,
+            activePartyIds: [...hunter.activePartyIds],
+            savedAt: Date.now(),
+          };
+          const next = [...presets.filter(p => p.slot !== slot), entry].sort((a, b) => a.slot - b.slot);
+          onUpdateHunter({ loadoutPresets: next });
+          notify(`「マイセット${slot}」に現在の装備・技・オーラ・編成を保存しました！`);
+        };
+        const applyPreset = (slot: number) => {
+          const p = presets.find(x => x.slot === slot);
+          if (!p) return notify(`マイセット${slot}はまだ保存されていません。`);
+          sound.playFanfare();
+          const nextW = hunter.ownedWeapons.find(w => w.id === p.weaponId) || hunter.equippedWeapon;
+          const nextSub = p.subWeaponId && activeJob.dualWield
+            ? hunter.ownedWeapons.find(w => w.id === p.subWeaponId && w.id !== nextW.id) || null
+            : null;
+          const nextA = hunter.ownedArmors.find(a => a.id === p.armorId) || hunter.equippedArmor;
+          const nextAcc = p.accessoryId
+            ? (hunter.ownedAccessories || []).find(a => a.id === p.accessoryId) || null
+            : null;
+          const nextSkills = p.skillIds
+            .map(id => hunter.ownedSkills.find(s => s.id === id))
+            .filter((s): s is Skill => Boolean(s))
+            .slice(0, 4);
+          const nextUnique = p.uniqueSkillId
+            ? (hunter.ownedUniqueSkills || []).find(u => u.id === p.uniqueSkillId) || null
+            : hunter.equippedUniqueSkill || null;
+          const nextParty = p.activePartyIds
+            .filter(id => hunter.recruitedMonsters.some(m => m.id === id))
+            .slice(0, 3);
+          onUpdateHunter({
+            equippedWeapon: nextW,
+            subWeapon: nextSub,
+            equippedArmor: nextA,
+            equippedAccessory: nextAcc,
+            equippedSkills: nextSkills.length > 0 ? nextSkills : hunter.equippedSkills,
+            equippedUniqueSkill: nextUnique,
+            activeAuraId: p.activeAuraId ?? hunter.activeAuraId,
+            activePartyIds: nextParty.length > 0 ? nextParty : hunter.activePartyIds,
+          });
+          notify(`「マイセット${slot}」を一括適用しました！`);
+        };
+
+        return (
+        <div className="space-y-4">
+        {/* #28 MySet Loadout Presets Bar */}
+        <div className="rounded-xl bg-slate-900/90 border border-[#c9a44c]/35 p-3 space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-black text-[#f5df9e]">マイセット（最大5枠・ワンタップ切替）</span>
+            <span className="text-slate-400">武器・防具・アクセ・技・オーラ・編成を保存</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {[1, 2, 3, 4, 5].map(slot => {
+              const saved = presets.find(p => p.slot === slot);
+              const wName = saved ? hunter.ownedWeapons.find(w => w.id === saved.weaponId)?.name : null;
+              return (
+                <div key={slot} className="rounded-lg bg-slate-950 border border-slate-800 p-2 space-y-1.5">
+                  <div className="text-[11px] font-black text-amber-300 flex items-center justify-between">
+                    <span>セット{slot}</span>
+                    {saved && <span className="text-[9px] text-emerald-400">保存済</span>}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">{wName || '未登録'}</div>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => savePreset(slot)}
+                      className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200"
+                    >
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!saved}
+                      onClick={() => applyPreset(slot)}
+                      className={`py-1 rounded text-[10px] font-bold ${
+                        saved ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-600 cursor-not-allowed'
+                      }`}
+                    >
+                      適用
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Drop Zones + Hero Sword Showcase (Left 5 cols) */}
           <div className="lg:col-span-5 space-y-4">
@@ -1087,7 +1186,9 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
             </div>
           </div>
         </div>
-      )}
+        </div>
+        );
+      })()}
 
       {/* TAB 2: SAME-TYPE SYNTHESIS */}
       {activeTab === 'ACCESSORY' && (() => {
@@ -1181,7 +1282,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
                         ))}
                       </div>
                       <div className="text-[10px] font-bold text-right text-fuchsia-300">
-                        {isEq ? '✓ 装備中（タップで解除）' : 'タップして装備'}
+                        {isEq ? '装備中（タップで解除）' : 'タップして装備'}
                       </div>
                     </button>
                   );
@@ -1619,46 +1720,90 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
               </div>
             )}
 
-            {/* Separate Secret Aura Slot: 竜鬼神のオーラ */}
-            <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-              hunter.hasDragonOniAura
-                ? hunter.dragonOniAuraEnabled !== false
-                  ? 'bg-gradient-to-r from-rose-950/60 via-slate-950 to-amber-950/40 border-rose-400/70'
-                  : 'bg-slate-950/70 border-slate-700'
-                : 'bg-slate-950/40 border-dashed border-slate-800'
-            }`}>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded bg-rose-950 border border-rose-400/60 text-rose-200">
-                    秘宝オーラ（固有スキル別枠）
-                  </span>
-                  <span className="text-sm font-black text-white">竜鬼神のオーラ</span>
+            {/* #25 Multi Secret Aura Selector (Separate from Unique Skill) */}
+            {(() => {
+              const unlockedAuras = getUnlockedAurasForHunter(hunter);
+              const activeId = hunter.activeAuraId && unlockedAuras.includes(hunter.activeAuraId as any)
+                ? hunter.activeAuraId
+                : hunter.hasDragonOniAura && hunter.dragonOniAuraEnabled !== false
+                ? 'DRAGON_ONI'
+                : null;
+              return (
+                <div className="p-4 rounded-xl border border-rose-500/40 bg-slate-950/80 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-rose-950 border border-rose-400/60 text-rose-200 mr-2">
+                        秘宝オーラ枠（固有スキル別枠）
+                      </span>
+                      <span className="text-sm font-black text-white">解放済オーラ ({unlockedAuras.length}/{SECRET_AURAS.length})</span>
+                    </div>
+                    {activeId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          onUpdateHunter({ activeAuraId: null, dragonOniAuraEnabled: false });
+                          notify('秘宝オーラを停止しました。');
+                        }}
+                        className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300"
+                      >
+                        すべてOFF
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {SECRET_AURAS.map(aura => {
+                      const unlocked = unlockedAuras.includes(aura.id);
+                      const isActive = activeId === aura.id;
+                      return (
+                        <div
+                          key={aura.id}
+                          className={`rounded-xl p-3 border transition-all flex flex-col justify-between gap-2 ${
+                            isActive
+                              ? `bg-gradient-to-br ${aura.colorClass} shadow-lg`
+                              : unlocked
+                              ? 'bg-slate-900 border-slate-700'
+                              : 'bg-black/50 border-dashed border-slate-800 opacity-65'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-black text-white">{aura.name}</span>
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${aura.badgeColor}`}>
+                                {aura.shortEffect}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-300">{aura.description}</p>
+                          </div>
+                          {unlocked ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playFanfare();
+                                onUpdateHunter({
+                                  activeAuraId: aura.id,
+                                  ...(aura.id === 'DRAGON_ONI' ? { dragonOniAuraEnabled: true } : {}),
+                                });
+                                notify(`秘宝オーラ「${aura.name}」を発動セットしました！`);
+                              }}
+                              className={`w-full py-1.5 rounded-lg text-[11px] font-black ${
+                                isActive
+                                  ? 'bg-white text-slate-950'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-600'
+                              }`}
+                            >
+                              {isActive ? '発動中 (装備中)' : 'このオーラを発動'}
+                            </button>
+                          ) : (
+                            <div className="text-[10px] text-slate-500 font-bold">解放条件: {aura.unlockHint}</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-300">
-                  危険ダンジョン100F制覇報酬。固有スキル枠を消費せず、戦闘中に毎ターン攻撃力が15%ずつ累積上昇します。
-                </p>
-              </div>
-              {hunter.hasDragonOniAura ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    const nextEnabled = hunter.dragonOniAuraEnabled === false;
-                    onUpdateHunter({ dragonOniAuraEnabled: nextEnabled });
-                    notify(nextEnabled ? '秘宝「竜鬼神のオーラ」をONにしました。' : '秘宝「竜鬼神のオーラ」をOFFにしました。');
-                  }}
-                  className={`px-4 py-2 rounded-lg text-xs font-black shrink-0 border transition-colors ${
-                    hunter.dragonOniAuraEnabled !== false
-                      ? 'bg-rose-500 hover:bg-rose-400 text-white border-rose-300'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-600'
-                  }`}
-                >
-                  {hunter.dragonOniAuraEnabled !== false ? '発動中 (ON)' : '停止中 (OFF)'}
-                </button>
-              ) : (
-                <span className="text-[11px] font-bold text-slate-500 shrink-0">未解放（危険100F制覇）</span>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Active Unique Skill Slot */}
             <div className={`p-4 rounded-xl border ${

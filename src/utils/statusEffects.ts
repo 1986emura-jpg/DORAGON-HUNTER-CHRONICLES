@@ -19,7 +19,7 @@ export const STATUS_META_MAP: Record<StatusConditionType, StatusMeta> = {
     colorClass: 'text-purple-400',
     borderClass: 'border-purple-500/60',
     bgClass: 'bg-purple-950/80',
-    icon: '🟣',
+    icon: 'science',
     description: '毎ターン最大HPの1/8減少',
   },
   PARALYSIS: {
@@ -29,7 +29,7 @@ export const STATUS_META_MAP: Record<StatusConditionType, StatusMeta> = {
     colorClass: 'text-yellow-400',
     borderClass: 'border-yellow-500/60',
     bgClass: 'bg-yellow-950/80',
-    icon: '⚡',
+    icon: 'bolt',
     description: '毎ターン30%の確率で行動不能',
   },
   BURN: {
@@ -39,7 +39,7 @@ export const STATUS_META_MAP: Record<StatusConditionType, StatusMeta> = {
     colorClass: 'text-orange-400',
     borderClass: 'border-orange-500/60',
     bgClass: 'bg-orange-950/80',
-    icon: '🔥',
+    icon: 'local_fire_department',
     description: '毎ターンHPの1/12減少 ＆ 攻撃技威力1/2',
   },
   TOXIC: {
@@ -49,7 +49,7 @@ export const STATUS_META_MAP: Record<StatusConditionType, StatusMeta> = {
     colorClass: 'text-pink-400',
     borderClass: 'border-pink-500/60',
     bgClass: 'bg-pink-950/80',
-    icon: '☠️',
+    icon: 'skull',
     description: '毎ターン最大HPの1/4激減',
   },
   CONFUSION: {
@@ -59,7 +59,7 @@ export const STATUS_META_MAP: Record<StatusConditionType, StatusMeta> = {
     colorClass: 'text-indigo-400',
     borderClass: 'border-indigo-500/60',
     bgClass: 'bg-indigo-950/80',
-    icon: '🌀',
+    icon: 'cyclone',
     description: '50%の確率で自分を攻撃 (3ターン継続)',
   },
 };

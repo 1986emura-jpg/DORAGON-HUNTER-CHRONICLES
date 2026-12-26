@@ -238,12 +238,33 @@ function gasApi(method, path, body, authHeader) {
   const payload = (body && typeof body === 'object') ? body : {};
   const token = extractBearerToken_(authHeader);
 
-  const isRtPvpPoll = (m === 'GET' && cleanPath === '/api/rtpvp/poll');
+  const isLocklessEndpoint =
+    m === 'GET' ||
+    cleanPath === '/api/presence' ||
+    cleanPath === '/api/rtpvp/poll' ||
+    cleanPath === '/api/rtpvp/event' ||
+    cleanPath === '/api/auth/logout' ||
+    cleanPath === '/api/chat' ||
+    cleanPath === '/api/chat/blessing' ||
+    cleanPath === '/api/raid/attack';
   const lock = LockService.getScriptLock();
-  const needsLock = (m !== 'GET') && !isRtPvpPoll;
+  const needsLock = !isLocklessEndpoint;
+  let lockAcquired = false;
 
   try {
-    if (needsLock) lock.waitLock(3500);
+    if (needsLock) {
+      const maxWait = (cleanPath === '/api/save') ? 8000 : 12000;
+      lockAcquired = acquireLockSoft_(lock, maxWait);
+      if (!lockAcquired) {
+        return {
+          status: 503,
+          body: {
+            error: 'サーバーが混み合っています。少し待ってからもう一度お試しください。',
+            retryable: true,
+          },
+        };
+      }
+    }
 
     // ---------- 初期一括同期（CacheServiceでシート読込を大幅削減） ----------
     if (m === 'GET' && cleanPath === '/api/state') {
@@ -260,7 +281,7 @@ function gasApi(method, path, body, authHeader) {
       const accountsMap = readAccountsMap_();
       const statePayload = {
         onlineCount: liveOnline,
-        messages: getChatBufferFast_().messages.slice(-80),
+        messages: trimChatRoomBuckets_(getChatBufferFast_().messages, 300, 80),
         listings: readMarketListings_().map(publicListing_),
         ranking: buildTop50Ranking_(accountsMap),
         raid: buildGasWorldRaidPayload_(null),
@@ -297,8 +318,8 @@ function gasApi(method, path, body, authHeader) {
         return ok_({ unchanged: true, ver: buf.ver, onlineCount: liveOnline });
       }
       const list = qSince > 0
-        ? buf.messages.filter(function (msg) { return (Number(msg.timestamp) || 0) >= qSince; }).slice(-50)
-        : buf.messages.slice(-80);
+        ? buf.messages.filter(function (msg) { return (Number(msg.timestamp) || 0) >= qSince; }).slice(-100)
+        : trimChatRoomBuckets_(buf.messages, 300, 80);
       return ok_({ unchanged: false, ver: buf.ver, messages: list, onlineCount: liveOnline });
     }
 
@@ -780,8 +801,13 @@ function gasApi(method, path, body, authHeader) {
 
     // リリース特典（10,000 G ＋ 1,500 竜晶石）
     if (m === 'POST' && cleanPath === '/api/account/claim-release-bonus') {
-      const state = readHunterState_(account.nameKey);
-      if (!state) return err_(400, '先にセーブデータを読み込んでください。');
+      let state = readHunterState_(account.nameKey);
+      if (!state) {
+        const incoming = (payload.hunterState && typeof payload.hunterState === 'object') ? payload.hunterState : null;
+        state = incoming
+          ? Object.assign({}, incoming, { name: account.name })
+          : { name: account.name, gold: 0, gems: 0, releaseBonusClaimed: false };
+      }
       if (state.releaseBonusClaimed) return err_(400, 'リリース特典はすでに受け取り済みです。');
 
       state.gold = (Number(state.gold) || 0) + 10000;
@@ -790,7 +816,7 @@ function gasApi(method, path, body, authHeader) {
       account.updatedAt = Date.now();
       upsertAccount_(account);
       writeHunterState_(account.nameKey, state);
-      syncRankingSheet_(readAccountsMap_());
+      maybeSyncRankingSheet_(true);
       invalidateStateCache_();
 
       return ok_({
@@ -874,22 +900,25 @@ function gasApi(method, path, body, authHeader) {
       });
     }
 
-    // オートセーブ
+    // オートセーブ（ランキング更新は60秒スロットルでロック保持時間を大幅短縮）
     if (m === 'PUT' && cleanPath === '/api/save') {
       const hunterState = payload.hunterState;
       if (!hunterState || typeof hunterState !== 'object') return err_(400, '無効なセーブデータです。');
+      const prevState = readHunterState_(account.nameKey) || {};
       const payout = { gold: Number(account.pendingGold) || 0, gems: Number(account.pendingGems) || 0 };
       const nextState = Object.assign({}, hunterState, {
         name: account.name,
         gold: Math.max(0, Number(hunterState.gold) || 0) + payout.gold,
         gems: Math.max(0, Number(hunterState.gems) || 0) + payout.gems,
+        releaseBonusClaimed: Boolean(prevState.releaseBonusClaimed || hunterState.releaseBonusClaimed),
+        apologyRewardClaimed: Boolean(prevState.apologyRewardClaimed || hunterState.apologyRewardClaimed),
       });
       account.pendingGold = 0;
       account.pendingGems = 0;
       account.updatedAt = Date.now();
       upsertAccount_(account);
       writeHunterState_(account.nameKey, nextState);
-      syncRankingSheet_(readAccountsMap_());
+      maybeSyncRankingSheet_(false);
       return ok_({ ok: true, updatedAt: account.updatedAt, payout: payout });
     }
 
@@ -1066,8 +1095,8 @@ function gasApi(method, path, body, authHeader) {
       const currency = payload.currency;
       const numPrice = Math.floor(Number(payload.price));
 
-      if (['WEAPON', 'ARMOR', 'SKILL', 'MONSTER', 'UNIQUE_SKILL', 'MATERIAL'].indexOf(itemType) === -1) {
-        return err_(400, '出品できるのは武器・防具・技・魔物・固有スキル・素材のみです。');
+      if (['WEAPON', 'ARMOR', 'SKILL', 'MONSTER', 'UNIQUE_SKILL', 'MATERIAL', 'FOOD'].indexOf(itemType) === -1) {
+        return err_(400, '出品できるのは武器・防具・技・魔物・固有スキル・素材・料理のみです。');
       }
       if (typeof itemId !== 'string' || !itemId) return err_(400, 'アイテムが選択されていません。');
       if (currency !== 'GOLD' && currency !== 'GEMS') return err_(400, '通貨はゴールドまたは竜晶石を選択してください。');
@@ -1113,10 +1142,10 @@ function gasApi(method, path, body, authHeader) {
         if (state.equippedUniqueSkill && state.equippedUniqueSkill.id === itemId) {
           state.equippedUniqueSkill = state.ownedUniqueSkills[0] || null;
         }
-      } else if (itemType === 'MATERIAL') {
+      } else if (itemType === 'MATERIAL' || itemType === 'FOOD') {
         const inv = Array.isArray(state.inventory) ? state.inventory : [];
         const idx = inv.findIndex(function (it) { return it.id === itemId; });
-        if (idx === -1) return err_(404, '指定された素材を所持していません。');
+        if (idx === -1) return err_(404, itemType === 'FOOD' ? '指定された料理を所持していません。' : '指定された素材を所持していません。');
         const reqQty = Math.floor(Number(payload.quantity) || 1);
         const have = Number(inv[idx].count) || 0;
         if (reqQty < 1 || reqQty > have) return err_(400, '出品個数は所持数以内の1以上で指定してください。');
@@ -1185,7 +1214,7 @@ function gasApi(method, path, body, authHeader) {
       else if (listing.itemType === 'ARMOR') state.ownedArmors = (state.ownedArmors || []).concat([uniqueItem]);
       else if (listing.itemType === 'SKILL') state.ownedSkills = (state.ownedSkills || []).concat([uniqueItem]);
       else if (listing.itemType === 'UNIQUE_SKILL') state.ownedUniqueSkills = (state.ownedUniqueSkills || []).concat([uniqueItem]);
-      else if (listing.itemType === 'MATERIAL') {
+      else if (listing.itemType === 'MATERIAL' || listing.itemType === 'FOOD') {
         const inv = Array.isArray(state.inventory) ? state.inventory : [];
         const exist = inv.find(function (i) { return i.name === listing.itemData.name; });
         const addCount = Number(listing.quantity || listing.itemData.count || 1);
@@ -1228,7 +1257,7 @@ function gasApi(method, path, body, authHeader) {
         else if (listing.itemType === 'ARMOR') state.ownedArmors = (state.ownedArmors || []).concat([listing.itemData]);
         else if (listing.itemType === 'SKILL') state.ownedSkills = (state.ownedSkills || []).concat([listing.itemData]);
         else if (listing.itemType === 'UNIQUE_SKILL') state.ownedUniqueSkills = (state.ownedUniqueSkills || []).concat([listing.itemData]);
-        else if (listing.itemType === 'MATERIAL') {
+        else if (listing.itemType === 'MATERIAL' || listing.itemType === 'FOOD') {
           const inv = Array.isArray(state.inventory) ? state.inventory : [];
           const exist = inv.find(function (i) { return i.name === listing.itemData.name; });
           const qty = Number(listing.quantity || listing.itemData.count || 1);
@@ -1515,12 +1544,44 @@ function gasApi(method, path, body, authHeader) {
 
     return err_(404, 'Not Found: ' + m + ' ' + cleanPath);
   } catch (err) {
-    return err_(500, 'サーバーエラー: ' + String(err.message || err));
+    const msg = String((err && err.message) || err || '');
+    if (msg.indexOf('ロック') !== -1 || msg.toLowerCase().indexOf('lock') !== -1 || msg.toLowerCase().indexOf('timeout') !== -1) {
+      return {
+        status: 503,
+        body: {
+          error: 'サーバーが混み合っています。少し待ってから自動再試行します。',
+          retryable: true,
+        },
+      };
+    }
+    return err_(500, 'サーバーエラー: ' + msg);
   } finally {
-    if (needsLock) {
+    if (lockAcquired) {
       try { lock.releaseLock(); } catch (_) {}
     }
   }
+}
+
+function acquireLockSoft_(lock, maxWaitMs) {
+  const deadline = Date.now() + (Number(maxWaitMs) || 8000);
+  while (Date.now() < deadline) {
+    const remaining = deadline - Date.now();
+    const slice = Math.max(250, Math.min(1200, remaining));
+    try {
+      if (lock.tryLock(slice)) return true;
+    } catch (_) {}
+    Utilities.sleep(140 + Math.floor(Math.random() * 180));
+  }
+  return false;
+}
+
+function maybeSyncRankingSheet_(force) {
+  const cache = CacheService.getScriptCache();
+  try {
+    if (!force && cache.get('dhc_rank_sync_ts_v1')) return;
+    cache.put('dhc_rank_sync_ts_v1', String(Date.now()), 60);
+    syncRankingSheet_(readAccountsMap_());
+  } catch (_) {}
 }
 
 // ==================== 共通ヘルパー ====================
@@ -1637,15 +1698,38 @@ function writeHunterState_(nameKey, state) {
   for (let i = 0; i < json.length; i += CHUNK_SIZE) chunks.push(json.slice(i, i + CHUNK_SIZE));
   if (chunks.length === 0) chunks.push('{}');
   const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    sheet.getRange(2, 1, chunks.length, 3).setValues(chunks.map(function (c, i) { return [nameKey, i, c]; }));
+    return;
+  }
+  const allRows = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+  const mineIndices = [];
+  for (let i = 0; i < allRows.length; i++) {
+    if (String(allRows[i][0]) === nameKey) mineIndices.push(i);
+  }
+  // Fast in-place update when chunk count matches (skips wiping all other players!)
+  if (mineIndices.length === chunks.length) {
+    let contiguous = true;
+    for (let j = 1; j < mineIndices.length; j++) {
+      if (mineIndices[j] !== mineIndices[j - 1] + 1) { contiguous = false; break; }
+    }
+    if (contiguous) {
+      sheet.getRange(mineIndices[0] + 2, 1, chunks.length, 3)
+        .setValues(chunks.map(function (c, i) { return [nameKey, i, c]; }));
+      return;
+    }
+  }
+  // Fallback: compact rewrite (only clear trailing rows if shrunk)
   const keep = [];
-  if (lastRow > 1) {
-    sheet.getRange(2, 1, lastRow - 1, 3).getValues().forEach(function (r) {
-      if (String(r[0]) !== nameKey) keep.push(r);
-    });
+  for (let i = 0; i < allRows.length; i++) {
+    if (String(allRows[i][0]) !== nameKey) keep.push(allRows[i]);
   }
   chunks.forEach(function (c, i) { keep.push([nameKey, i, c]); });
-  if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, 3).clearContent();
   if (keep.length > 0) sheet.getRange(2, 1, keep.length, 3).setValues(keep);
+  const prevCount = lastRow - 1;
+  if (keep.length < prevCount) {
+    sheet.getRange(keep.length + 2, 1, prevCount - keep.length, 3).clearContent();
+  }
 }
 
 function readHunterState_(nameKey) {
@@ -2164,6 +2248,21 @@ function buildFriendsState_(nameKey) {
 
 const CHAT_HEADERS = ['id', 'senderName', 'senderHr', 'text', 'timestamp', 'source', 'isSystem', 'room', 'isBlessing'];
 
+function trimChatRoomBuckets_(list, maxNormal, maxBlessing) {
+  const normal = [];
+  const blessing = [];
+  const seen = {};
+  (list || []).forEach(function (m) {
+    if (!m || !m.id || !String(m.text || '').trim()) return;
+    if (seen[m.id]) return;
+    seen[m.id] = true;
+    if (m.room === 'BLESSING' || m.isBlessing) blessing.push(m);
+    else normal.push(m);
+  });
+  return normal.slice(-(maxNormal || 300)).concat(blessing.slice(-(maxBlessing || 80)))
+    .sort(function (a, b) { return (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0); });
+}
+
 function readChatMessages_() {
   const sheet = getSheet_(SHEET_CHAT, CHAT_HEADERS);
   if (sheet.getLastColumn() < CHAT_HEADERS.length) {
@@ -2172,9 +2271,10 @@ function readChatMessages_() {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return DEFAULT_MESSAGES.slice();
   const cols = Math.max(CHAT_HEADERS.length, sheet.getLastColumn());
-  const msgs = sheet.getRange(2, 1, lastRow - 1, cols).getValues()
+  const startRow = Math.max(2, lastRow - 5000 + 1);
+  const numRows = lastRow - startRow + 1;
+  const msgs = sheet.getRange(startRow, 1, numRows, cols).getValues()
     .filter(function (r) { return String(r[3] || '').trim() !== ''; })
-    .slice(-200)
     .map(function (r) {
       const isBlessing = Boolean(r[8]) || String(r[7] || '').toUpperCase() === 'BLESSING';
       return {
@@ -2185,10 +2285,10 @@ function readChatMessages_() {
         isBlessing: isBlessing,
       };
     });
-  return msgs.length > 0 ? msgs : DEFAULT_MESSAGES.slice();
+  return msgs.length > 0 ? trimChatRoomBuckets_(msgs, 1500, 300) : DEFAULT_MESSAGES.slice();
 }
 
-const CHAT_FAST_CACHE_KEY = 'dhc_chat_fast_v1';
+const CHAT_FAST_CACHE_KEY = 'dhc_chat_fast_v3';
 
 function getChatBufferFast_() {
   const cache = CacheService.getScriptCache();
@@ -2199,7 +2299,7 @@ function getChatBufferFast_() {
       if (parsed && Array.isArray(parsed.messages)) return parsed;
     }
   } catch (_) {}
-  const msgs = readChatMessages_().slice(-120);
+  const msgs = trimChatRoomBuckets_(readChatMessages_(), 320, 80);
   const buf = { ver: Date.now(), messages: msgs };
   saveChatBufferFast_(buf);
   return buf;
@@ -2209,11 +2309,14 @@ function saveChatBufferFast_(buf) {
   try {
     const trimmed = {
       ver: Number(buf.ver) || Date.now(),
-      messages: (buf.messages || []).slice(-120),
+      messages: trimChatRoomBuckets_(buf.messages || [], 320, 80),
     };
     let json = JSON.stringify(trimmed);
-    while (json.length > 90000 && trimmed.messages.length > 20) {
-      trimmed.messages.shift();
+    // Drop oldest BLESSING messages first before ever removing normal player chat!
+    while (json.length > 90000 && trimmed.messages.length > 30) {
+      const bIdx = trimmed.messages.findIndex(function (m) { return m.room === 'BLESSING' || m.isBlessing; });
+      if (bIdx >= 0) trimmed.messages.splice(bIdx, 1);
+      else trimmed.messages.shift();
       json = JSON.stringify(trimmed);
     }
     if (json.length < 95000) {
@@ -2234,22 +2337,17 @@ function appendChatMessage_(msg) {
     source: String(msg.source || 'CHAT'), isSystem: Boolean(msg.isSystem),
     room: isBlessing ? 'BLESSING' : sanitizeRoom_(msg.room), isBlessing: isBlessing,
   };
-  // Fast duplicate check against CacheService ring buffer (avoids slow sheet reads!)
   const buf = getChatBufferFast_();
-  for (let i = buf.messages.length - 1; i >= Math.max(0, buf.messages.length - 50); i--) {
+  for (let i = buf.messages.length - 1; i >= Math.max(0, buf.messages.length - 100); i--) {
     if (buf.messages[i] && buf.messages[i].id === entry.id) return buf.messages[i];
   }
-  buf.messages.push(entry);
-  if (buf.messages.length > 120) buf.messages = buf.messages.slice(-120);
+  buf.messages = trimChatRoomBuckets_(buf.messages.concat([entry]), 320, 80);
   buf.ver = Math.max(Date.now(), (Number(buf.ver) || 0) + 1);
   saveChatBufferFast_(buf);
 
   const sheet = getSheet_(SHEET_CHAT, CHAT_HEADERS);
   sheet.appendRow([entry.id, entry.senderName, entry.senderHr, entry.text, entry.timestamp, entry.source, entry.isSystem, entry.room, entry.isBlessing]);
-  if (Math.random() < 0.08) {
-    const nextLastRow = sheet.getLastRow();
-    if (nextLastRow > 240) sheet.deleteRows(2, nextLastRow - 201);
-  }
+  // Permanent append-only chat history: never delete rows from SHEET_CHAT!
   invalidateStateCache_();
   return entry;
 }
@@ -3116,23 +3214,23 @@ function touchGasOnlinePresence_(clientId, isLeaving) {
   return isLeaving ? count : Math.max(1, count);
 }
 
-// ==================== 管理者用: 全アカウントの防具Lv10超過をLv10へ修正 ====================
+// ==================== 管理者用: 全アカウントの防具Lv30超過をLv30へ修正 ====================
 
 function clampSingleArmorTo10_(armor) {
   if (!armor || typeof armor !== 'object') return false;
   let changed = false;
   const lv = Math.floor(Number(armor.level) || 1);
-  if (lv > 10) {
+  if (lv > 30) {
     let def = Number(armor.def) || 1;
-    for (let cur = lv; cur > 10; cur--) {
+    for (let cur = lv; cur > 30; cur--) {
       def = Math.max(1, Math.min(def - 3, Math.round(def / 1.1)));
     }
-    armor.level = 10;
-    armor.maxLevel = 10;
+    armor.level = 30;
+    armor.maxLevel = 30;
     armor.def = def;
     changed = true;
-  } else if (Number(armor.maxLevel) > 10) {
-    armor.maxLevel = 10;
+  } else if (Number(armor.maxLevel) !== 30) {
+    armor.maxLevel = 30;
     changed = true;
   }
   return changed;
@@ -3140,7 +3238,7 @@ function clampSingleArmorTo10_(armor) {
 
 /**
  * GASエディタから直接実行可能:
- * 防具レベルが10を超えている全プレイヤーの防具（装備中・所持・オトモ装備）をLv.10へ統一し、DEFも相当値に調整します。
+ * 防具レベル上限をLv.30へ統一し、Lv.30を超過している防具（装備中・所持・オトモ装備）のみLv.30へ調整します。
  */
 function clampAllArmorLevelsTo10() {
   const accountsMap = readAccountsMap_();
@@ -3181,7 +3279,7 @@ function clampAllArmorLevelsTo10() {
   });
 
   try { CacheService.getScriptCache().remove('dhc_state_v2'); } catch (_) {}
-  const msg = '防具Lv10上限調整完了: 対象アカウント ' + updatedAccounts + '件 / 修正防具 ' + updatedArmors + '個（全' + keys.length + 'アカウント確認）';
+  const msg = '防具Lv30上限調整完了: 対象アカウント ' + updatedAccounts + '件 / 修正防具 ' + updatedArmors + '個（全' + keys.length + 'アカウント確認）';
   Logger.log(msg);
   return msg;
 }

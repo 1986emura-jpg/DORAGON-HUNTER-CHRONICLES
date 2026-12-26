@@ -13,7 +13,7 @@ import {
   CheckCircle2,
   Skull,
 } from 'lucide-react';
-import { AccountInfo, GuildOverview, GuildSummary } from '../types/game';
+import { AccountInfo, GuildFacilities, GuildOverview, GuildRaidRankEntry, GuildSummary } from '../types/game';
 import { AvatarImage } from './AvatarImage';
 import { sound } from '../utils/audio';
 
@@ -44,7 +44,9 @@ export const GuildView: React.FC<GuildViewProps> = ({
     guilds: [],
     battleLogs: [],
   });
-  const [tab, setTab] = useState<'HOME' | 'CHAT' | 'KILLS' | 'LIST'>('HOME');
+  const [tab, setTab] = useState<'HOME' | 'CHAT' | 'KILLS' | 'RAID_RANK' | 'FACILITY' | 'LIST'>('HOME');
+  const [guildRaidRank, setGuildRaidRank] = useState<GuildRaidRankEntry[]>([]);
+  const [facilities, setFacilities] = useState<GuildFacilities | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -87,6 +89,52 @@ export const GuildView: React.FC<GuildViewProps> = ({
   useEffect(() => {
     fetchOverview();
   }, [fetchOverview, guildUpdateTick]);
+
+  const fetchGuildExtras = useCallback(async (myGuildId?: string | null) => {
+    try {
+      const rRes = await fetch('/api/guilds/raid-ranking');
+      if (rRes.ok) {
+        const rd = await rRes.json();
+        if (Array.isArray(rd.ranking)) setGuildRaidRank(rd.ranking);
+      }
+      if (myGuildId) {
+        const fRes = await fetch(`/api/guilds/${encodeURIComponent(myGuildId)}/facilities`);
+        if (fRes.ok) {
+          const fd = await fRes.json();
+          if (fd.facilities) setFacilities(fd.facilities);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'RAID_RANK' || tab === 'FACILITY') {
+      fetchGuildExtras(overview.myGuild?.id || null);
+    }
+  }, [tab, overview.myGuild?.id, fetchGuildExtras]);
+
+  const handleDonateFacility = async (facility: 'EXP' | 'DROP' | 'ATK' | 'DEF', amount: number) => {
+    if (!sessionToken) { onOpenAccount(); return; }
+    setBusy(true);
+    try {
+      const res = await fetch('/api/guild/donate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+        body: JSON.stringify({ facility, amount }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showNotice('err', data.error || '寄付に失敗しました。'); return; }
+      sound.playFanfare();
+      if (data.facilities) setFacilities(data.facilities);
+      showNotice('ok', data.leveledUp ? `施設レベルアップ達成！（${facility}強化）` : `${amount.toLocaleString()}G をギルド金庫へ寄付しました！`);
+    } catch {
+      showNotice('err', '通信エラーが発生しました。');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (tab === 'CHAT') {
@@ -422,7 +470,9 @@ export const GuildView: React.FC<GuildViewProps> = ({
               {[
                 { id: 'HOME', label: `メンバー (${myGuild.memberCount})`, icon: <Users className="w-3.5 h-3.5" /> },
                 { id: 'CHAT', label: 'ギルドチャット', icon: <MessageSquare className="w-3.5 h-3.5" /> },
-                { id: 'KILLS', label: '累計討伐ランキング', icon: <Skull className="w-3.5 h-3.5" /> },
+                { id: 'KILLS', label: '累計討伐', icon: <Skull className="w-3.5 h-3.5" /> },
+                { id: 'RAID_RANK', label: '対抗レイド', icon: <Crown className="w-3.5 h-3.5" /> },
+                { id: 'FACILITY', label: '施設強化', icon: <Shield className="w-3.5 h-3.5" /> },
                 { id: 'LIST', label: `全ギルド (${overview.guilds.length})`, icon: <Trophy className="w-3.5 h-3.5" /> },
               ].map(t => (
                 <button
@@ -666,6 +716,70 @@ export const GuildView: React.FC<GuildViewProps> = ({
                   </div>
                 );
               })}
+            </div>
+          )}
+          {/* #33 Guild vs Environment Raid Damage Ranking */}
+          {tab === 'RAID_RANK' && (
+            <div className="bg-slate-900 border border-rose-500/40 rounded-2xl p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-black text-rose-300">ギルド対抗ワールドレイド総ダメージランキング（GvE）</h3>
+                <p className="text-[11px] text-slate-400">所属メンバー全員のワールドボス累計ダメージを自動集計しています。</p>
+              </div>
+              {guildRaidRank.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">まだギルドのレイド記録がありません。</div>
+              ) : (
+                <div className="space-y-2">
+                  {guildRaidRank.map((g, idx) => (
+                    <div key={g.guildId} className={`p-3 rounded-xl flex items-center justify-between gap-3 ${idx === 0 ? 'royal-rank-1' : 'royal-rank-row'}`}>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-6 text-center font-mono font-black text-amber-300">{idx + 1}</span>
+                        <span className="px-2 py-0.5 rounded bg-rose-950 border border-rose-500/40 text-rose-200 font-mono text-[10px] font-bold">{g.tag}</span>
+                        <span className="font-bold text-sm text-white truncate">{g.guildName}</span>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        <div className="text-sm font-black text-amber-300">{g.totalDamage.toLocaleString()} DMG</div>
+                        <div className="text-[10px] text-slate-400">攻撃回数 {g.memberHits}回</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* #34 Guild Facilities Donation Panel */}
+          {tab === 'FACILITY' && (
+            <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-amber-300">ギルド施設強化（全員バフ）</h3>
+                  <p className="text-[11px] text-slate-400">ゴールドを寄付して金庫に貯めると、各施設が自動でレベルアップします。</p>
+                </div>
+                <div className="px-3 py-1.5 rounded-lg bg-black/60 border border-amber-400/40 font-mono text-xs text-amber-200 font-bold">
+                  ギルド金庫: {(facilities?.bankGold || 0).toLocaleString()} G
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  { key: 'EXP' as const, label: '訓練場（経験値+）', lv: facilities?.expLevel || 1, desc: '獲得EXP倍率アップ' },
+                  { key: 'DROP' as const, label: '倉庫（ドロップ率+）', lv: facilities?.dropLevel || 1, desc: '素材ドロップ運上昇' },
+                  { key: 'ATK' as const, label: '鍛冶炉（攻撃力+）', lv: facilities?.atkLevel || 1, desc: '全メンバーの火力支援' },
+                  { key: 'DEF' as const, label: '城壁（防御力+）', lv: facilities?.defLevel || 1, desc: '全メンバーの耐久支援' },
+                ].map(f => (
+                  <div key={f.key} className="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2.5">
+                    <div>
+                      <div className="text-xs font-black text-white">{f.label}</div>
+                      <div className="text-[10px] text-slate-400">{f.desc}</div>
+                      <div className="text-lg font-mono font-black text-amber-300 mt-1">Lv.{f.lv}</div>
+                      <div className="text-[10px] font-mono text-slate-500">次Lv必要: {(f.lv * 10000).toLocaleString()}G</div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" disabled={busy} onClick={() => handleDonateFacility(f.key, 5000)} className="py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[10px] font-bold">5,000G寄付</button>
+                      <button type="button" disabled={busy} onClick={() => handleDonateFacility(f.key, 20000)} className="py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 text-[10px] font-black">2万G寄付</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

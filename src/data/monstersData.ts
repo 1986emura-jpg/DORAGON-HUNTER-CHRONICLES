@@ -529,7 +529,7 @@ function generate200AdditionalMonsters(): Monster[] {
       rarity === 'UC' ? 1.0 : 0.75;
 
     const hp = Math.floor((140 + level * 82) * mult);
-    const atk = Math.floor((18 + level * 7.8) * mult * 0.72);
+    const atk = Math.floor((18 + level * 7.8) * mult * 1.05);
     const def = Math.floor((28 + level * 12.5) * mult * 0.9);
     const spd = Math.floor((10 + level * 3.0) * Math.min(4.8, mult));
     const displayRarity = rarity === 'INFINITY' ? 'INF' : rarity;
@@ -609,7 +609,7 @@ function ensure100HighTierMonsters(base: Monster[]): Monster[] {
       baseLv: 175,
       baseHp: 210000,
       hpStep: 4200,
-      baseAtk: 1450,
+      baseAtk: 2100,
       baseDef: 1120,
       baseSpd: 480,
       scoutRate: 2,
@@ -621,7 +621,7 @@ function ensure100HighTierMonsters(base: Monster[]): Monster[] {
       baseLv: 205,
       baseHp: 340000,
       hpStep: 6800,
-      baseAtk: 1980,
+      baseAtk: 2880,
       baseDef: 1540,
       baseSpd: 640,
       scoutRate: 2,
@@ -633,7 +633,7 @@ function ensure100HighTierMonsters(base: Monster[]): Monster[] {
       baseLv: 240,
       baseHp: 560000,
       hpStep: 11000,
-      baseAtk: 2650,
+      baseAtk: 3850,
       baseDef: 2080,
       baseSpd: 820,
       scoutRate: 1,
@@ -655,7 +655,7 @@ function ensure100HighTierMonsters(base: Monster[]): Monster[] {
 
       const level = spec.baseLv + (i % 35);
       const hp = spec.baseHp + (i % 40) * spec.hpStep;
-      const atk = spec.baseAtk + (i % 35) * 18;
+      const atk = spec.baseAtk + (i % 35) * 26;
       const def = spec.baseDef + (i % 35) * 14;
       const spd = spec.baseSpd + (i % 25) * 6;
 
@@ -818,7 +818,83 @@ function attachFoodDrops(monsters: Monster[]): Monster[] {
   });
 }
 
-export const MONSTERS_DATABASE: Monster[] = attachFoodDrops(attach50ExpansionMaterials(_BASE_MONSTERS));
+const ICONIC_EXTRA_HIGH_TIER: Monster[] = (
+  [
+    { name: '創世巨岩・アトラスドラゴン', title: 'EARTH級 · 世界を支える岩嶺の古龍', species: '古龍種', element: 'NONE', rarity: 'EARTH', level: 195, hp: 310000, atk: 2450, def: 1380, spd: 510, iconSymbol: 'public' },
+    { name: '翠脈霊帝・ユグドラシル', title: 'EARTH級 · 万象の森を統べる大樹神獣', species: '聖獣系', element: 'WATER', rarity: 'EARTH', level: 198, hp: 295000, atk: 2380, def: 1320, spd: 540, iconSymbol: 'eco' },
+    { name: '地殻灼狼・マグマフェンリル', title: 'EARTH級 · 火山脈を駆ける灼熱牙狼', species: '牙竜種', element: 'FIRE', rarity: 'EARTH', level: 200, hp: 280000, atk: 2620, def: 1200, spd: 610, iconSymbol: 'local_fire_department' },
+    { name: '黒星喰らい・ヴォイドウロボロス', title: 'UNIVERSE級 · 恒星を呑み込む宇宙蛇竜', species: '暗黒竜種', element: 'DARK', rarity: 'UNIVERSE', level: 228, hp: 460000, atk: 3350, def: 1750, spd: 720, iconSymbol: 'cyclone' },
+    { name: '銀河雷皇・アストラルキリン', title: 'UNIVERSE級 · 星雲を奔る光の雷獣', species: '星霊系', element: 'THUNDER', rarity: 'UNIVERSE', level: 232, hp: 420000, atk: 3480, def: 1620, spd: 860, iconSymbol: 'bolt' },
+    { name: '超新星鳳・ノヴァフェニックス', title: 'UNIVERSE級 · 恒星爆発から蘇る神鳥', species: '飛竜種', element: 'FIRE', rarity: 'UNIVERSE', level: 235, hp: 490000, atk: 3420, def: 1700, spd: 790, iconSymbol: 'flare' },
+    { name: '終極神龍・オメガアルティマ', title: 'ULTIMATE級 · 万物の終端を司る究極龍', species: '古龍種', element: 'DRAGON', rarity: 'ULTIMATE', level: 270, hp: 780000, atk: 4650, def: 2380, spd: 940, iconSymbol: 'whatshot' },
+    { name: '絶対零帝・アルティマグラキエス', title: 'ULTIMATE級 · 時空を凍らす究極氷帝', species: '氷竜種', element: 'ICE', rarity: 'ULTIMATE', level: 266, hp: 720000, atk: 4480, def: 2450, spd: 880, iconSymbol: 'ac_unit' },
+    { name: '天極聖皇・セレスティアルセラフ', title: 'ULTIMATE級 · 天界の頂に座す究極熾天使', species: '星霊系', element: 'HOLY', rarity: 'ULTIMATE', level: 274, hp: 760000, atk: 4720, def: 2300, spd: 980, iconSymbol: 'auto_awesome' },
+  ] as Array<{ name: string; title: string; species: string; element: ElementType; rarity: Rarity; level: number; hp: number; atk: number; def: number; spd: number; iconSymbol: string }>
+).map((seed, idx) => ({
+  id: `m_iconic_ht_${idx + 1}`,
+  name: seed.name,
+  title: seed.title,
+  species: seed.species,
+  element: seed.element,
+  rarity: seed.rarity,
+  level: seed.level,
+  exp: 0,
+  maxExp: seed.level * 120,
+  hp: seed.hp,
+  maxHp: seed.hp,
+  mp: 400 + seed.level * 15,
+  maxMp: 400 + seed.level * 15,
+  atk: seed.atk,
+  def: seed.def,
+  spd: seed.spd,
+  friendship: 50,
+  iconSymbol: seed.iconSymbol,
+  scoutRate: seed.rarity === 'ULTIMATE' ? 1 : 2,
+  skills: getMonsterSkills(seed.species, seed.element, seed.rarity),
+  parts: [
+    {
+      id: `p_iconic_ht_${idx + 1}_1`,
+      name: '星核王冠',
+      hp: Math.floor(seed.hp * 0.25),
+      maxHp: Math.floor(seed.hp * 0.25),
+      broken: false,
+      dropReward: { name: seed.rarity === 'EARTH' ? '創世の結晶' : seed.rarity === 'UNIVERSE' ? '虚空の結晶' : 'アルティマヒドラの鱗', count: 2 },
+    },
+  ],
+  carveRewards: [
+    { name: seed.rarity === 'EARTH' ? 'テクトニックゴーレムの鱗' : seed.rarity === 'UNIVERSE' ? '紅星の結晶' : '創世の結晶', chance: 0.7, count: 2 },
+    { name: seed.rarity === 'EARTH' ? '星海の結晶' : seed.rarity === 'UNIVERSE' ? '虚空の結晶' : '無限の嵐晶', chance: 0.45, count: 1 },
+  ],
+}));
+
+// Apply a gentle global ATK buff (+25% for R+, keeping early N/UC fair)
+function applyGlobalEnemyAtkBuff(monsters: Monster[]): Monster[] {
+  const skip = new Set<Rarity>(['N', 'UC']);
+  return monsters.map(m => {
+    if (skip.has(m.rarity) || m.id.startsWith('m_tr_') || m.id.startsWith('m_exp200_') || m.id.startsWith('m_iconic_ht_')) {
+      return m;
+    }
+    return { ...m, atk: Math.max(m.atk + 4, Math.round(m.atk * 1.32)) };
+  });
+}
+
+function applyGlobalDropRateBoost(monsters: Monster[]): Monster[] {
+  return monsters.map(m => ({
+    ...m,
+    carveRewards: m.carveRewards.map(r => {
+      const rawChance = r.chance > 1 ? r.chance / 100 : r.chance;
+      const boosted = Math.min(1, Number(Math.max(rawChance + 0.3, rawChance * 1.65, 0.58).toFixed(2)));
+      const nextCount = r.count >= 2 ? r.count : boosted >= 0.9 ? 2 : 1;
+      return { ...r, chance: boosted, count: nextCount };
+    }),
+  }));
+}
+
+export const MONSTERS_DATABASE: Monster[] = applyGlobalDropRateBoost(
+  attachFoodDrops(
+    attach50ExpansionMaterials([...applyGlobalEnemyAtkBuff(_BASE_MONSTERS), ...ICONIC_EXTRA_HIGH_TIER])
+  )
+);
 
 let _cachedDropMap: Map<string, MaterialDropSource[]> | null = null;
 

@@ -27,6 +27,8 @@ interface FriendsViewProps {
   onSendFriendRequest: (targetName: string) => Promise<{ ok: boolean; message: string }>;
   onOpenAccount: () => void;
   onOpenRanking: () => void;
+  rentedFriendName?: string | null;
+  onRentFriend?: (friend: { name: string; powerScore: number } | null) => void;
 }
 
 export const FriendsView: React.FC<FriendsViewProps> = ({
@@ -38,6 +40,8 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
   onSendFriendRequest,
   onOpenAccount,
   onOpenRanking,
+  rentedFriendName,
+  onRentFriend,
 }) => {
   const [targetName, setTargetName] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -429,6 +433,23 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {onRentFriend && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playFanfare();
+                        const isSame = rentedFriendName === friend.name;
+                        onRentFriend(isSame ? null : { name: friend.name, powerScore: friend.powerScore });
+                      }}
+                      className={`px-2.5 py-2 rounded-lg text-[10px] font-black border transition-colors ${
+                        rentedFriendName === friend.name
+                          ? 'bg-emerald-500 text-stone-950 border-emerald-300'
+                          : 'bg-emerald-950/60 hover:bg-emerald-900 border-emerald-500/50 text-emerald-200'
+                      }`}
+                    >
+                      {rentedFriendName === friend.name ? '助っ人中' : '助っ人'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

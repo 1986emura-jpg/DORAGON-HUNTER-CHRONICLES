@@ -143,10 +143,25 @@ function buildPartitions(hunter: HunterState): PartitionData[] {
       dungeonFloorReached: hunter.dungeonFloorReached || 0,
       uraDungeonFloorReached: hunter.uraDungeonFloorReached || 0,
       dangerDungeonFloorReached: hunter.dangerDungeonFloorReached || 0,
+      infiniteDungeonFloorReached: hunter.infiniteDungeonFloorReached || 1,
       totalKills: hunter.totalKills || 0,
       totalBattles: hunter.totalBattles || 0,
       casinoWins: hunter.casinoWins || 0,
       defeatedMonsterIds: hunter.defeatedMonsterIds || [],
+      bossRushBest: hunter.bossRushBest || 0,
+      totalLoginDays: hunter.totalLoginDays || 1,
+      monsterBreedingCount: hunter.monsterBreedingCount || 0,
+      alchemyCount: hunter.alchemyCount || 0,
+      dailyMutationClearedDate: hunter.dailyMutationClearedDate || '',
+      activeAuraId: hunter.activeAuraId || '',
+      unlockedAuraIds: hunter.unlockedAuraIds || [],
+      claimedTotalLoginDays: hunter.claimedTotalLoginDays || [],
+      claimedAchievementIds: hunter.claimedAchievementIds || [],
+      hrExamsCleared: hunter.hrExamsCleared || [],
+      loadoutPresets: hunter.loadoutPresets || [],
+      rentedFriendName: hunter.rentedFriendName || '',
+      rentedFriendPower: hunter.rentedFriendPower || 0,
+      rentedFriendElement: hunter.rentedFriendElement || '',
     },
   }) as Record<string, unknown>;
 
@@ -567,6 +582,10 @@ export async function loadHunterFromFirestore(baseState: HunterState): Promise<H
       typeof progress.dangerDungeonFloorReached === 'number'
         ? progress.dangerDungeonFloorReached
         : baseState.dangerDungeonFloorReached,
+    infiniteDungeonFloorReached:
+      typeof progress.infiniteDungeonFloorReached === 'number'
+        ? progress.infiniteDungeonFloorReached
+        : baseState.infiniteDungeonFloorReached,
     totalKills:
       typeof progress.totalKills === 'number' ? progress.totalKills : baseState.totalKills,
     totalBattles:
@@ -576,6 +595,38 @@ export async function loadHunterFromFirestore(baseState: HunterState): Promise<H
     defeatedMonsterIds: Array.isArray(progress.defeatedMonsterIds)
       ? (progress.defeatedMonsterIds as string[])
       : baseState.defeatedMonsterIds,
+    bossRushBest: typeof progress.bossRushBest === 'number' ? progress.bossRushBest : baseState.bossRushBest,
+    totalLoginDays: typeof progress.totalLoginDays === 'number' ? progress.totalLoginDays : baseState.totalLoginDays,
+    monsterBreedingCount: typeof progress.monsterBreedingCount === 'number' ? progress.monsterBreedingCount : baseState.monsterBreedingCount,
+    alchemyCount: typeof progress.alchemyCount === 'number' ? progress.alchemyCount : baseState.alchemyCount,
+    dailyMutationClearedDate: typeof progress.dailyMutationClearedDate === 'string' && progress.dailyMutationClearedDate
+      ? progress.dailyMutationClearedDate
+      : baseState.dailyMutationClearedDate,
+    activeAuraId: typeof progress.activeAuraId === 'string' && progress.activeAuraId
+      ? progress.activeAuraId
+      : baseState.activeAuraId,
+    unlockedAuraIds: Array.isArray(progress.unlockedAuraIds)
+      ? (progress.unlockedAuraIds as string[])
+      : baseState.unlockedAuraIds,
+    claimedTotalLoginDays: Array.isArray(progress.claimedTotalLoginDays)
+      ? (progress.claimedTotalLoginDays as number[])
+      : baseState.claimedTotalLoginDays,
+    claimedAchievementIds: Array.isArray(progress.claimedAchievementIds)
+      ? (progress.claimedAchievementIds as string[])
+      : baseState.claimedAchievementIds,
+    hrExamsCleared: Array.isArray(progress.hrExamsCleared)
+      ? (progress.hrExamsCleared as number[])
+      : baseState.hrExamsCleared,
+    loadoutPresets: Array.isArray(progress.loadoutPresets)
+      ? (progress.loadoutPresets as HunterState['loadoutPresets'])
+      : baseState.loadoutPresets,
+    rentedFriendName: typeof progress.rentedFriendName === 'string' && progress.rentedFriendName
+      ? progress.rentedFriendName
+      : baseState.rentedFriendName,
+    rentedFriendPower: typeof progress.rentedFriendPower === 'number' ? progress.rentedFriendPower : baseState.rentedFriendPower,
+    rentedFriendElement: typeof progress.rentedFriendElement === 'string' && progress.rentedFriendElement
+      ? (progress.rentedFriendElement as HunterState['rentedFriendElement'])
+      : baseState.rentedFriendElement,
     ownedWeapons: Array.isArray(byPart.weapons?.items)
       ? (byPart.weapons!.items as HunterState['ownedWeapons'])
       : baseState.ownedWeapons,

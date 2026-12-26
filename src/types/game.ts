@@ -1,6 +1,6 @@
 export type ElementType = 'FIRE' | 'WATER' | 'THUNDER' | 'ICE' | 'DRAGON' | 'HOLY' | 'DARK' | 'NONE';
 
-// 14 tiers of rarity: N < UC < R < SR < SSR < UR < LR < SEC < GOD < GOD+ < EARTH < UNIVERSE < ULTIMATE < INFINITY (INF)
+// 15 tiers of rarity: N < UC < R < SR < SSR < UR < LR < SEC < GOD < GOD+ < EARTH < UNIVERSE < ULTIMATE < INFINITY (INF) < SUSHI (special)
 export type Rarity =
   | 'N'
   | 'UC'
@@ -15,7 +15,8 @@ export type Rarity =
   | 'EARTH'
   | 'UNIVERSE'
   | 'ULTIMATE'
-  | 'INFINITY';
+  | 'INFINITY'
+  | 'SUSHI';
 
 // Status conditions: 毒 (1/8 HP), 麻痺 (30% immobilized), やけど (1/12 HP & ATK halved), 猛毒 (1/4 HP), 混乱 (50% self-attack, 3 turns)
 export type StatusConditionType = 'POISON' | 'PARALYSIS' | 'BURN' | 'TOXIC' | 'CONFUSION';
@@ -92,6 +93,7 @@ export interface Weapon {
   isCraftable: boolean;
   isGachaExclusive?: boolean;
   isDungeonExclusive?: boolean;
+  isNewYearExclusive?: boolean;
   isSynthesized?: boolean;
 }
 
@@ -373,6 +375,7 @@ export interface HunterState {
   dungeonFloorReached?: number;
   uraDungeonFloorReached?: number;
   dangerDungeonFloorReached?: number;
+  infiniteDungeonFloorReached?: number;
   dungeonNormalCleared?: boolean;
   dungeonUraCleared?: boolean;
   dungeonDangerCleared?: boolean;
@@ -388,6 +391,21 @@ export interface HunterState {
   cookedCountMap?: Record<string, number>;
   casinoWins?: number;
   trainingMonsters?: Array<{ monsterId: string; depositedAt: number }>;
+  // Expanded systems (#3, #4, #12, #25, #28, #30, #38, #43, #44, #50)
+  unlockedAuraIds?: string[];
+  activeAuraId?: string | null;
+  loadoutPresets?: LoadoutPreset[];
+  bossRushBest?: number;
+  dailyMutationClearedDate?: string | null;
+  totalLoginDays?: number;
+  claimedTotalLoginDays?: number[];
+  claimedAchievementIds?: string[];
+  hrExamsCleared?: number[];
+  rentedFriendName?: string | null;
+  rentedFriendPower?: number;
+  rentedFriendElement?: ElementType | null;
+  monsterBreedingCount?: number;
+  alchemyCount?: number;
 }
 
 export interface MailMessage {
@@ -424,7 +442,7 @@ export interface AccountInfo {
   updatedAt: number;
 }
 
-export type MarketItemType = 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER' | 'UNIQUE_SKILL' | 'MATERIAL';
+export type MarketItemType = 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER' | 'UNIQUE_SKILL' | 'MATERIAL' | 'FOOD';
 
 export interface MarketListing {
   id: string;
@@ -832,3 +850,80 @@ export interface WorldRaidStatePayload {
     totalDamage: number;
   } | null;
 }
+
+// ==================== EXPANDED SYSTEMS ====================
+
+export interface LoadoutPreset {
+  slot: number;
+  name: string;
+  weaponId: string;
+  subWeaponId?: string | null;
+  armorId: string;
+  accessoryId?: string | null;
+  skillIds: string[];
+  uniqueSkillId?: string | null;
+  activeAuraId?: string | null;
+  activePartyIds: string[];
+  savedAt: number;
+}
+
+export interface GuildFacilities {
+  expLevel: number;
+  dropLevel: number;
+  atkLevel: number;
+  defLevel: number;
+  bankGold: number;
+}
+
+export interface GuildRaidRankEntry {
+  guildId: string;
+  guildName: string;
+  tag: string;
+  emblemColor: string;
+  totalDamage: number;
+  memberHits: number;
+}
+
+export interface AuctionListing {
+  id: string;
+  sellerName: string;
+  itemType: MarketItemType;
+  itemName: string;
+  itemRarity: Rarity;
+  itemData: Weapon | Armor | Skill | Monster | UniqueSkill | InventoryItem;
+  currency: 'GOLD' | 'GEMS';
+  startingPrice: number;
+  currentBid: number;
+  highestBidder: string | null;
+  bidCount: number;
+  endsAt: number;
+  settled?: boolean;
+  createdAt: number;
+}
+
+export interface TournamentParticipant {
+  name: string;
+  nameKey: string;
+  powerScore: number;
+  eliminated: boolean;
+}
+
+export interface TournamentRoom {
+  id: string;
+  title: string;
+  hostName: string;
+  maxPlayers: number;
+  status: 'OPEN' | 'ACTIVE' | 'FINISHED';
+  participants: TournamentParticipant[];
+  matches: Array<{ round: number; a: string; b: string; winner: string }>;
+  championName: string | null;
+  createdAt: number;
+}
+
+export interface WorldNewsItem {
+  id: string;
+  category: 'RAID' | 'GACHA' | 'DUNGEON' | 'ARENA' | 'AUCTION' | 'TOURNAMENT' | 'BOSS_RUSH' | 'SYSTEM';
+  text: string;
+  timestamp: number;
+}
+

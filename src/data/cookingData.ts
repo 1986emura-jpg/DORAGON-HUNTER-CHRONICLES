@@ -76,6 +76,7 @@ const RARITY_PRICE: Record<Rarity, number> = {
   UNIVERSE: 16500,
   ULTIMATE: 22000,
   INFINITY: 32000,
+  SUSHI: 24000,
 };
 
 interface IngSeed {
@@ -249,6 +250,7 @@ const RARITY_BASE_MULT: Record<Rarity, number> = {
   UNIVERSE: 11.8,
   ULTIMATE: 13.8,
   INFINITY: 18.0,
+  SUSHI: 15.0,
 };
 
 const RARITY_GOLD_COST: Record<Rarity, number> = {
@@ -266,6 +268,7 @@ const RARITY_GOLD_COST: Record<Rarity, number> = {
   UNIVERSE: 175000,
   ULTIMATE: 230000,
   INFINITY: 320000,
+  SUSHI: 200000,
 };
 
 const RARITY_HIDDEN_VAL: Record<Rarity, number> = {
@@ -283,6 +286,7 @@ const RARITY_HIDDEN_VAL: Record<Rarity, number> = {
   UNIVERSE: 8,
   ULTIMATE: 10,
   INFINITY: 14,
+  SUSHI: 11,
 };
 
 const DISH_CAT_META: Record<CookingRecipe['category'], { label: string; icon: string }> = {

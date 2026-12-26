@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShoppingBag, ArrowDownUp, Sparkles, Plus, Check } from 'lucide-react';
 import { HunterState, InventoryItem } from '../types/game';
 import { GoldCoinIcon, DragonGemIcon } from './CurrencyHud';
+import { getCurrentWanderingMerchant, WanderingOffer } from '../data/extraSystemsData';
 import { sound } from '../utils/audio';
 
 interface ShopViewProps {
@@ -147,10 +148,51 @@ export const SHOP_CATALOG: ShopProduct[] = [
 ];
 
 export const ShopView: React.FC<ShopViewProps> = ({ hunter, onUpdateHunter }) => {
-  const [activeTab, setActiveTab] = useState<'BUY' | 'SELL'>('BUY');
+  const [activeTab, setActiveTab] = useState<'BUY' | 'SELL' | 'WANDERING'>('BUY');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [buyAmount, setBuyAmount] = useState<number>(1);
   const [notification, setNotification] = useState<string | null>(null);
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
+  const [boughtOfferIds, setBoughtOfferIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (activeTab !== 'WANDERING') return;
+    const id = window.setInterval(() => setNowTs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [activeTab]);
+
+  const merchant = getCurrentWanderingMerchant(nowTs);
+  const merchantSec = Math.ceil(merchant.remainingMs / 1000);
+  const mH = Math.floor(merchantSec / 3600);
+  const mM = Math.floor((merchantSec % 3600) / 60);
+  const mS = merchantSec % 60;
+
+  const handleBuyWandering = (offer: WanderingOffer) => {
+    if (boughtOfferIds.includes(offer.id)) return;
+    if (offer.currency === 'GOLD' && hunter.gold < offer.cost) {
+      setNotification('ゴールドが不足しています！');
+      setTimeout(() => setNotification(null), 3000);
+      return;
+    }
+    if (offer.currency === 'GEMS' && hunter.gems < offer.cost) {
+      setNotification('竜晶石が不足しています！');
+      setTimeout(() => setNotification(null), 3000);
+      return;
+    }
+    sound.playFanfare();
+    const updatedInv = [...hunter.inventory];
+    const idx = updatedInv.findIndex(i => i.name === offer.item.name);
+    if (idx >= 0) updatedInv[idx] = { ...updatedInv[idx], count: updatedInv[idx].count + offer.item.count };
+    else updatedInv.push({ ...offer.item });
+    onUpdateHunter({
+      gold: offer.currency === 'GOLD' ? hunter.gold - offer.cost : hunter.gold,
+      gems: offer.currency === 'GEMS' ? hunter.gems - offer.cost : hunter.gems,
+      inventory: updatedInv,
+    });
+    setBoughtOfferIds(prev => [...prev, offer.id]);
+    setNotification(`行商人の特価品「${offer.name}」を購入しました！`);
+    setTimeout(() => setNotification(null), 3500);
+  };
 
   const handleBuy = (product: ShopProduct) => {
     const totalCost = product.cost * buyAmount;
@@ -256,6 +298,17 @@ export const ShopView: React.FC<ShopViewProps> = ({ hunter, onUpdateHunter }) =>
             }`}
           >
             素材・アイテム売却 (Sell)
+          </button>
+          <button
+            onClick={() => { sound.playClick(); setActiveTab('WANDERING'); }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+              activeTab === 'WANDERING'
+                ? 'bg-emerald-400 text-slate-950 shadow'
+                : 'bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 hover:text-emerald-100'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>ゲリラ行商人</span>
           </button>
         </div>
 
@@ -379,6 +432,65 @@ export const ShopView: React.FC<ShopViewProps> = ({ hunter, onUpdateHunter }) =>
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* WANDERING MERCHANT (#49) */}
+      {activeTab === 'WANDERING' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl p-4 border border-emerald-500/50 bg-gradient-to-r from-emerald-950/60 via-slate-950 to-amber-950/40 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[10px] font-bold tracking-widest text-emerald-300">WANDERING GUERRILLA MERCHANT</div>
+              <h2 className="text-lg font-black text-white">迷宮の行商人（3時間限定セレクト）</h2>
+              <p className="text-xs text-slate-300">普段より大幅割引されたレア強化素材や覚醒石を数量限定で販売中！</p>
+            </div>
+            <div className="px-4 py-2 rounded-xl bg-black/70 border border-emerald-400/50 text-center font-mono">
+              <div className="text-[10px] text-emerald-300">次回品替えまで</div>
+              <div className="text-lg font-black text-white tabular-nums">
+                {String(mH).padStart(2, '0')}:{String(mM).padStart(2, '0')}:{String(mS).padStart(2, '0')}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {merchant.offers.map(offer => {
+              const soldOut = boughtOfferIds.includes(offer.id);
+              return (
+                <div
+                  key={offer.id}
+                  className="rounded-2xl border border-emerald-500/40 bg-slate-900 p-4 flex flex-col justify-between gap-3 shadow-lg"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200">
+                        {offer.tag}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 line-through">
+                        {offer.originalCost.toLocaleString()}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-black text-white">{offer.name}</h3>
+                    <p className="text-xs text-slate-400">{offer.description}</p>
+                    <div className={`text-base font-mono font-black ${offer.currency === 'GEMS' ? 'text-cyan-300' : 'text-amber-300'}`}>
+                      {offer.cost.toLocaleString()} {offer.currency === 'GEMS' ? '竜晶石' : 'G'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={soldOut}
+                    onClick={() => handleBuyWandering(offer)}
+                    className={`w-full py-2.5 rounded-xl text-xs font-black transition-all ${
+                      soldOut
+                        ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                        : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow'
+                    }`}
+                  >
+                    {soldOut ? '購入済' : '特価で購入する'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

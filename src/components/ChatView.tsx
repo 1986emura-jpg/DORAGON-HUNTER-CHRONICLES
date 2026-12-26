@@ -103,7 +103,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
           {fbReady && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/50 bg-amber-950/50 text-amber-200 text-[11px] font-bold">
-              ⚡ Firebase超高速同期中
+              Firebase超高速同期中
             </span>
           )}
           <div

@@ -738,22 +738,49 @@ export const CasinoArenaGame: React.FC<CasinoArenaGameProps> = ({
                       {val.toLocaleString()}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    disabled={balance <= 0}
+                    onClick={() => {
+                      sound.playSlash(true);
+                      setBet(Math.max(1, balance));
+                      setErrorMsg(null);
+                    }}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-black border tracking-wider transition-all ${
+                      balance <= 0
+                        ? 'bg-stone-900 border-stone-800 text-stone-600 cursor-not-allowed'
+                        : bet === balance && balance > 0
+                        ? 'bg-gradient-to-r from-rose-500 to-amber-500 border-yellow-200 text-white shadow-[0_0_16px_rgba(244,63,94,0.5)]'
+                        : 'bg-rose-950/70 border-rose-500/70 text-rose-200 hover:bg-rose-900'
+                    }`}
+                  >
+                    オールベット (全額)
+                  </button>
+                </div>
+                <div className="text-[10px] text-amber-200/80">
+                  ※ 低HPの魔物も回避・大物狩り・逆境覚醒で大番狂わせを起こす波乱ルール！
                 </div>
               </div>
 
               <div className="lg:col-span-3">
                 <button
                   type="button"
-                  disabled={balance < bet || isBettingBusy}
+                  disabled={bet <= 0 || balance < bet || isBettingBusy}
                   onClick={handlePlaceBet}
                   className={`w-full py-3.5 rounded-xl font-black text-sm border flex items-center justify-center gap-2 shadow-lg transition-all ${
-                    balance < bet || isBettingBusy
+                    bet <= 0 || balance < bet || isBettingBusy
                       ? 'bg-stone-800 text-stone-500 border-stone-700 cursor-not-allowed'
                       : 'bg-gradient-to-b from-rose-500 to-rose-700 hover:from-rose-400 hover:to-rose-600 text-white border-rose-300'
                   }`}
                 >
                   <span className="material-symbols-outlined text-[20px]">stadium</span>
-                  <span>{isBettingBusy ? '投票中…' : 'このモンスターに賭ける'}</span>
+                  <span>
+                    {isBettingBusy
+                      ? '投票中…'
+                      : bet === balance && balance > 0
+                      ? '全額オールベット！'
+                      : 'このモンスターに賭ける'}
+                  </span>
                 </button>
               </div>
             </div>

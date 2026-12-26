@@ -30,6 +30,7 @@ import {
   RtPvpInvite,
   RtPvpLobbyPlayer,
   RtPvpRoomState,
+  TournamentRoom,
 } from '../types/game';
 import { AvatarImage } from './AvatarImage';
 import { AsyncPvpBattle, AsyncPvpFighter } from './AsyncPvpBattle';
@@ -127,7 +128,11 @@ export const PvpView: React.FC<PvpViewProps> = ({
     ranking: [],
     logs: [],
   });
-  const [subTab, setSubTab] = useState<'LIVE' | 'ARENA' | 'RANKING' | 'LOG'>('LIVE');
+  const [subTab, setSubTab] = useState<'LIVE' | 'ARENA' | 'TOURNAMENT' | 'RANKING' | 'LOG'>('LIVE');
+  const [tournaments, setTournaments] = useState<TournamentRoom[]>([]);
+  const [newTrnTitle, setNewTrnTitle] = useState('');
+  const [newTrnSize, setNewTrnSize] = useState<4 | 8>(4);
+  const [trnMsg, setTrnMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [challengingKey, setChallengingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -185,6 +190,107 @@ export const PvpView: React.FC<PvpViewProps> = ({
       sendRtEvent('RTPVP_LOBBY_REQUEST');
     }
   }, [subTab, connected, sendRtEvent]);
+
+  const fetchTournaments = useCallback(async () => {
+    try {
+      const res = await fetch('/api/tournaments');
+      if (!res.ok) return;
+      const data = await res.json();
+      setTournaments(Array.isArray(data.tournaments) ? data.tournaments : []);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
+  useEffect(() => {
+    if (subTab === 'TOURNAMENT') {
+      void fetchTournaments();
+    }
+  }, [subTab, fetchTournaments]);
+
+  const handleCreateTournament = async () => {
+    if (!sessionToken) {
+      onOpenAccount();
+      return;
+    }
+    setTrnMsg(null);
+    try {
+      const res = await fetch('/api/tournaments', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          title: newTrnTitle.trim() || `${account?.name || 'ハンター'}杯`,
+          maxPlayers: newTrnSize,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTrnMsg(data.error || '大会の作成に失敗しました。');
+        return;
+      }
+      sound.playFanfare();
+      setNewTrnTitle('');
+      setTrnMsg(`大会「${data.tournament?.title || ''}」を作成しました！`);
+      await fetchTournaments();
+    } catch {
+      setTrnMsg('通信エラーが発生しました。');
+    }
+  };
+
+  const handleJoinTournament = async (tournamentId: string) => {
+    if (!sessionToken) {
+      onOpenAccount();
+      return;
+    }
+    setTrnMsg(null);
+    try {
+      const res = await fetch(`/api/tournaments/${tournamentId}/join`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTrnMsg(data.error || 'エントリーに失敗しました。');
+        return;
+      }
+      sound.playClick();
+      setTrnMsg('大会にエントリーしました！');
+      await fetchTournaments();
+    } catch {
+      setTrnMsg('通信エラーが発生しました。');
+    }
+  };
+
+  const handleAdvanceTournament = async (tournamentId: string) => {
+    if (!sessionToken) {
+      onOpenAccount();
+      return;
+    }
+    setTrnMsg(null);
+    try {
+      const res = await fetch(`/api/tournaments/${tournamentId}/advance`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTrnMsg(data.error || '試合の進行に失敗しました。');
+        return;
+      }
+      sound.playFanfare();
+      if (data.tournament?.championName) {
+        setTrnMsg(`【優勝】大会終了！優勝: ${data.tournament.championName}`);
+      } else {
+        setTrnMsg('次のラウンドが進行しました！');
+      }
+      await fetchTournaments();
+    } catch {
+      setTrnMsg('通信エラーが発生しました。');
+    }
+  };
 
   // Auto-focus LIVE tab when a real-time match starts
   useEffect(() => {
@@ -835,6 +941,7 @@ export const PvpView: React.FC<PvpViewProps> = ({
         {[
           { id: 'LIVE', label: 'リアルタイム対戦', icon: <Radio className="w-3.5 h-3.5" /> },
           { id: 'ARENA', label: '非同期対戦', icon: <Swords className="w-3.5 h-3.5" /> },
+          { id: 'TOURNAMENT', label: 'ルーム大会', icon: <Users className="w-3.5 h-3.5" /> },
           { id: 'RANKING', label: 'PvPランキング', icon: <Trophy className="w-3.5 h-3.5" /> },
           { id: 'LOG', label: '直近の戦歴', icon: <History className="w-3.5 h-3.5" /> },
         ].map(t => (
@@ -843,7 +950,7 @@ export const PvpView: React.FC<PvpViewProps> = ({
             type="button"
             onClick={() => {
               sound.playClick();
-              setSubTab(t.id as 'LIVE' | 'ARENA' | 'RANKING' | 'LOG');
+              setSubTab(t.id as 'LIVE' | 'ARENA' | 'TOURNAMENT' | 'RANKING' | 'LOG');
             }}
             className={`px-4 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               subTab === t.id
@@ -1337,6 +1444,99 @@ export const PvpView: React.FC<PvpViewProps> = ({
             >
               閉じる
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* #37 User-hosted Tournament Bracket Tab */}
+      {subTab === 'TOURNAMENT' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-slate-900 border border-[#c9a44c]/45 p-5 space-y-3">
+            <h2 className="text-base font-black text-[#f5df9e]">ユーザー開催ルーム大会（トーナメント）</h2>
+            <p className="text-xs text-slate-400">誰でも4人・8人規模のトーナメントを開催し、勝ち上がり戦を楽しめます。優勝者はワールド速報に流れます！</p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                placeholder="大会タイトル（例: 週末最強決定戦）"
+                value={newTrnTitle}
+                onChange={e => setNewTrnTitle(e.target.value)}
+                className="flex-1 min-w-[200px] bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+              />
+              <select
+                value={newTrnSize}
+                onChange={e => setNewTrnSize(Number(e.target.value) as 4 | 8)}
+                className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+              >
+                <option value={4}>4人大会</option>
+                <option value={8}>8人大会</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleCreateTournament}
+                className="px-5 py-2 rounded-lg bg-[#c9a44c] hover:bg-[#e5c670] text-stone-950 font-black text-xs"
+              >
+                大会を作成
+              </button>
+            </div>
+            {trnMsg && <div className="text-xs font-bold text-emerald-300">{trnMsg}</div>}
+          </div>
+
+          <div className="space-y-3">
+            {tournaments.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center text-xs text-slate-500">
+                開催中のルーム大会はありません。
+              </div>
+            ) : (
+              tournaments.map(t => {
+                const joined = t.participants.some(p => p.nameKey === myNameKey);
+                return (
+                  <div key={t.id} className="rounded-2xl bg-slate-900 border border-slate-700 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-black text-white">{t.title}</div>
+                        <div className="text-[11px] text-slate-400">
+                          主催: {t.hostName} · 参加 {t.participants.length}/{t.maxPlayers} · 状態: {t.status === 'OPEN' ? '受付中' : t.status === 'ACTIVE' ? '進行中' : '終了'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {t.status === 'OPEN' && !joined && (
+                          <button type="button" onClick={() => handleJoinTournament(t.id)} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs">
+                            エントリー
+                          </button>
+                        )}
+                        {t.status !== 'FINISHED' && t.participants.length >= 2 && (
+                          <button type="button" onClick={() => handleAdvanceTournament(t.id)} className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-xs">
+                            次の試合を進行
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      {t.participants.map(p => (
+                        <span
+                          key={p.nameKey}
+                          className={`px-2 py-1 rounded border font-bold ${
+                            p.eliminated ? 'bg-slate-950 border-slate-800 text-slate-500 line-through' : 'bg-slate-800 border-amber-500/40 text-amber-200'
+                          }`}
+                        >
+                          {p.name}
+                        </span>
+                      ))}
+                    </div>
+                    {t.matches.length > 0 && (
+                      <div className="text-[11px] font-mono text-slate-300 space-y-1 bg-black/40 rounded-lg p-2.5">
+                        {t.matches.map((m, idx) => (
+                          <div key={idx}>R{m.round}: {m.a} vs {m.b} → <strong className="text-amber-300">{m.winner} 勝</strong></div>
+                        ))}
+                      </div>
+                    )}
+                    {t.championName && (
+                      <div className="text-xs font-black text-yellow-300">優勝: {t.championName}</div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}

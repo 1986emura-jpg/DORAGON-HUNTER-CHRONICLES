@@ -1,6 +1,6 @@
 import { Armor, ElementType, Rarity } from '../types/game';
 
-export const ARMOR_MAX_LEVEL = 10;
+export const ARMOR_MAX_LEVEL = 30;
 
 export const STARTER_ARMOR: Armor = {
   id: 'a_starter_cloth',
@@ -109,6 +109,7 @@ export function generate300Armors(): Armor[] {
     UNIVERSE: { cost: 205000, mats: ['蝕日の灰鱗', '無限の嵐晶', 'クロノブレイクの欠片'], counts: [7, 10] },
     ULTIMATE: { cost: 265000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '創滅の竜血'], counts: [7, 11] },
     INFINITY: { cost: 340000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [8, 12] },
+    SUSHI: { cost: 220000, mats: ['深海の蒼核', '清流の真珠', '無限の嵐晶', '王冠スライムの結晶'], counts: [4, 6] },
   };
 
   const usedNames = new Set(armors.map(a => a.name));

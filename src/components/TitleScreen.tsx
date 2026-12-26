@@ -56,6 +56,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           src={titleHeroImg}
           alt="DORAGON HUNTER CHRONICLES"
           className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
+          onError={e => {
+            e.currentTarget.style.display = 'none';
+          }}
         />
         {/* Layered atmospheric obsidian vignette */}
         <div className="absolute inset-0 bg-gradient-to-b from-[#080706]/80 via-[#080706]/55 to-[#080706]" />

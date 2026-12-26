@@ -22,6 +22,7 @@ const ELEMENT_PALETTE: Record<ElementType, { core: string; edge: string; glow: s
 };
 
 const RARITY_GUARD: Record<Rarity, { primary: string; trim: string; hasAura: boolean; highAura: boolean; isInf?: boolean }> = {
+  SUSHI: { primary: '#fb7185', trim: '#10b981', hasAura: true, highAura: true },
   INFINITY: { primary: '#67e8f9', trim: '#c084fc', hasAura: true, highAura: true, isInf: true },
   ULTIMATE: { primary: '#fbbf24', trim: '#ef4444', hasAura: true, highAura: true },
   UNIVERSE: { primary: '#818cf8', trim: '#38bdf8', hasAura: true, highAura: true },
@@ -57,6 +58,7 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
     'w-28 h-28';
 
   const isSixChan = weaponName.includes('6ちゃんソード');
+  const isSushiSword = weaponName.includes('寿司ソード') || rarity === 'SUSHI';
   const isDual = weaponType === 'DUAL_BLADES';
   const isDualMagic = weaponType === 'DUAL_MAGIC';
   const isMagicSword = weaponType === 'MAGIC_SWORD';
@@ -70,6 +72,134 @@ export const SwordVisual: React.FC<SwordVisualProps> = ({
   const isBow = weaponType === 'BOW';
   const isHorn = weaponType === 'HUNTING_HORN';
   const isStick = weaponType === 'STICK';
+
+  if (isSushiSword) {
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        className={`${dims} overflow-visible drop-shadow-[0_0_14px_rgba(225,29,72,0.55)] ${className}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id={`sushi_aura_${uid}`} cx="50%" cy="48%" r="48%">
+            <stop offset="0%" stopColor="#e11d48" stopOpacity="0.42" />
+            <stop offset="45%" stopColor="#f59e0b" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#09090b" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`sushi_blade_l_${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="18%" stopColor="#ffe4e6" />
+            <stop offset="50%" stopColor="#be123c" />
+            <stop offset="88%" stopColor="#4c0519" />
+            <stop offset="100%" stopColor="#18181b" />
+          </linearGradient>
+          <linearGradient id={`sushi_blade_r_${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="35%" stopColor="#f8fafc" />
+            <stop offset="72%" stopColor="#e2e8f0" />
+            <stop offset="100%" stopColor="#94a3b8" />
+          </linearGradient>
+          <linearGradient id={`sushi_gold_${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fef9c3" />
+            <stop offset="48%" stopColor="#d4af37" />
+            <stop offset="100%" stopColor="#854d0e" />
+          </linearGradient>
+          <linearGradient id={`sushi_slash_${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#fb7185" stopOpacity="0" />
+            <stop offset="45%" stopColor="#fef08a" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* Minimalist refined crimson-gold glow */}
+        <circle cx="50" cy="50" r="44" fill={`url(#sushi_aura_${uid})`} />
+
+        {/* Single razor-straight diagonal light streak aligned cleanly with the blade */}
+        <line x1="18" y1="82" x2="86" y2="14" stroke={`url(#sushi_slash_${uid})`} strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+
+        {/* Dead-straight, ultra-slim Japanese chokuto/katana locked at 45° */}
+        <g transform="rotate(45 50 50)">
+          {/* Main ultra-slim dead-straight single-edged katana blade (flat mune spine left, razor ha edge right) */}
+          <polygon
+            points="48.2,1 51.6,10.5 52.3,63 48.0,63"
+            fill={`url(#sushi_blade_l_${uid})`}
+            stroke="#09090b"
+            strokeWidth="0.65"
+            strokeLinejoin="miter"
+          />
+
+          {/* Gleaming mirror-platinum cutting bevel (ji / ha) on right side */}
+          <polygon
+            points="48.2,1 51.6,10.5 52.3,63 49.6,63 49.3,10.5"
+            fill={`url(#sushi_blade_r_${uid})`}
+            opacity="0.96"
+          />
+
+          {/* Authentic kissaki (single-edged katana tip) & yokote parting line */}
+          <line x1="48.15" y1="10.5" x2="51.6" y2="10.5" stroke="#09090b" strokeWidth="0.45" opacity="0.65" />
+          <line x1="48.25" y1="10.2" x2="51.5" y2="10.2" stroke="#ffffff" strokeWidth="0.35" opacity="0.7" />
+
+          {/* Crisp straight shinogi ridge line dividing flat spine side from bevel */}
+          <line x1="49.3" y1="10.5" x2="49.6" y2="62.5" stroke="#ffffff" strokeWidth="0.65" opacity="0.92" />
+
+          {/* Razor-straight suguha (straight hamon) bright edge line */}
+          <line x1="51.3" y1="10.5" x2="51.95" y2="62.2" stroke="#ffffff" strokeWidth="0.55" opacity="0.95" />
+          <line x1="50.7" y1="11" x2="51.35" y2="62" stroke="#fda4af" strokeWidth="0.4" opacity="0.75" />
+
+          {/* Minimal sleek spine accent along mune */}
+          <line x1="48.15" y1="11" x2="48.0" y2="62" stroke="#e11d48" strokeWidth="0.45" opacity="0.7" />
+
+          {/* Sleek brushed-gold collar (habaki) */}
+          <rect x="47.4" y="61" width="5.4" height="3.8" rx="0.4" fill={`url(#sushi_gold_${uid})`} stroke="#1c1917" strokeWidth="0.55" />
+          <line x1="47.6" y1="62.3" x2="52.6" y2="62.3" stroke="#fef9c3" strokeWidth="0.4" opacity="0.8" />
+
+          {/* Sharp hexagonal obsidian & antique-gold tsuba guard */}
+          <polygon
+            points="35.5,66.2 42,64.2 58,64.2 64.5,66.2 58,68.2 42,68.2"
+            fill="#0a0a0c"
+            stroke={`url(#sushi_gold_${uid})`}
+            strokeWidth="1.05"
+            strokeLinejoin="miter"
+          />
+          <polygon
+            points="43.5,66.2 50,64.8 56.5,66.2 50,67.6"
+            fill="#be123c"
+            stroke="#fef08a"
+            strokeWidth="0.45"
+          />
+
+          {/* Dead-straight ultra-slim tsuka hilt in matte obsidian */}
+          <rect
+            x="48.15"
+            y="68.3"
+            width="3.7"
+            height="24.2"
+            rx="0.5"
+            fill="#09090b"
+            stroke={`url(#sushi_gold_${uid})`}
+            strokeWidth="0.6"
+          />
+
+          {/* Sharp geometric white-gold tsuka-maki diamond wraps */}
+          {[71.5, 76.2, 80.9, 85.6].map(y => (
+            <g key={y}>
+              <polygon
+                points={`50,${y - 1.3} 51.35,${y} 50,${y + 1.3} 48.65,${y}`}
+                fill="#f8fafc"
+                opacity="0.92"
+              />
+              <line x1="48.2" y1={y - 1.6} x2="51.8" y2={y + 1.6} stroke="#d4af37" strokeWidth="0.5" />
+              <line x1="51.8" y1={y - 1.6} x2="48.2" y2={y + 1.6} stroke="#d4af37" strokeWidth="0.5" />
+            </g>
+          ))}
+
+          {/* Sleek diamond kashira pommel cap */}
+          <rect x="47.8" y="92" width="4.4" height="2.4" rx="0.4" fill={`url(#sushi_gold_${uid})`} stroke="#1c1917" strokeWidth="0.5" />
+          <polygon points="50,94.4 52,96.8 50,99.2 48,96.8" fill="#be123c" stroke="#fef08a" strokeWidth="0.5" />
+        </g>
+      </svg>
+    );
+  }
 
   if (isSixChan) {
     return (

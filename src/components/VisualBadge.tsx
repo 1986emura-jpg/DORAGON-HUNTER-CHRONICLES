@@ -52,6 +52,12 @@ export const VisualBadge: React.FC<VisualBadgeProps> = ({
 
   const getRarityBadge = (r: Rarity) => {
     switch (r) {
+      case 'SUSHI':
+        return {
+          borderRing: 'ring-1 ring-[#d4af37]/90 shadow-[0_0_18px_rgba(225,29,72,0.42)] bg-[#09090b]',
+          tag: 'rarity-sushi-badge font-black',
+          label: 'SUSHI',
+        };
       case 'INFINITY':
         return {
           borderRing: 'ring-2 ring-cyan-300 shadow-xl shadow-fuchsia-500/40',

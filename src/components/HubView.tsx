@@ -283,11 +283,11 @@ export const HubView: React.FC<HubViewProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs border-b border-slate-800/80">
           {[
             { id: 'ALL', label: `全依頼 (${rankCounts.ALL})` },
-            { id: 'NOVICE', label: `★1 駆け出し (${rankCounts.NOVICE})` },
-            { id: 'LOW', label: `★2-3 下位 (${rankCounts.LOW})` },
-            { id: 'HIGH', label: `★4-6 上位 (${rankCounts.HIGH})` },
-            { id: 'MASTER', label: `★7-9 マスター (${rankCounts.MASTER})` },
-            { id: 'ELDER_RAID', label: `★10-12 神話 (${rankCounts.ELDER_RAID})` },
+            { id: 'NOVICE', label: `Rank 1 駆け出し (${rankCounts.NOVICE})` },
+            { id: 'LOW', label: `Rank 2-3 下位 (${rankCounts.LOW})` },
+            { id: 'HIGH', label: `Rank 4-6 上位 (${rankCounts.HIGH})` },
+            { id: 'MASTER', label: `Rank 7-9 マスター (${rankCounts.MASTER})` },
+            { id: 'ELDER_RAID', label: `Rank 10-12 神話 (${rankCounts.ELDER_RAID})` },
           ].map(f => (
             <button
               key={f.id}

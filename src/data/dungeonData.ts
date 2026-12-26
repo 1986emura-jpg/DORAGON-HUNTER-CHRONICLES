@@ -6,7 +6,7 @@ import { ALL_SKILLS } from './skillsData';
 import { FOOD_INGREDIENTS_100 } from './cookingData';
 
 export const DUNGEON_MAX_FLOOR = 100;
-export type DungeonMode = 'NORMAL' | 'URA' | 'DANGER';
+export type DungeonMode = 'NORMAL' | 'URA' | 'DANGER' | 'INFINITE';
 
 export const URA_STAT_MULTIPLIER = 5;
 export const DANGER_STAT_MULTIPLIER = 12;
@@ -64,6 +64,19 @@ const DANGER_ZONE_NAMES = [
   '危険・終焉覇竜の絶対玉座',
 ];
 
+const INFINITE_ZONE_NAMES = [
+  '無限・境界の星廊',
+  '無限・蒼穹の海溝',
+  '無限・紅蓮の創星炉',
+  '無限・絶対零点の虚空',
+  '無限・銀河雷嵐域',
+  '無限・万象古龍の墓標',
+  '無限・事象の地平線',
+  '無限・多次元の神殿橋',
+  '無限・終極神魔の渦',
+  '無限・永遠輪廻の深淵',
+];
+
 const NORMAL_NAMES = [
   '魔塔スライム', '地下ゴブリン兵', '迷宮リザード', '岩窟ゴーレム', '影翼ワイバーン',
   '氷狼フェンリル', '雷角キリン獣', '深海サーペント', '黒鎧ガーディアン', '虚空ドレイク',
@@ -81,9 +94,36 @@ const BOSS_NAMES: Record<number, { name: string; title: string; species: string;
   90: { name: '階層主・創世断罪ゼノ', title: '90F守護者', species: '古龍種', element: 'HOLY', icon: 'brightness_7' },
 };
 
+const INFINITE_BOSS_NAMES = [
+  { name: '無限主・ガイアクロノス', species: '古龍種', element: 'NONE' as ElementType, icon: 'public' },
+  { name: '無限主・星海リヴァイアサン', species: '海竜種', element: 'WATER' as ElementType, icon: 'tsunami' },
+  { name: '無限主・ノヴァバハムート', species: '古龍種', element: 'FIRE' as ElementType, icon: 'flare' },
+  { name: '無限主・零度セラフィム', species: '星霊系', element: 'ICE' as ElementType, icon: 'ac_unit' },
+  { name: '無限主・アストラルライジン', species: '牙竜種', element: 'THUNDER' as ElementType, icon: 'bolt' },
+  { name: '無限主・黒星ウロボロス', species: '暗黒竜種', element: 'DARK' as ElementType, icon: 'cyclone' },
+  { name: '無限主・天極オメガゼウス', species: '星霊系', element: 'HOLY' as ElementType, icon: 'auto_awesome' },
+  { name: '無限主・終極竜帝アルティマ', species: '古龍種', element: 'DRAGON' as ElementType, icon: 'whatshot' },
+];
+
 const ELEMENTS: ElementType[] = ['NONE', 'WATER', 'FIRE', 'ICE', 'THUNDER', 'DARK', 'HOLY', 'DRAGON'];
 
 function floorToRarity(floor: number, isBoss: boolean, mode: DungeonMode): Rarity {
+  if (mode === 'INFINITE') {
+    if (floor >= 140) return 'INFINITY';
+    if (floor >= 115) return 'ULTIMATE';
+    if (floor >= 95) return 'UNIVERSE';
+    if (floor >= 78 || (isBoss && floor >= 70)) return 'EARTH';
+    if (floor >= 65) return 'GOD+';
+    if (floor >= 52) return 'GOD';
+    if (floor >= 40) return 'SEC';
+    if (floor >= 30) return 'LR';
+    if (floor >= 22) return 'UR';
+    if (floor >= 15) return 'SSR';
+    if (floor >= 9) return 'SR';
+    if (floor >= 5) return 'R';
+    if (floor >= 3) return 'UC';
+    return 'N';
+  }
   if (mode === 'DANGER') {
     if (floor >= 85 || (isBoss && floor >= 70)) return 'INFINITY';
     if (floor >= 65) return 'ULTIMATE';
@@ -113,15 +153,36 @@ function floorToRarity(floor: number, isBoss: boolean, mode: DungeonMode): Rarit
 }
 
 export function getDungeonFloorInfo(floor: number, mode: DungeonMode = 'NORMAL'): DungeonFloorInfo {
-  const clamped = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
-  const zoneIdx = Math.floor((clamped - 1) / 10);
+  const isInfinite = mode === 'INFINITE';
+  const clamped = isInfinite
+    ? Math.max(1, Math.floor(floor))
+    : Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
+  const zoneIdx = Math.floor((clamped - 1) / 10) % 10;
   const isBossFloor = clamped % 10 === 0;
-  const isFinalBoss = clamped === 100;
+  const isFinalBoss = !isInfinite && clamped === 100;
   const rarity = floorToRarity(clamped, isBossFloor, mode);
   const bossMeta = BOSS_NAMES[clamped];
   const isUra = mode === 'URA';
   const isDanger = mode === 'DANGER';
-  const rewardMult = isDanger ? 6 : isUra ? 3 : 1;
+  const rewardMult = isInfinite ? 4 : isDanger ? 6 : isUra ? 3 : 1;
+
+  if (isInfinite) {
+    const infBoss = INFINITE_BOSS_NAMES[(Math.floor(clamped / 10) - 1) % INFINITE_BOSS_NAMES.length] || INFINITE_BOSS_NAMES[0];
+    const rewardGold = Math.round((isBossFloor ? 6500 * clamped : 800 + clamped * 420) * (1 + clamped * 0.008));
+    const rewardGems = Math.round(isBossFloor ? 260 + clamped * 8 : 55 + Math.floor(clamped * 2.5));
+    return {
+      floor: clamped,
+      mode,
+      zoneName: `${INFINITE_ZONE_NAMES[zoneIdx]}（深度${Math.floor((clamped - 1) / 100) + 1}）`,
+      isBossFloor,
+      isFinalBoss: false,
+      rewardGold,
+      rewardGems,
+      enemyName: isBossFloor ? `【無限${clamped}F】${infBoss.name}` : `【無限${clamped}F】${NORMAL_NAMES[(clamped - 1) % NORMAL_NAMES.length]}`,
+      enemyRarity: rarity,
+      element: isBossFloor ? infBoss.element : ELEMENTS[clamped % ELEMENTS.length],
+    };
+  }
 
   const rewardGold = (isFinalBoss
     ? 200000
@@ -163,10 +224,64 @@ export function getDungeonFloorInfo(floor: number, mode: DungeonMode = 'NORMAL')
 }
 
 export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = 'NORMAL'): Monster {
-  const clamped = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
+  const isInfinite = mode === 'INFINITE';
+  const clamped = isInfinite
+    ? Math.max(1, Math.floor(floor))
+    : Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
   const isUra = mode === 'URA';
   const isDanger = mode === 'DANGER';
   const mult = isDanger ? DANGER_STAT_MULTIPLIER : isUra ? URA_STAT_MULTIPLIER : 1;
+
+  if (isInfinite) {
+    const info = getDungeonFloorInfo(clamped, 'INFINITE');
+    const isBoss = info.isBossFloor;
+    const infBoss = INFINITE_BOSS_NAMES[(Math.floor(clamped / 10) - 1) % INFINITE_BOSS_NAMES.length] || INFINITE_BOSS_NAMES[0];
+    // Start as gentle as Normal Dungeon 1F, ramping smoothly into endgame tiers
+    const scale = Math.pow(1.068, clamped);
+    const bossMult = isBoss ? 2.4 : 1.0;
+    const hp = Math.max(45, Math.floor((52 + clamped * 72) * (scale * 0.48 + 0.62) * bossMult));
+    const atk = Math.max(10, Math.floor((10 + clamped * 11.4) * Math.pow(1.031, clamped) * (isBoss ? 1.42 : 1.0)));
+    const def = Math.max(10, Math.floor((14 + clamped * 12.2) * Math.pow(1.032, clamped) * (isBoss ? 1.38 : 1.0)));
+    const spd = Math.max(4, Math.floor((6 + clamped * 4.0) * (isBoss ? 1.18 : 1.0)));
+
+    return {
+      id: `infinite_dungeon_f${clamped}`,
+      name: info.enemyName,
+      title: `無限ダンジョン ∞${clamped}F · ${info.zoneName}`,
+      species: isBoss ? infBoss.species : '無限魔種',
+      element: info.element,
+      rarity: info.enemyRarity,
+      level: clamped,
+      exp: 0,
+      maxExp: 100 * clamped,
+      hp,
+      maxHp: hp,
+      mp: 300 + clamped * 20,
+      maxMp: 300 + clamped * 20,
+      atk,
+      def,
+      spd,
+      friendship: 0,
+      iconSymbol: isBoss ? infBoss.icon : 'all_inclusive',
+      scoutRate: 1,
+      skills: getMonsterSkills(isBoss ? infBoss.species : 'ドラゴン系', info.element, info.enemyRarity),
+      parts: [
+        {
+          id: `p_infdg_${clamped}_1`,
+          name: isBoss ? '無限の覇核' : '星界核',
+          hp: Math.floor(hp * 0.28),
+          maxHp: Math.floor(hp * 0.28),
+          broken: false,
+          dropReward: { name: clamped % 50 === 0 ? '無限の嵐晶' : '創世の結晶', count: isBoss ? 2 : 1 },
+        },
+      ],
+      carveRewards: [
+        { name: isBoss ? '無限の嵐晶' : '星海の結晶', chance: 0.72, count: isBoss ? 2 : 1 },
+        { name: '虚空の結晶', chance: 0.48, count: 1 },
+        { name: '竜晶のかけら', chance: 1, count: Math.min(20, 3 + Math.floor(clamped / 15)) },
+      ],
+    };
+  }
 
   // 100F Final Boss: 終焉覇竜・オメガクロニクル (裏100Fは5倍、危険100Fは超強化版!)
   if (clamped === 100) {
@@ -179,7 +294,7 @@ export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = '
         level: 300,
         maxHp: 5_000_000,
         hp: 5_000_000,
-        atk: 12_000,
+        atk: 17_500,
         def: 5_000,
         spd: 2_100,
         parts: OMEGA_CHRONICLE_BOSS.parts?.map(p => ({
@@ -197,7 +312,7 @@ export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = '
       title: isUra ? '裏ダンジョン 裏100F 最凶覇竜（通常5倍）' : '深淵百層迷宮 100F 終焉覇竜',
       maxHp: OMEGA_CHRONICLE_BOSS.maxHp * mult,
       hp: OMEGA_CHRONICLE_BOSS.maxHp * mult,
-      atk: OMEGA_CHRONICLE_BOSS.atk * mult,
+      atk: Math.round(OMEGA_CHRONICLE_BOSS.atk * mult * 1.45),
       def: OMEGA_CHRONICLE_BOSS.def * mult,
       spd: OMEGA_CHRONICLE_BOSS.spd * mult,
       parts: OMEGA_CHRONICLE_BOSS.parts?.map(p => ({
@@ -213,7 +328,7 @@ export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = '
   const bossMeta = BOSS_NAMES[clamped];
   const isBoss = info.isBossFloor;
 
-  // Exponentially escalating stats across floors 1 -> 99 (buffed DEF; ×5 in URA, ×12 + GOD+ floor baseline in DANGER)
+  // Exponentially escalating stats across floors 1 -> 99 (strengthened enemy ATK!)
   const scale = Math.pow(1.072, clamped);
   const bossMult = isBoss ? 2.6 : 1.0;
 
@@ -221,8 +336,8 @@ export function generateDungeonFloorMonster(floor: number, mode: DungeonMode = '
     ? Math.max(80000, Math.floor((60000 + clamped * 16000) * (1 + clamped * 0.032) * (isBoss ? 2.4 : 1.0)))
     : Math.max(45, Math.floor((55 + clamped * 76) * (scale * 0.52 + 0.65) * bossMult)) * mult;
   const atk = isDanger
-    ? Math.max(950, Math.floor((950 + clamped * 68) * (isBoss ? 1.45 : 1.0)))
-    : Math.max(8, Math.floor((8 + clamped * 8.5) * Math.pow(1.032, clamped) * (isBoss ? 1.45 : 1.0))) * mult;
+    ? Math.max(1400, Math.floor((1400 + clamped * 98) * (isBoss ? 1.48 : 1.0)))
+    : Math.max(11, Math.floor((11 + clamped * 12.2) * Math.pow(1.033, clamped) * (isBoss ? 1.48 : 1.0))) * mult;
   const def = isDanger
     ? Math.max(1200, Math.floor((1200 + clamped * 32) * (isBoss ? 1.25 : 1.0)))
     : Math.max(12, Math.floor((16 + clamped * 13.5) * Math.pow(1.034, clamped) * (isBoss ? 1.45 : 1.0))) * mult;
@@ -284,8 +399,11 @@ export interface DungeonMilestoneReward {
 }
 
 function getMilestoneRarityPool(endFloor: number, mode: DungeonMode): Rarity[] {
+  if (mode === 'INFINITE') {
+    return ['EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
+  }
   if (mode === 'DANGER') {
-    return ['GOD', 'GOD+', 'INFINITY'];
+    return ['GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
   }
   if (mode === 'URA') {
     if (endFloor >= 80) return ['SEC', 'GOD', 'GOD+', 'INFINITY'];
@@ -308,22 +426,22 @@ export function rollDungeonMilestoneReward(
 ): DungeonMilestoneReward {
   const isUra = mode === 'URA';
   const isDanger = mode === 'DANGER';
-  const mult = isDanger ? 5 : isUra ? 3 : 1;
+  const isInfinite = mode === 'INFINITE';
+  const mult = isInfinite ? 4 + Math.floor(endFloor / 40) : isDanger ? 5 : isUra ? 3 : 1;
   const tier = Math.max(1, Math.ceil(endFloor / 10));
 
   const goldRoll = 0.9 + Math.random() * 0.25;
   const gemRoll = 0.85 + Math.random() * 0.6;
-  const bonusGold = Math.round(15000 * goldRoll * (isDanger ? 2.5 : isUra ? 1.5 : 1));
+  const bonusGold = Math.round(15000 * goldRoll * (isInfinite ? 2.2 + endFloor * 0.015 : isDanger ? 2.5 : isUra ? 1.5 : 1));
   const bonusGems = Math.round((120 + tier * 95) * gemRoll * mult);
 
   const bonusItems: DungeonMilestoneReward['bonusItems'] = [];
-  // Random gacha ticket or high potion
-  const rollTicket = Math.random() < (isUra ? 0.8 : 0.55);
+  const rollTicket = Math.random() < (isUra || isInfinite ? 0.82 : 0.55);
   if (rollTicket) {
     bonusItems.push({
       id: 'ticket_gacha',
       name: '召喚チケット',
-      count: isUra ? 2 : 1,
+      count: isInfinite ? 3 : isUra ? 2 : 1,
       type: 'TICKET',
       description: '秘宝召喚（ガチャ）を1回引ける特別なチケット。',
     });
@@ -331,16 +449,15 @@ export function rollDungeonMilestoneReward(
     bonusItems.push({
       id: 'item_elixir',
       name: '秘薬エリクサー',
-      count: isUra ? 3 : 2,
+      count: isInfinite ? 4 : isUra ? 3 : 2,
       type: 'HEAL',
       description: 'HP・MPを大きく回復する希少な秘薬。',
     });
   }
 
-  // Random food ingredient drop scaled to floor tier
   const ingPool = FOOD_INGREDIENTS_100.filter(f =>
-    isUra
-      ? ['R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'INFINITY'].includes(f.rarity)
+    isUra || isInfinite
+      ? ['R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(f.rarity)
       : tier >= 5
       ? ['UC', 'R', 'SR', 'SSR', 'UR', 'LR'].includes(f.rarity)
       : ['N', 'UC', 'R', 'SR'].includes(f.rarity)
@@ -350,13 +467,12 @@ export function rollDungeonMilestoneReward(
     bonusItems.push({
       id: `food_${ing.id}`,
       name: ing.name,
-      count: isUra ? 3 : 2,
+      count: isUra || isInfinite ? 3 : 2,
       type: 'MATERIAL',
       description: `${ing.description}（迷宮10階層突破ランダム報酬）`,
     });
   }
 
-  // Rare gear/skill roll
   const rarityPool = getMilestoneRarityPool(endFloor, mode);
   const targetRarity = rarityPool[Math.floor(Math.random() * rarityPool.length)];
   const gearRoll = Math.random();
@@ -365,9 +481,15 @@ export function rollDungeonMilestoneReward(
   let bonusSkill: Skill | undefined;
   let summaryLabel = '黄金＆竜晶石宝箱';
 
+  // NOTE: 寿司ソード is strictly exclusive to the limited Year-End Gacha (0.001%).
   if (gearRoll < 0.36) {
-    const pool = WEAPONS_DATABASE.filter(w => !w.isDungeonExclusive && w.rarity === targetRarity);
-    const chosen = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : WEAPONS_DATABASE.find(w => !w.isDungeonExclusive && w.rarity === 'SR');
+    const pool = WEAPONS_DATABASE.filter(
+      w => !w.isDungeonExclusive && !w.isNewYearExclusive && w.id !== 'w_sushi_sword' && w.rarity === targetRarity
+    );
+    const chosen =
+      pool.length > 0
+        ? pool[Math.floor(Math.random() * pool.length)]
+        : WEAPONS_DATABASE.find(w => !w.isDungeonExclusive && !w.isNewYearExclusive && w.id !== 'w_sushi_sword' && w.rarity === 'SR');
     if (chosen) {
       bonusWeapon = { ...chosen, id: `${chosen.id}_ms_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
       summaryLabel = `武器「${chosen.name}」`;

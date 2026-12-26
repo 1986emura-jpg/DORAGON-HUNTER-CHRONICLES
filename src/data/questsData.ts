@@ -27,7 +27,7 @@ export function generateQuests(): Quest[] {
   // 0. Special Ultimate Raid Boss Quest (with exclusive custom UI)
   quests.push({
     id: 'q_omega_chronicle',
-    title: '【終焉禁忌 ★99】終焉覇竜・オメガクロニクル',
+    title: '【終焉禁忌 Lv.99】終焉覇竜・オメガクロニクル',
     rank: 'GOD_RAID',
     rankLabel: '終焉覇竜 (INF)',
     environment: '虚空の玉座 · 終焉蝕日',
@@ -42,14 +42,14 @@ export function generateQuests(): Quest[] {
     recommendedHr: computeRecommendedHr(OMEGA_CHRONICLE_BOSS),
   });
 
-  // 1. Novice Quests (★1 駆け出し・Nランク雑魚狩り - 15 quests)
+  // 1. Novice Quests (Lv.1 駆け出し・Nランク雑魚狩り - 15 quests)
   const noviceMonsters = MONSTERS_DATABASE.filter(m => m.rarity === 'N' && !m.id.startsWith('m_board_'));
   noviceMonsters.forEach((monster, i) => {
     quests.push({
       id: `q_novice_${i + 1}`,
-      title: `【駆け出し ★1】${monster.name}の退治`,
+      title: `【駆け出し Lv.1】${monster.name}の退治`,
       rank: 'NOVICE',
-      rankLabel: '駆け出し (★1)',
+      rankLabel: '駆け出し (Lv.1)',
       environment: '始まりの平原 · 草むら',
       targetMonsterId: monster.id,
       targetMonsterName: monster.name,
@@ -63,15 +63,15 @@ export function generateQuests(): Quest[] {
     });
   });
 
-  // 2. Low Rank Quests (★2 ~ ★3, HR 2~5 - 25 quests)
+  // 2. Low Rank Quests (Lv.2 ~ Lv.3, HR 2~5 - 25 quests)
   const lowMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'UC' || m.rarity === 'R') && !m.id.startsWith('m_board_')).slice(0, 25);
   lowMonsters.forEach((monster, i) => {
     const stars = 2 + (i % 2);
     quests.push({
       id: `q_low_${i + 1}`,
-      title: `【下位 ★${stars}】${monster.name}の討伐`,
+      title: `【下位 Lv.${stars}】${monster.name}の討伐`,
       rank: 'LOW',
-      rankLabel: `下位 (★${stars})`,
+      rankLabel: `下位 (Lv.${stars})`,
       environment: i % 2 === 0 ? '古代樹の森 · 迷いの水辺' : '砂塵の荒野 · 岩山',
       targetMonsterId: monster.id,
       targetMonsterName: monster.name,
@@ -85,15 +85,15 @@ export function generateQuests(): Quest[] {
     });
   });
 
-  // 3. High Rank Quests (★4 ~ ★6, HR 6~15 - 30 quests)
+  // 3. High Rank Quests (Lv.4 ~ Lv.6, HR 6~15 - 30 quests)
   const highMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'SR' || m.rarity === 'SSR') && !m.id.startsWith('m_board_')).slice(0, 30);
   highMonsters.forEach((monster, i) => {
     const stars = 4 + (i % 3);
     quests.push({
       id: `q_high_${i + 1}`,
-      title: `【上位 ★${stars}】強襲！凶暴化せし${monster.name}`,
+      title: `【上位 Lv.${stars}】強襲！凶暴化せし${monster.name}`,
       rank: 'HIGH',
-      rankLabel: `上位 (★${stars})`,
+      rankLabel: `上位 (Lv.${stars})`,
       environment: i % 3 === 0 ? '紅蓮の溶岩洞 · 灼熱層' : i % 3 === 1 ? '凍てつく雪山 · 氷穴' : '瘴気の谷 · 最深部',
       targetMonsterId: monster.id,
       targetMonsterName: monster.name,
@@ -107,15 +107,15 @@ export function generateQuests(): Quest[] {
     });
   });
 
-  // 4. Master Rank Quests (★7 ~ ★9, HR 16~30 - 30 quests)
+  // 4. Master Rank Quests (Lv.7 ~ Lv.9, HR 16~30 - 30 quests)
   const masterMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'UR' || m.rarity === 'LR') && !m.id.startsWith('m_board_')).slice(0, 30);
   masterMonsters.forEach((monster, i) => {
     const stars = 7 + (i % 3);
     quests.push({
       id: `q_master_${i + 1}`,
-      title: `【極限 ★${stars}】歴戦の孤高獣 ${monster.name}`,
+      title: `【極限 Lv.${stars}】歴戦の孤高獣 ${monster.name}`,
       rank: 'MASTER',
-      rankLabel: `マスター級 (★${stars})`,
+      rankLabel: `マスター級 (Lv.${stars})`,
       environment: '龍結晶の地 · 断崖',
       targetMonsterId: monster.id,
       targetMonsterName: monster.name,
@@ -129,16 +129,16 @@ export function generateQuests(): Quest[] {
     });
   });
 
-  // 5. Elder & God Raids (★10 ~ ★12, HR 30+ - 25 quests)
+  // 5. Elder & God Raids (Lv.10 ~ Lv.12, HR 30+ - 25 quests)
   const godMonsters = MONSTERS_DATABASE.filter(m => (m.rarity === 'SEC' || m.rarity === 'GOD' || m.rarity === 'GOD+') && !m.id.startsWith('m_board_')).slice(0, 25);
   godMonsters.forEach((monster, i) => {
     const isGodPlus = monster.rarity === 'GOD+';
     const stars = isGodPlus ? 12 : 10 + (i % 2);
     quests.push({
       id: `q_god_${i + 1}`,
-      title: `【神話討伐 ★${stars}】神格の顕現「${monster.name}」`,
+      title: `【神話討伐 Lv.${stars}】神格の顕現「${monster.name}」`,
       rank: isGodPlus ? 'GOD_RAID' : 'ELDER_RAID',
-      rankLabel: isGodPlus ? '超越神話級 (★12)' : `神話級 (★${stars})`,
+      rankLabel: isGodPlus ? '超越神話級 (Lv.12)' : `神話級 (Lv.${stars})`,
       environment: '世界の果て · 創世神殿',
       targetMonsterId: monster.id,
       targetMonsterName: monster.name,
@@ -178,9 +178,9 @@ export function generateQuests(): Quest[] {
 
     quests.push({
       id: `q_board_${i + 1}`,
-      title: `【追加依頼 ★${stars}】${monster.name}の討伐`,
+      title: `【追加依頼 Lv.${stars}】${monster.name}の討伐`,
       rank,
-      rankLabel: `追加依頼 (★${stars})`,
+      rankLabel: `追加依頼 (Lv.${stars})`,
       environment: ENV_LIST[i % ENV_LIST.length],
       targetMonsterId: monster.id,
       targetMonsterName: monster.name,

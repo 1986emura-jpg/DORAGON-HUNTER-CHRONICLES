@@ -622,6 +622,76 @@ export const RankingView: React.FC<RankingViewProps> = ({
         )}
       </div>
 
+      {/* Prominent My Rank Summary Banner */}
+      {(() => {
+        const totalCount =
+          mode === 'POWER'
+            ? ranking.length
+            : mode === 'PVP'
+            ? pvpRanking.length
+            : dungeonRanking.length;
+        const myRankNum =
+          mode === 'POWER'
+            ? myEntry?.rank || null
+            : mode === 'PVP'
+            ? myPvpIndex >= 0
+              ? myPvpIndex + 1
+              : null
+            : myDungeonEntry?.rank || null;
+        const modeLabel =
+          mode === 'POWER' ? '総合ランキング' : mode === 'PVP' ? 'PVPランキング' : 'ダンジョンランキング';
+        const scrollToMyRow = () => {
+          sound.playClick();
+          const el = document.getElementById('my-rank-row');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        };
+        return (
+          <div className="rounded-2xl border-2 border-white/90 bg-gradient-to-r from-stone-950 via-stone-900 to-stone-950 px-5 py-3.5 shadow-[0_0_24px_rgba(255,255,255,0.22)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-white text-stone-950 flex items-center justify-center shrink-0 shadow">
+                <span className="material-symbols-outlined text-xl">person_pin_circle</span>
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-black tracking-[0.16em] text-stone-300">
+                  {modeLabel}・あなたの現在位置
+                </div>
+                {!account ? (
+                  <div className="text-sm sm:text-base font-black text-white">
+                    ログインすると自分の順位（{totalCount}人中）が表示されます
+                  </div>
+                ) : myRankNum ? (
+                  <div className="text-lg sm:text-xl font-black font-mono text-white tabular-nums flex items-baseline gap-2 flex-wrap">
+                    <span className="text-stone-300 text-sm font-sans font-bold">{totalCount.toLocaleString()}人中</span>
+                    <span className="text-2xl sm:text-3xl text-white underline decoration-2 underline-offset-4">
+                      {myRankNum.toLocaleString()}位
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-white text-stone-950 text-[10px] font-sans font-black">
+                      あなた
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-sm sm:text-base font-black text-stone-200">
+                    {totalCount.toLocaleString()}人中 圏外（50位以内を目指そう）
+                  </div>
+                )}
+              </div>
+            </div>
+            {account && myRankNum && (
+              <button
+                type="button"
+                onClick={scrollToMyRow}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-stone-200 text-stone-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shrink-0 transition-colors"
+              >
+                <span className="material-symbols-outlined text-base">arrow_downward</span>
+                <span>自分の順位へ移動</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
       {notice && (
         <div
           className={`px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 ${
@@ -682,7 +752,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 return (
                   <div
                     key={rank}
-                    className={`${cardClass} ${isMine ? 'ring-1 ring-[#f2d88d]' : ''}`}
+                    id={isMine ? 'my-rank-row' : undefined}
+                    className={`${cardClass} ${
+                      isMine
+                        ? 'border-2 border-white ring-2 ring-white/85 bg-white/10 shadow-[0_0_24px_rgba(255,255,255,0.4)] relative z-10'
+                        : ''
+                    }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
@@ -716,7 +791,14 @@ export const RankingView: React.FC<RankingViewProps> = ({
                                   </div>
                                 );
                               })()}
-                              <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
+                              <div className="font-black text-sm text-stone-100 truncate flex items-center gap-1.5">
+                                <span className="truncate">{entry.name}</span>
+                                {isMine && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white text-stone-950 text-[10px] font-black shrink-0">
+                                    あなた
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
                               </div>
@@ -778,7 +860,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 return (
                   <div
                     key={rank}
-                    className={`${cardClass} ${isMine ? 'ring-1 ring-rose-400' : ''}`}
+                    id={isMine ? 'my-rank-row' : undefined}
+                    className={`${cardClass} ${
+                      isMine
+                        ? 'border-2 border-white ring-2 ring-white/85 bg-white/10 shadow-[0_0_24px_rgba(255,255,255,0.4)] relative z-10'
+                        : ''
+                    }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
@@ -812,7 +899,14 @@ export const RankingView: React.FC<RankingViewProps> = ({
                                   </div>
                                 );
                               })()}
-                              <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
+                              <div className="font-black text-sm text-stone-100 truncate flex items-center gap-1.5">
+                                <span className="truncate">{entry.name}</span>
+                                {isMine && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white text-stone-950 text-[10px] font-black shrink-0">
+                                    あなた
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · {entry.pvpWins}勝 {entry.pvpLosses}敗
                               </div>
@@ -867,7 +961,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 return (
                   <div
                     key={rank}
-                    className={`${cardClass} ${isMine ? 'ring-1 ring-fuchsia-400' : ''}`}
+                    id={isMine ? 'my-rank-row' : undefined}
+                    className={`${cardClass} ${
+                      isMine
+                        ? 'border-2 border-white ring-2 ring-white/85 bg-white/10 shadow-[0_0_24px_rgba(255,255,255,0.4)] relative z-10'
+                        : ''
+                    }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
@@ -901,7 +1000,14 @@ export const RankingView: React.FC<RankingViewProps> = ({
                                   </div>
                                 );
                               })()}
-                              <div className="font-black text-sm text-stone-100 truncate">{entry.name}</div>
+                              <div className="font-black text-sm text-stone-100 truncate flex items-center gap-1.5">
+                                <span className="truncate">{entry.name}</span>
+                                {isMine && (
+                                  <span className="px-1.5 py-0.5 rounded bg-white text-stone-950 text-[10px] font-black shrink-0">
+                                    あなた
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-stone-400 font-mono">
                                 {entry.jobName} · Lv.{entry.level} · HR{entry.hr}
                               </div>

@@ -152,12 +152,13 @@ export function generateSharedArenaFighters(roundId: number): ArenaFighterDef[] 
   });
 
   const minP = Math.min(...temp.map(f => f.power));
-  const weights = temp.map(f => Math.pow(1.0085, f.power - minP));
+  // Softer exponent so underdogs remain genuinely threatening (no HP-tank guarantee)
+  const weights = temp.map(f => Math.pow(1.0032, f.power - minP));
   const sumW = weights.reduce((a, b) => a + b, 0);
 
   return temp.map((f, i) => {
     const baseProb = weights[i] / sumW;
-    const odds = Number(Math.min(6.5, Math.max(1.45, 0.94 / Math.max(0.11, baseProb))).toFixed(2));
+    const odds = Number(Math.min(7.0, Math.max(1.65, 0.94 / Math.max(0.12, baseProb))).toFixed(2));
     return { ...f, baseProb, odds };
   });
 }
@@ -197,30 +198,73 @@ function simulateDeterministicMatch(
 
   while (leftHp > 0 && rightHp > 0 && turn < 22) {
     turn++;
-    const leftFirst = left.spd + rng() * 25 >= right.spd + rng() * 25;
+    const leftFirst = left.spd + rng() * 65 >= right.spd + rng() * 65;
     const pair: Array<[ArenaFighterDef, ArenaFighterDef]> = leftFirst
       ? [[left, right], [right, left]]
       : [[right, left], [left, right]];
 
     for (const [atkF, defF] of pair) {
       if (leftHp <= 0 || rightHp <= 0) break;
-      const skill = atkF.skills.length > 0 ? atkF.skills[Math.floor(rng() * atkF.skills.length)] : null;
-      const skillName = rng() < 0.45 && skill ? skill.name : '通常攻撃';
-      const skillMult = skillName === '通常攻撃' ? 1.0 : 1.28;
-      const isAdvantage = ELEMENT_ADVANTAGE[atkF.element] === defF.element;
-      const advMult = isAdvantage ? 1.22 : 1.0;
-      const isCrit = rng() < 0.16;
-      const critMult = isCrit ? 1.55 : 1.0;
-      const variance = 0.85 + rng() * 0.3;
-      const base = Math.max(38, atkF.atk * 1.48 - defF.def * 0.58);
-      const damage = Math.max(28, Math.round(base * skillMult * advMult * critMult * variance));
+      const atkHpNow = atkF.slot === left.slot ? leftHp : rightHp;
+      const defHpNow = defF.slot === left.slot ? leftHp : rightHp;
+      const isUnderdog = atkF.maxHp < defF.maxHp;
+      const hpGapRatio = Math.max(0, (defF.maxHp - atkF.maxHp) / Math.max(1, atkF.maxHp));
 
+      // Lower-HP fighters gain real dodge chance & giant-killer edge
+      const defIsLowerHp = defF.maxHp < atkF.maxHp;
+      const dodgeChance = defIsLowerHp
+        ? Math.min(0.28, 0.08 + Math.max(0, (defF.spd - atkF.spd) * 0.003) + 0.08)
+        : 0.05;
+      if (rng() < dodgeChance) {
+        steps.push({
+          roundLabel,
+          attackerSlot: atkF.slot,
+          defenderSlot: defF.slot,
+          damage: 0,
+          isCrit: false,
+          isAdvantage: false,
+          skillName: '回避',
+          hpAfter: { left: leftHp, right: rightHp },
+          logText: `${defF.name}は素早く身をかわした！`,
+        });
+        continue;
+      }
+
+      const skill = atkF.skills.length > 0 ? atkF.skills[Math.floor(rng() * atkF.skills.length)] : null;
+      const skillName = rng() < 0.55 && skill ? skill.name : '通常攻撃';
+      const skillMult = skillName === '通常攻撃' ? 1.0 : 1.38;
+      const isAdvantage = ELEMENT_ADVANTAGE[atkF.element] === defF.element;
+      const advMult = isAdvantage ? 1.38 : 1.0;
+
+      // Higher crit & comeback fury for underdogs / low HP fighters
+      const lowHpFury = atkHpNow <= atkF.maxHp * 0.35;
+      const critChance = 0.22 + (isUnderdog ? 0.14 : 0) + (lowHpFury ? 0.14 : 0);
+      const isCrit = rng() < critChance;
+      const critMult = isCrit ? (isUnderdog ? 1.95 : 1.65) : 1.0;
+
+      // Big chaotic variance so upsets happen regularly!
+      const variance = 0.62 + rng() * 0.88;
+      const furyMult = lowHpFury && rng() < 0.55 ? 1.35 : 1.0;
+
+      const base = Math.max(45, atkF.atk * 1.55 - defF.def * 0.48);
+      // Giant-killer strike deals bonus % of target's maxHP when attacking a higher-HP tank
+      const giantKillerBonus = isUnderdog && rng() < 0.42
+        ? Math.round(defF.maxHp * Math.min(0.22, 0.08 + hpGapRatio * 0.18))
+        : 0;
+      const rawDamage = Math.round(base * skillMult * advMult * critMult * furyMult * variance) + giantKillerBonus;
+      const damage = Math.max(30, rawDamage);
+
+      // Small sudden upset counter / double-hit on underdog
       if (defF.slot === left.slot) leftHp = Math.max(0, leftHp - damage);
       else rightHp = Math.max(0, rightHp - damage);
 
       const tags: string[] = [];
       if (isCrit) tags.push('会心');
       if (isAdvantage) tags.push('弱点');
+      if (giantKillerBonus > 0) tags.push('大物狩り');
+      if (furyMult > 1) tags.push('逆境覚醒');
+      // Prevent unused var warning while keeping readable state
+      void defHpNow;
 
       steps.push({
         roundLabel,

@@ -4,6 +4,7 @@ import { HunterState, InventoryItem } from '../types/game';
 import { GoldCoinIcon } from './CurrencyHud';
 import { getMaterialDropMap, MaterialDropSource } from '../data/monstersData';
 import { EXPANSION_50_MATERIALS } from '../data/materialsData';
+import { ALCHEMY_RECIPES, AlchemyRecipe } from '../data/extraSystemsData';
 import { sound } from '../utils/audio';
 
 interface MaterialsViewProps {
@@ -11,7 +12,7 @@ interface MaterialsViewProps {
   onUpdateHunter: (updated: Partial<HunterState>) => void;
 }
 
-type ViewTab = 'WAREHOUSE' | 'DROPS';
+type ViewTab = 'WAREHOUSE' | 'DROPS' | 'ALCHEMY';
 type MatFilter = 'ALL' | 'MATERIAL' | 'UPGRADE_MAT' | 'LIMIT_MAT' | 'CONSUMABLE' | 'TICKET';
 type SortMode = 'COUNT_DESC' | 'PRICE_DESC' | 'NAME_ASC';
 
@@ -137,6 +138,62 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
     showNotice(`「${item.name}」×${sellAmt} を売却し、${gain.toLocaleString()} G を獲得！`);
   };
 
+  const totalMaterialQty = useMemo(
+    () => hunter.inventory.filter(i => i.type === 'MATERIAL' && i.count > 0).reduce((s, i) => s + i.count, 0),
+    [hunter.inventory]
+  );
+
+  const handleCraftAlchemy = (recipe: AlchemyRecipe) => {
+    if (totalMaterialQty < recipe.requiredMatCount) {
+      showNotice(`剥ぎ取り素材が不足しています（必要: ${recipe.requiredMatCount}個 / 所持: ${totalMaterialQty}個）`);
+      return;
+    }
+    if (hunter.gold < recipe.requiredGold) {
+      showNotice(`ゴールドが不足しています（必要: ${recipe.requiredGold.toLocaleString()} G）`);
+      return;
+    }
+    sound.playFanfare();
+    let remaining = recipe.requiredMatCount;
+    // Consume surplus materials with highest counts first
+    const matsByQty = [...hunter.inventory]
+      .filter(i => i.type === 'MATERIAL' && i.count > 0)
+      .sort((a, b) => b.count - a.count);
+    const consumeMap = new Map<string, number>();
+    for (const m of matsByQty) {
+      if (remaining <= 0) break;
+      const take = Math.min(m.count, remaining);
+      consumeMap.set(m.id, take);
+      remaining -= take;
+    }
+    let nextInv = hunter.inventory
+      .map(i => (consumeMap.has(i.id) ? { ...i, count: i.count - (consumeMap.get(i.id) || 0) } : i))
+      .filter(i => i.count > 0);
+
+    let nextGold = hunter.gold - recipe.requiredGold;
+    let nextGems = hunter.gems;
+
+    if (recipe.rewardKind === 'GOLD') {
+      nextGold += recipe.rewardAmount;
+    } else if (recipe.rewardKind === 'GEMS') {
+      nextGems += recipe.rewardAmount;
+    } else if (recipe.rewardItem) {
+      const idx = nextInv.findIndex(i => i.name === recipe.rewardItem!.name);
+      if (idx >= 0) {
+        nextInv = nextInv.map((it, k) => (k === idx ? { ...it, count: it.count + recipe.rewardItem!.count } : it));
+      } else {
+        nextInv = [...nextInv, { ...recipe.rewardItem }];
+      }
+    }
+
+    onUpdateHunter({
+      gold: nextGold,
+      gems: nextGems,
+      inventory: nextInv,
+      alchemyCount: (hunter.alchemyCount || 0) + 1,
+    });
+    showNotice(`合成成功！「${recipe.name}」を練成しました！`);
+  };
+
   return (
     <div className="w-full max-w-6xl mx-auto px-4 py-6 space-y-6">
       {/* Header & Summary */}
@@ -160,7 +217,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
         </div>
 
         {/* Mode Switcher */}
-        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold">
+        <div className="grid grid-cols-3 gap-2 p-1 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold">
           <button
             onClick={() => { sound.playClick(); setViewTab('WAREHOUSE'); }}
             className={`py-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
@@ -168,7 +225,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
             }`}
           >
             <Package className="w-4 h-4" />
-            <span>所持アイテム倉庫 ({summary.kindCount}種)</span>
+            <span>所持倉庫 ({summary.kindCount})</span>
           </button>
           <button
             onClick={() => { sound.playClick(); setViewTab('DROPS'); }}
@@ -177,7 +234,16 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
             }`}
           >
             <BookOpen className="w-4 h-4" />
-            <span>ドロップ逆引き図鑑 ({dropMap.size}素材)</span>
+            <span>ドロップ図鑑</span>
+          </button>
+          <button
+            onClick={() => { sound.playClick(); setViewTab('ALCHEMY'); }}
+            className={`py-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
+              viewTab === 'ALCHEMY' ? 'bg-purple-400 text-slate-950' : 'text-purple-300 hover:text-purple-100'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>素材変換・合成所</span>
           </button>
         </div>
 
@@ -414,6 +480,59 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ hunter, onUpdateHu
                       </div>
                     )}
                   </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {viewTab === 'ALCHEMY' && (
+        <div className="space-y-4">
+          <div className="rounded-xl p-4 bg-purple-950/25 border border-purple-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <div className="font-black text-purple-200 text-sm">素材変換・上位合成所（練成釜）</div>
+              <div className="text-slate-300 mt-0.5">
+                所持数の多い剥ぎ取り素材から自動で消費し、鎧玉・限界突破の輝石・ゴールド・竜晶石へ変換します。
+              </div>
+            </div>
+            <div className="px-3 py-1.5 rounded-lg bg-black/60 border border-purple-400/50 font-mono text-purple-200 font-bold">
+              剥ぎ取り素材合計: {totalMaterialQty} 個
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {ALCHEMY_RECIPES.map(recipe => {
+              const canCraft = totalMaterialQty >= recipe.requiredMatCount && hunter.gold >= recipe.requiredGold;
+              return (
+                <div
+                  key={recipe.id}
+                  className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${recipe.badgeClass}`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                      <span className="px-2 py-0.5 rounded bg-black/50 text-slate-200 font-bold">
+                        素材 {recipe.requiredMatCount}個
+                      </span>
+                      {recipe.requiredGold > 0 && (
+                        <span className="text-amber-300 font-bold">+{recipe.requiredGold.toLocaleString()} G</span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-black text-white">{recipe.name}</h3>
+                    <p className="text-xs text-slate-300 leading-relaxed">{recipe.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canCraft}
+                    onClick={() => handleCraftAlchemy(recipe)}
+                    className={`w-full py-2.5 rounded-xl font-black text-xs transition-all ${
+                      canCraft
+                        ? 'bg-gradient-to-r from-purple-500 to-amber-500 hover:from-purple-400 hover:to-amber-400 text-slate-950 shadow'
+                        : 'bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {canCraft ? '変換・練成する' : '素材またはGが不足'}
+                  </button>
                 </div>
               );
             })}

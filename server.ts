@@ -208,7 +208,7 @@ interface MarketListing {
   id: string;
   sellerName: string;
   sellerKey: string;
-  itemType: 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER' | 'UNIQUE_SKILL' | 'MATERIAL';
+  itemType: 'WEAPON' | 'ARMOR' | 'SKILL' | 'MONSTER' | 'UNIQUE_SKILL' | 'MATERIAL' | 'FOOD';
   itemData: any;
   quantity?: number;
   currency: 'GOLD' | 'GEMS';
@@ -764,6 +764,28 @@ function broadcast(data: any) {
   }
 }
 
+const MAX_NORMAL_CHAT = 400;
+const MAX_BLESSING_CHAT = 120;
+
+function trimServerMessages(list: ChatMessage[]): ChatMessage[] {
+  const seen = new Set<string>();
+  const normal: ChatMessage[] = [];
+  const blessing: ChatMessage[] = [];
+  const sorted = [...list].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  for (const m of sorted) {
+    if (!m || !m.id || seen.has(m.id)) continue;
+    seen.add(m.id);
+    if (m.room === 'BLESSING' || m.isBlessing) {
+      blessing.push(m);
+    } else {
+      normal.push(m);
+    }
+  }
+  const keptNormal = normal.length > MAX_NORMAL_CHAT ? normal.slice(-MAX_NORMAL_CHAT) : normal;
+  const keptBlessing = blessing.length > MAX_BLESSING_CHAT ? blessing.slice(-MAX_BLESSING_CHAT) : blessing;
+  return [...keptNormal, ...keptBlessing].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+}
+
 function postBlessingMessage(text: string) {
   const msg: ChatMessage = {
     id: `bless_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
@@ -777,7 +799,7 @@ function postBlessingMessage(text: string) {
     room: 'BLESSING',
   };
   store.messages.push(msg);
-  if (store.messages.length > 250) store.messages.shift();
+  store.messages = trimServerMessages(store.messages);
   saveStore();
   broadcast({ type: 'NEW_CHAT_MESSAGE', payload: msg });
   return msg;
@@ -1111,15 +1133,18 @@ app.put('/api/account/avatar', requireAuth, (req: AuthedRequest, res: Response) 
 app.post('/api/account/claim-release-bonus', requireAuth, (req: AuthedRequest, res: Response) => {
   const account = req.account!;
   if (!account.hunterState) {
-    return res.status(400).json({ error: '先にセーブデータを読み込んでください。' });
+    const incoming = req.body?.hunterState && typeof req.body.hunterState === 'object' ? req.body.hunterState : null;
+    account.hunterState = incoming
+      ? { ...incoming, name: account.name }
+      : ({ name: account.name, gold: 0, gems: 0, releaseBonusClaimed: false } as any);
   }
-  if (account.hunterState.releaseBonusClaimed) {
+  if (account.hunterState!.releaseBonusClaimed) {
     return res.status(400).json({ error: 'リリース特典はすでに受け取り済みです。' });
   }
 
-  account.hunterState.gold = (Number(account.hunterState.gold) || 0) + 10000;
-  account.hunterState.gems = (Number(account.hunterState.gems) || 0) + 1500;
-  account.hunterState.releaseBonusClaimed = true;
+  account.hunterState!.gold = (Number(account.hunterState!.gold) || 0) + 10000;
+  account.hunterState!.gems = (Number(account.hunterState!.gems) || 0) + 1500;
+  account.hunterState!.releaseBonusClaimed = true;
   account.updatedAt = Date.now();
   saveStore();
 
@@ -1198,7 +1223,7 @@ app.post('/api/account/reroll-unique-skill', requireAuth, (req: AuthedRequest, r
       id: `bls_usk_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
       senderName: '祝福の鐘',
       senderHr: 99,
-      text: `✨ ${account.name} が [${rLabel}] 固有スキル「${rolled.name}」を覚醒しました！`,
+      text: `【祝福】${account.name} が [${rLabel}] 固有スキル「${rolled.name}」を覚醒しました！`,
       timestamp: Date.now(),
       source: 'CHAT',
       isSystem: true,
@@ -1206,7 +1231,7 @@ app.post('/api/account/reroll-unique-skill', requireAuth, (req: AuthedRequest, r
       room: 'BLESSING',
     };
     store.messages.push(blsMsg);
-    if (store.messages.length > 200) store.messages = store.messages.slice(-200);
+    store.messages = trimServerMessages(store.messages);
     broadcast({ type: 'NEW_CHAT_MESSAGE', payload: blsMsg });
   }
 
@@ -1362,11 +1387,14 @@ app.put('/api/save', requireAuth, (req: AuthedRequest, res: Response) => {
 
   // Apply any pending market sale payouts so autosave never overwrites earned sales
   const payout = { gold: account.pendingGold, gems: account.pendingGems };
+  const prevState = account.hunterState || {};
   const nextState = {
     ...hunterState,
     name: account.name,
     gold: Math.max(0, Number(hunterState.gold) || 0) + account.pendingGold,
     gems: Math.max(0, Number(hunterState.gems) || 0) + account.pendingGems,
+    releaseBonusClaimed: Boolean(prevState.releaseBonusClaimed || hunterState.releaseBonusClaimed),
+    apologyRewardClaimed: Boolean(prevState.apologyRewardClaimed || hunterState.apologyRewardClaimed),
   };
   account.pendingGold = 0;
   account.pendingGems = 0;
@@ -2387,9 +2415,10 @@ app.post('/api/market/list', requireAuth, (req: AuthedRequest, res: Response) =>
     itemType !== 'SKILL' &&
     itemType !== 'MONSTER' &&
     itemType !== 'UNIQUE_SKILL' &&
-    itemType !== 'MATERIAL'
+    itemType !== 'MATERIAL' &&
+    itemType !== 'FOOD'
   ) {
-    return res.status(400).json({ error: '出品できるのは武器・防具・技・魔物・固有スキル・素材のみです。' });
+    return res.status(400).json({ error: '出品できるのは武器・防具・技・魔物・固有スキル・素材・料理のみです。' });
   }
   if (typeof itemId !== 'string' || !itemId) {
     return res.status(400).json({ error: 'アイテムが選択されていません。' });
@@ -2452,10 +2481,10 @@ app.post('/api/market/list', requireAuth, (req: AuthedRequest, res: Response) =>
     if (state.equippedUniqueSkill?.id === itemId) {
       state.equippedUniqueSkill = state.ownedUniqueSkills[0] || null;
     }
-  } else if (itemType === 'MATERIAL') {
+  } else if (itemType === 'MATERIAL' || itemType === 'FOOD') {
     const inv: any[] = Array.isArray(state.inventory) ? state.inventory : [];
     const idx = inv.findIndex(it => it.id === itemId);
-    if (idx === -1) return res.status(404).json({ error: '指定された素材を所持していません。' });
+    if (idx === -1) return res.status(404).json({ error: itemType === 'FOOD' ? '指定された料理を所持していません。' : '指定された素材を所持していません。' });
     const targetItem = inv[idx];
     const reqQty = Math.floor(Number(quantity) || 1);
     if (!Number.isFinite(reqQty) || reqQty < 1 || reqQty > (Number(targetItem.count) || 0)) {
@@ -2557,7 +2586,7 @@ app.post('/api/market/buy/:id', requireAuth, (req: AuthedRequest, res: Response)
     if (!state.equippedUniqueSkill) {
       state.equippedUniqueSkill = uniqueItem;
     }
-  } else if (listing.itemType === 'MATERIAL') {
+  } else if (listing.itemType === 'MATERIAL' || listing.itemType === 'FOOD') {
     const qty = Math.max(1, Number(listing.quantity || listing.itemData.count || 1));
     const inv: any[] = Array.isArray(state.inventory) ? [...state.inventory] : [];
     const existingIdx = inv.findIndex(it => it.name === listing.itemData.name);
@@ -2588,7 +2617,7 @@ app.post('/api/market/buy/:id', requireAuth, (req: AuthedRequest, res: Response)
   buyer.updatedAt = Date.now();
   saveStore();
 
-  const qtyText = listing.itemType === 'MATERIAL' && (listing.quantity || 1) > 1 ? `×${listing.quantity}` : '';
+  const qtyText = (listing.itemType === 'MATERIAL' || listing.itemType === 'FOOD') && (listing.quantity || 1) > 1 ? `×${listing.quantity}` : '';
   const saleMsg: ChatMessage = {
     id: `msg_mkt_${Date.now()}`,
     senderName: 'マーケット報知',
@@ -2600,7 +2629,7 @@ app.post('/api/market/buy/:id', requireAuth, (req: AuthedRequest, res: Response)
     room: 'ALL',
   };
   store.messages.push(saleMsg);
-  if (store.messages.length > 200) store.messages.shift();
+  store.messages = trimServerMessages(store.messages);
   saveStore();
 
   broadcast({
@@ -2641,7 +2670,7 @@ app.delete('/api/market/:id', requireAuth, (req: AuthedRequest, res: Response) =
       state.ownedSkills = [...(state.ownedSkills || []), listing.itemData];
     } else if (listing.itemType === 'UNIQUE_SKILL') {
       state.ownedUniqueSkills = [...(state.ownedUniqueSkills || []), listing.itemData];
-    } else if (listing.itemType === 'MATERIAL') {
+    } else if (listing.itemType === 'MATERIAL' || listing.itemType === 'FOOD') {
       const qty = Math.max(1, Number(listing.quantity || listing.itemData.count || 1));
       const inv: any[] = Array.isArray(state.inventory) ? [...state.inventory] : [];
       const existingIdx = inv.findIndex(it => it.name === listing.itemData.name);
@@ -2938,6 +2967,343 @@ app.post('/api/guilds/chat', requireAuth, (req: AuthedRequest, res: Response) =>
   });
 });
 
+// ==================== #33/#34 GUILD RAID RANKING & FACILITIES, #36 AUCTIONS, #37 TOURNAMENTS, #47 WORLD NEWS ====================
+
+function ensureExtraStore() {
+  const s = store as any;
+  if (!s.guildFacilities || typeof s.guildFacilities !== 'object') s.guildFacilities = {};
+  if (!Array.isArray(s.auctions)) s.auctions = [];
+  if (!Array.isArray(s.tournaments)) s.tournaments = [];
+  if (!Array.isArray(s.worldNews)) {
+    s.worldNews = [
+      { id: 'news_init_1', category: 'SYSTEM', text: '竜都アップデート完了！変異ダンジョン・ボスラッシュ・ルーレット・オークション・大会トーナメントが解禁されました！', timestamp: Date.now() },
+    ];
+  }
+  return s as {
+    guildFacilities: Record<string, { expLevel: number; dropLevel: number; atkLevel: number; defLevel: number; bankGold: number }>;
+    auctions: Array<any>;
+    tournaments: Array<any>;
+    worldNews: Array<{ id: string; category: string; text: string; timestamp: number }>;
+  };
+}
+
+function pushWorldNews(category: string, text: string) {
+  const extra = ensureExtraStore();
+  const item = {
+    id: `news_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    category,
+    text: String(text || '').slice(0, 180),
+    timestamp: Date.now(),
+  };
+  extra.worldNews.unshift(item);
+  if (extra.worldNews.length > 30) extra.worldNews = extra.worldNews.slice(0, 30);
+  saveStore();
+  broadcast({ type: 'WORLD_NEWS', payload: item });
+  return item;
+}
+
+function getOrCreateGuildFacilities(guildId: string) {
+  const extra = ensureExtraStore();
+  if (!extra.guildFacilities[guildId]) {
+    extra.guildFacilities[guildId] = { expLevel: 1, dropLevel: 1, atkLevel: 1, defLevel: 1, bankGold: 0 };
+  }
+  return extra.guildFacilities[guildId];
+}
+
+// #33 Guild vs Environment World Raid Ranking
+app.get('/api/guilds/raid-ranking', (_req: Request, res: Response) => {
+  const raidRecord = (store as any).worldRaid;
+  const contribMap: Record<string, { damage: number; hits: number }> = raidRecord?.contributors || {};
+  const ranking = store.guilds.map(g => {
+    let totalDamage = 0;
+    let memberHits = 0;
+    for (const m of g.members) {
+      const c = contribMap[m.nameKey];
+      if (c) {
+        totalDamage += Math.max(0, Number(c.damage) || 0);
+        memberHits += Math.max(0, Number(c.hits) || 0);
+      }
+    }
+    return {
+      guildId: g.id,
+      guildName: g.name,
+      tag: g.tag,
+      emblemColor: g.emblemColor,
+      totalDamage,
+      memberHits,
+    };
+  }).sort((a, b) => b.totalDamage - a.totalDamage || b.memberHits - a.memberHits);
+  res.json({ ranking });
+});
+
+// #34 Guild Facility Info & Donation
+app.get('/api/guilds/:id/facilities', (req: Request, res: Response) => {
+  const guildId = String(req.params.id || '');
+  if (!store.guilds.some(g => g.id === guildId)) {
+    return res.status(404).json({ error: 'ギルドが見つかりません。' });
+  }
+  res.json({ facilities: getOrCreateGuildFacilities(guildId) });
+});
+
+app.post('/api/guild/donate', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const guild = findGuildByMember(account.nameKey);
+  if (!guild) {
+    return res.status(400).json({ error: 'ギルドに所属していません。' });
+  }
+  const facType = String(req.body?.facility || 'EXP').toUpperCase();
+  const amount = Math.floor(Number(req.body?.amount) || 0);
+  if (!['EXP', 'DROP', 'ATK', 'DEF'].includes(facType)) {
+    return res.status(400).json({ error: '施設タイプが不正です。' });
+  }
+  if (amount < 500 || amount > 500000) {
+    return res.status(400).json({ error: '寄付額は500G〜500,000Gで指定してください。' });
+  }
+  const currentGold = Number(account.hunterState?.gold) || 0;
+  if (currentGold < amount) {
+    return res.status(400).json({ error: 'ゴールドが不足しています。' });
+  }
+  account.hunterState = { ...(account.hunterState || {}), gold: currentGold - amount };
+  const fac = getOrCreateGuildFacilities(guild.id);
+  fac.bankGold += amount;
+  const levelKey = facType === 'EXP' ? 'expLevel' : facType === 'DROP' ? 'dropLevel' : facType === 'ATK' ? 'atkLevel' : 'defLevel';
+  const upgradeCost = fac[levelKey] * 10000;
+  let leveledUp = false;
+  if (fac[levelKey] < 20 && fac.bankGold >= upgradeCost) {
+    fac.bankGold -= upgradeCost;
+    fac[levelKey] += 1;
+    leveledUp = true;
+    pushWorldNews('SYSTEM', `ギルド「${guild.name}」の施設（${facType}）が Lv.${fac[levelKey]} に強化されました！`);
+  }
+  saveStore();
+  broadcast({ type: 'GUILD_UPDATE', payload: { guildId: guild.id, timestamp: Date.now() } });
+  res.json({ ok: true, facilities: fac, leveledUp, hunterState: account.hunterState });
+});
+
+// #36 Market Auctions
+function settleExpiredAuctions() {
+  const extra = ensureExtraStore();
+  const now = Date.now();
+  let changed = false;
+  for (const auc of extra.auctions) {
+    if (auc.settled || auc.endsAt > now) continue;
+    auc.settled = true;
+    changed = true;
+    if (auc.highestBidder) {
+      const winnerKey = String(auc.highestBidder).trim().toLowerCase();
+      const sellerKey = String(auc.sellerName).trim().toLowerCase();
+      const winnerAcc = store.accounts[winnerKey];
+      const sellerAcc = store.accounts[sellerKey];
+      if (winnerAcc?.hunterState) {
+        const ws = winnerAcc.hunterState;
+        if (auc.itemType === 'WEAPON') ws.ownedWeapons = [...(ws.ownedWeapons || []), auc.itemData];
+        else if (auc.itemType === 'ARMOR') ws.ownedArmors = [...(ws.ownedArmors || []), auc.itemData];
+        else if (auc.itemType === 'SKILL') ws.ownedSkills = [...(ws.ownedSkills || []), auc.itemData];
+        else if (auc.itemType === 'MONSTER') ws.recruitedMonsters = [...(ws.recruitedMonsters || []), auc.itemData];
+      }
+      if (sellerAcc?.hunterState) {
+        const ss = sellerAcc.hunterState;
+        if (auc.currency === 'GOLD') ss.gold = (Number(ss.gold) || 0) + auc.currentBid;
+        else ss.gems = (Number(ss.gems) || 0) + auc.currentBid;
+      }
+      pushWorldNews('AUCTION', `オークション落札！「${auc.itemName}」を ${auc.highestBidder} 様が ${auc.currentBid.toLocaleString()}${auc.currency === 'GOLD' ? 'G' : '晶'} で落札！`);
+    }
+  }
+  if (extra.auctions.length > 60) {
+    extra.auctions = extra.auctions.filter(a => !a.settled || now - a.endsAt < 3600 * 1000).slice(0, 60);
+    changed = true;
+  }
+  if (changed) saveStore();
+}
+
+app.get('/api/auctions', (_req: Request, res: Response) => {
+  settleExpiredAuctions();
+  const extra = ensureExtraStore();
+  res.json({ auctions: extra.auctions.filter(a => !a.settled).sort((a, b) => a.endsAt - b.endsAt) });
+});
+
+app.post('/api/auctions', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const itemName = typeof req.body?.itemName === 'string' ? req.body.itemName.trim().slice(0, 48) : '';
+  const itemType = String(req.body?.itemType || 'WEAPON');
+  const itemRarity = String(req.body?.itemRarity || 'SR');
+  const itemData = req.body?.itemData;
+  const currency = req.body?.currency === 'GEMS' ? 'GEMS' : 'GOLD';
+  const startingPrice = Math.max(100, Math.floor(Number(req.body?.startingPrice) || 0));
+  const durationHours = Math.max(1, Math.min(48, Math.floor(Number(req.body?.durationHours) || 6)));
+  if (!itemName || !itemData || typeof itemData !== 'object') {
+    return res.status(400).json({ error: '出品情報が不足しています。' });
+  }
+  const extra = ensureExtraStore();
+  const now = Date.now();
+  const auction = {
+    id: `auc_${now}_${crypto.randomBytes(3).toString('hex')}`,
+    sellerName: account.name,
+    itemType,
+    itemName,
+    itemRarity,
+    itemData,
+    currency,
+    startingPrice,
+    currentBid: startingPrice,
+    highestBidder: null,
+    bidCount: 0,
+    endsAt: now + durationHours * 3600 * 1000,
+    settled: false,
+    createdAt: now,
+  };
+  extra.auctions.unshift(auction);
+  saveStore();
+  broadcast({ type: 'AUCTION_UPDATE', payload: auction });
+  res.json({ ok: true, auction });
+});
+
+app.post('/api/auctions/:id/bid', requireAuth, (req: AuthedRequest, res: Response) => {
+  settleExpiredAuctions();
+  const account = req.account!;
+  const extra = ensureExtraStore();
+  const auc = extra.auctions.find(a => a.id === req.params.id && !a.settled);
+  if (!auc) return res.status(404).json({ error: 'オークションが見つからないか終了しています。' });
+  if (auc.sellerName.toLowerCase() === account.nameKey) {
+    return res.status(400).json({ error: '自分の出品には入札できません。' });
+  }
+  const bidAmount = Math.floor(Number(req.body?.amount) || 0);
+  const minNext = auc.bidCount === 0 ? auc.startingPrice : Math.floor(auc.currentBid * 1.05) + 1;
+  if (bidAmount < minNext) {
+    return res.status(400).json({ error: `最低入札額は ${minNext.toLocaleString()} です。` });
+  }
+  const curBal = auc.currency === 'GOLD'
+    ? Number(account.hunterState?.gold) || 0
+    : Number(account.hunterState?.gems) || 0;
+  if (curBal < bidAmount) {
+    return res.status(400).json({ error: auc.currency === 'GOLD' ? 'ゴールドが不足しています。' : '竜晶石が不足しています。' });
+  }
+  // Refund previous highest bidder
+  if (auc.highestBidder) {
+    const prevKey = String(auc.highestBidder).trim().toLowerCase();
+    const prevAcc = store.accounts[prevKey];
+    if (prevAcc?.hunterState) {
+      if (auc.currency === 'GOLD') prevAcc.hunterState.gold = (Number(prevAcc.hunterState.gold) || 0) + auc.currentBid;
+      else prevAcc.hunterState.gems = (Number(prevAcc.hunterState.gems) || 0) + auc.currentBid;
+    }
+  }
+  account.hunterState = {
+    ...(account.hunterState || {}),
+    ...(auc.currency === 'GOLD' ? { gold: curBal - bidAmount } : { gems: curBal - bidAmount }),
+  };
+  auc.currentBid = bidAmount;
+  auc.highestBidder = account.name;
+  auc.bidCount += 1;
+  // Extend by 60s if sniped within final minute
+  if (auc.endsAt - Date.now() < 60_000) auc.endsAt += 60_000;
+  saveStore();
+  broadcast({ type: 'AUCTION_UPDATE', payload: auc });
+  res.json({ ok: true, auction: auc, hunterState: account.hunterState });
+});
+
+// #37 User-hosted PvP Room Tournaments
+app.get('/api/tournaments', (_req: Request, res: Response) => {
+  const extra = ensureExtraStore();
+  res.json({ tournaments: extra.tournaments.slice(0, 20) });
+});
+
+app.post('/api/tournaments', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 32) : `${account.name}杯`;
+  const maxPlayers = [4, 8].includes(Number(req.body?.maxPlayers)) ? Number(req.body.maxPlayers) : 4;
+  const extra = ensureExtraStore();
+  const now = Date.now();
+  const t = {
+    id: `trn_${now}_${crypto.randomBytes(3).toString('hex')}`,
+    title: title || `${account.name}杯`,
+    hostName: account.name,
+    maxPlayers,
+    status: 'OPEN',
+    participants: [
+      {
+        name: account.name,
+        nameKey: account.nameKey,
+        powerScore: computeServerPowerScore(account.hunterState || {}),
+        eliminated: false,
+      },
+    ],
+    matches: [],
+    championName: null,
+    createdAt: now,
+  };
+  extra.tournaments.unshift(t);
+  if (extra.tournaments.length > 20) extra.tournaments = extra.tournaments.slice(0, 20);
+  saveStore();
+  pushWorldNews('TOURNAMENT', `ユーザー大会「${t.title}」（定員${maxPlayers}名）のエントリー受付が開始！主催: ${account.name}`);
+  res.json({ ok: true, tournament: t });
+});
+
+app.post('/api/tournaments/:id/join', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  const extra = ensureExtraStore();
+  const t = extra.tournaments.find(x => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: '大会が見つかりません。' });
+  if (t.status !== 'OPEN') return res.status(400).json({ error: '受付は終了しています。' });
+  if (t.participants.some((p: any) => p.nameKey === account.nameKey)) {
+    return res.status(400).json({ error: '既に参加登録しています。' });
+  }
+  if (t.participants.length >= t.maxPlayers) {
+    return res.status(400).json({ error: '定員に達しています。' });
+  }
+  t.participants.push({
+    name: account.name,
+    nameKey: account.nameKey,
+    powerScore: computeServerPowerScore(account.hunterState || {}),
+    eliminated: false,
+  });
+  saveStore();
+  res.json({ ok: true, tournament: t });
+});
+
+app.post('/api/tournaments/:id/advance', requireAuth, (req: AuthedRequest, res: Response) => {
+  const extra = ensureExtraStore();
+  const t = extra.tournaments.find(x => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: '大会が見つかりません。' });
+  if (t.status === 'FINISHED') return res.json({ ok: true, tournament: t });
+  const alive = t.participants.filter((p: any) => !p.eliminated);
+  if (alive.length < 2) return res.status(400).json({ error: '参加者が2名以上必要です。' });
+  t.status = 'ACTIVE';
+  const roundNum = t.matches.length > 0 ? Math.max(...t.matches.map((m: any) => m.round)) + 1 : 1;
+  for (let i = 0; i + 1 < alive.length; i += 2) {
+    const a = alive[i];
+    const b = alive[i + 1];
+    // Slightly randomized combat power so upsets can happen!
+    const scoreA = a.powerScore * (0.75 + Math.random() * 0.65);
+    const scoreB = b.powerScore * (0.75 + Math.random() * 0.65);
+    const winner = scoreA >= scoreB ? a : b;
+    const loser = winner === a ? b : a;
+    loser.eliminated = true;
+    t.matches.push({ round: roundNum, a: a.name, b: b.name, winner: winner.name });
+  }
+  const remain = t.participants.filter((p: any) => !p.eliminated);
+  if (remain.length === 1) {
+    t.status = 'FINISHED';
+    t.championName = remain[0].name;
+    pushWorldNews('TOURNAMENT', `大会「${t.title}」優勝は ${t.championName} 様！おめでとうございます！`);
+  }
+  saveStore();
+  res.json({ ok: true, tournament: t });
+});
+
+// #47 World News Ticker
+app.get('/api/news', (_req: Request, res: Response) => {
+  const extra = ensureExtraStore();
+  res.json({ items: extra.worldNews.slice(0, 15) });
+});
+
+app.post('/api/news/report', (req: Request, res: Response) => {
+  const category = String(req.body?.category || 'SYSTEM').slice(0, 20);
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 160) : '';
+  if (!text) return res.status(400).json({ error: '本文が空です。' });
+  const item = pushWorldNews(category, text);
+  res.json({ ok: true, item });
+});
+
 // ==================== CHAT REST FALLBACK & BLESSING ====================
 
 app.post('/api/chat/blessing', (req: Request, res: Response) => {
@@ -3012,10 +3378,7 @@ app.post('/api/chat/sync-sheets', (req: Request, res: Response) => {
     added++;
   }
   if (added > 0) {
-    store.messages.sort((a, b) => a.timestamp - b.timestamp);
-    if (store.messages.length > 200) {
-      store.messages = store.messages.slice(-200);
-    }
+    store.messages = trimServerMessages(store.messages);
     saveStore();
     broadcast({
       type: 'INIT_MESSAGES',
@@ -3204,8 +3567,7 @@ app.post('/api/gas/pull', requireGasAdmin, async (_req: Request, res: Response) 
       added++;
     }
     if (added > 0) {
-      store.messages.sort((a, b) => a.timestamp - b.timestamp);
-      if (store.messages.length > 200) store.messages = store.messages.slice(-200);
+      store.messages = trimServerMessages(store.messages);
       saveStore();
       broadcast({ type: 'INIT_MESSAGES', payload: { messages: store.messages } });
     }
@@ -3965,7 +4327,7 @@ wss.on('connection', (ws: WebSocket) => {
 
         if (store.messages.some(m => m.id === msg.id)) return;
         store.messages.push(msg);
-        if (store.messages.length > 200) store.messages.shift();
+        store.messages = trimServerMessages(store.messages);
         saveStore();
 
         broadcast({

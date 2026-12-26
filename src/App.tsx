@@ -29,7 +29,18 @@ import { LoginBonusModal, LoginReward } from './components/LoginBonusModal';
 import { ReleaseBonusModal } from './components/ReleaseBonusModal';
 import { UniqueSkillRevealModal } from './components/UniqueSkillRevealModal';
 import { TitlesModal } from './components/TitlesModal';
-import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill, UniqueSkill, Rarity } from './types/game';
+import { ChronicleModal } from './components/ChronicleModal';
+import { WorldNewsTicker } from './components/WorldNewsTicker';
+import { AccountInfo, FriendsState, HunterState, Monster, Quest, Weapon, Armor, Skill, UniqueSkill, Rarity, WorldNewsItem } from './types/game';
+import {
+  ACHIEVEMENTS_LIST,
+  CUMULATIVE_LOGIN_MILESTONES,
+  DailyMutationDef,
+  HrExamDef,
+  getBossRushStage,
+  getTodayDailyMutation,
+  getTodayKeyJst,
+} from './data/extraSystemsData';
 import {
   MONSTERS_DATABASE,
   QUESTS_DATABASE,
@@ -170,6 +181,7 @@ export default function App() {
     lastMailEvent,
     arenaLiveData,
     raidLiveData,
+    wsWorldNews,
     connected: wsConnected,
     sendChatMessage,
     rtLobby,
@@ -232,6 +244,12 @@ export default function App() {
   const [claimingReleaseBonus, setClaimingReleaseBonus] = useState<boolean>(false);
   const [claimingApologyBonus, setClaimingApologyBonus] = useState<boolean>(false);
   const [revealedUniqueSkill, setRevealedUniqueSkill] = useState<UniqueSkill | null>(null);
+  const [showChronicleModal, setShowChronicleModal] = useState<boolean>(false);
+  const [worldNews, setWorldNews] = useState<WorldNewsItem[]>([]);
+  const [activeDailyMutation, setActiveDailyMutation] = useState<DailyMutationDef | null>(null);
+  const [activeBossRushStage, setActiveBossRushStage] = useState<number | null>(null);
+  const [activeHrExam, setActiveHrExam] = useState<HrExamDef | null>(null);
+  const [activeHiddenEncounter, setActiveHiddenEncounter] = useState<'GOLD_SLIME' | 'MERCHANT' | null>(null);
 
   const skipNextSaveRef = useRef<boolean>(false);
   const isDirtyRef = useRef<boolean>(false);
@@ -284,7 +302,7 @@ export default function App() {
   const handleRestoreFirestoreState = (restored: HunterState) => {
     skipNextSaveRef.current = false;
     setHunter(restored);
-    showToast('☁️ Firebase分割セーブからデータを復元しました。');
+    showToast('【同期】Firebase分割セーブからデータを復元しました。');
   };
 
   // Daily Login Bonus
@@ -295,6 +313,76 @@ export default function App() {
     return saved ? parseInt(saved, 10) : 1;
   });
   const hasClaimedToday = lastLoginDate === todayStr;
+
+  const chronicleBadgeCount =
+    ACHIEVEMENTS_LIST.filter(
+      a => !(hunter.claimedAchievementIds || []).includes(a.id) && a.progressFn(hunter) >= a.target
+    ).length +
+    CUMULATIVE_LOGIN_MILESTONES.filter(
+      m => !(hunter.claimedTotalLoginDays || []).includes(m.days) && Math.max(1, hunter.totalLoginDays || hunter.loginStreak || 1) >= m.days
+    ).length;
+
+  // Fetch world news ticker items on mount & merge live WebSocket pushes
+  useEffect(() => {
+    let active = true;
+    const loadNews = async () => {
+      try {
+        const res = await fetch('/api/news');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.items)) {
+          setWorldNews(data.items);
+        }
+      } catch {
+        // ignore transient error
+      }
+    };
+    void loadNews();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!wsWorldNews || wsWorldNews.length === 0) return;
+    setWorldNews(prev => {
+      const map = new Map<string, WorldNewsItem>();
+      for (const it of wsWorldNews) if (it?.id) map.set(it.id, it);
+      for (const it of prev) if (it?.id && !map.has(it.id)) map.set(it.id, it);
+      return Array.from(map.values())
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        .slice(0, 15);
+    });
+  }, [wsWorldNews]);
+
+  // Increment cumulative login days once per JST date
+  useEffect(() => {
+    const key = 'dhc_total_login_day_jst';
+    const todayJst = getTodayKeyJst();
+    try {
+      if (localStorage.getItem(key) !== todayJst) {
+        localStorage.setItem(key, todayJst);
+        setHunter(prev => ({
+          ...prev,
+          totalLoginDays: Math.max(1, (prev.totalLoginDays || 0) + 1),
+        }));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const reportWorldNews = async (category: string, text: string) => {
+    try {
+      await fetch('/api/news/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category, text }),
+      });
+    } catch {
+      // ignore transient errors
+    }
+  };
 
   const [notification, setNotification] = useState<string | null>(
     'アカウント登録すると「リリース特典 (10,000G + 1,500竜晶石)」と「ランダム固有スキル(全200種)」を獲得できます！'
@@ -468,7 +556,7 @@ export default function App() {
           gems: prev.gems + (data.payout.gems || 0),
         }));
         showToast(
-          `💰 マーケット売上を受取！ +${(data.payout.gold || 0).toLocaleString()} G / +${(data.payout.gems || 0).toLocaleString()} 竜晶石`
+          `【売上】マーケット売上を受取！ +${(data.payout.gold || 0).toLocaleString()} G / +${(data.payout.gems || 0).toLocaleString()} 竜晶石`
         );
       }
       ok = true;
@@ -545,7 +633,7 @@ export default function App() {
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null;
       void performCloudSave(hunter);
-    }, 600);
+    }, 1800);
 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -640,26 +728,56 @@ export default function App() {
   const handleClaimReleaseBonus = async () => {
     if (!sessionToken || claimingReleaseBonus) return;
     setClaimingReleaseBonus(true);
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     try {
-      const res = await fetch('/api/account/claim-release-bonus', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${sessionToken}` },
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'リリース特典の受け取りに失敗しました。');
-        return;
+      let lastError = 'リリース特典の受け取りに失敗しました。';
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await fetch('/api/account/claim-release-bonus', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessionToken}`,
+          },
+          body: JSON.stringify({ hunterState: latestHunterRef.current }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          if (data.hunterState) {
+            handleSyncServerState(data.hunterState);
+          } else {
+            skipNextSaveRef.current = true;
+            setHunter(prev => ({
+              ...prev,
+              gold: (Number(prev.gold) || 0) + (data.bonusGold ?? 10000),
+              gems: (Number(prev.gems) || 0) + (data.bonusGems ?? 1500),
+              releaseBonusClaimed: true,
+            }));
+          }
+          isDirtyRef.current = false;
+          setShowReleaseBonusModal(false);
+          sound.playFanfare();
+          showToast(
+            `リリース特典を受け取りました！ +${(data.bonusGold ?? 10000).toLocaleString()} G / +${(data.bonusGems ?? 1500).toLocaleString()} 竜晶石`
+          );
+          return;
+        }
+        lastError = data.error || lastError;
+        if (res.status === 503 || data.retryable) {
+          await new Promise(r => setTimeout(r, 700 + attempt * 500));
+          continue;
+        }
+        break;
       }
-      if (data.hunterState) {
-        handleSyncServerState(data.hunterState);
-      }
-      setShowReleaseBonusModal(false);
-      sound.playFanfare();
-      showToast(
-        `リリース特典を受け取りました！ +${(data.bonusGold ?? 10000).toLocaleString()} G / +${(data.bonusGems ?? 1500).toLocaleString()} 竜晶石`
-      );
+      showToast(lastError);
     } catch {
-      showToast('サーバーへの接続に失敗しました。');
+      showToast('サーバーへの接続に失敗しました。もう一度お試しください。');
     } finally {
       setClaimingReleaseBonus(false);
     }
@@ -758,7 +876,7 @@ export default function App() {
       inventory: updatedInv,
     }));
 
-    showToast(`🎁 ログインボーナス獲得！ 竜晶石 +${reward.gems}個、${reward.gold.toLocaleString()}G！`);
+    showToast(`【ログイン】ボーナス獲得！ 竜晶石 +${reward.gems}個、${reward.gold.toLocaleString()}G！`);
   };
 
   const handleToggleMute = () => {
@@ -803,11 +921,23 @@ export default function App() {
   };
 
   const handleStartDungeonFloor = (floor: number, mode: DungeonMode = 'NORMAL') => {
-    const startFloor = Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
-    const blockEnd = Math.min(DUNGEON_MAX_FLOOR, Math.ceil(startFloor / 10) * 10);
+    const isInfinite = mode === 'INFINITE';
+    const startFloor = isInfinite
+      ? Math.max(1, Math.floor(floor))
+      : Math.max(1, Math.min(DUNGEON_MAX_FLOOR, Math.floor(floor)));
+    const blockEnd = isInfinite
+      ? Math.ceil(startFloor / 10) * 10
+      : Math.min(DUNGEON_MAX_FLOOR, Math.ceil(startFloor / 10) * 10);
     const monster = generateDungeonFloorMonster(startFloor, mode);
+    const hiddenRoll = startFloor % 10 !== 0 && Math.random() < 0.12
+      ? (Math.random() < 0.55 ? 'GOLD_SLIME' : 'MERCHANT')
+      : null;
     sound.playFanfare();
     setActiveQuest(null);
+    setActiveDailyMutation(null);
+    setActiveBossRushStage(null);
+    setActiveHrExam(null);
+    setActiveHiddenEncounter(hiddenRoll);
     setActiveDungeonFloor(startFloor);
     setActiveDungeonMode(mode);
     setDungeonRunState({
@@ -820,14 +950,147 @@ export default function App() {
     setBattleKey(k => k + 1);
     setBattleMonster(monster);
     setCurrentTab('battle');
-    const prefix = mode === 'DANGER' ? '危' : mode === 'URA' ? '裏' : '';
+    const prefix = isInfinite ? '∞' : mode === 'DANGER' ? '危' : mode === 'URA' ? '裏' : '';
+    const hiddenNote = hiddenRoll === 'GOLD_SLIME'
+      ? ' 【隠し部屋】黄金スライム出現！'
+      : hiddenRoll === 'MERCHANT'
+      ? ' 【隠し部屋】迷宮の行商人遭遇！'
+      : '';
     showToast(
-      mode === 'DANGER'
+      (isInfinite
+        ? `無限ダンジョン ${prefix}${startFloor}F〜${prefix}${blockEnd}F へ突入！`
+        : mode === 'DANGER'
         ? `危険ダンジョン ${prefix}${startFloor}F〜${prefix}${blockEnd}F（1F〜GOD+）へ突入！`
         : mode === 'URA'
         ? `裏ダンジョン ${prefix}${startFloor}F〜${prefix}${blockEnd}F（連続バトル・敵5倍）へ突入！`
-        : `深淵百層ダンジョン ${startFloor}F〜${blockEnd}F 連続バトルへ突入！`
+        : `深淵百層ダンジョン ${startFloor}F〜${blockEnd}F 連続バトルへ突入！`) + hiddenNote
     );
+  };
+
+  const handleStartDailyMutation = () => {
+    const mut = getTodayDailyMutation();
+    const scale = Math.max(1, hunter.hr * 0.22);
+    const maxHp = Math.round(18000 * scale * mut.enemyStatMult);
+    const boss: Monster = {
+      id: `mut_${mut.id}_${getTodayKeyJst()}`,
+      name: mut.enemyName,
+      title: `日替わり変異・${mut.name}`,
+      species: '古龍種',
+      element: mut.enemyElement,
+      rarity: mut.enemyRarity,
+      level: Math.max(40, hunter.hr + 15),
+      exp: 0,
+      maxExp: 100,
+      hp: maxHp,
+      maxHp,
+      mp: 999,
+      maxMp: 999,
+      atk: Math.round(320 * Math.pow(scale, 0.72) * mut.enemyStatMult),
+      def: Math.round(180 * Math.pow(scale, 0.65) * mut.enemyStatMult),
+      spd: Math.round(150 * Math.pow(scale, 0.4) * (mut.id === 'HYPER_SPEED' ? 1.6 : 1)),
+      friendship: 0,
+      iconSymbol: 'bolt',
+      skills: [],
+      scoutRate: 0,
+      carveRewards: [{ name: '変異の輝石', chance: 100, count: 2 }],
+      isMegaBoss: true,
+    };
+    sound.playFanfare();
+    setActiveQuest(null);
+    setActiveDungeonFloor(null);
+    setDungeonRunState(null);
+    setActiveBossRushStage(null);
+    setActiveHrExam(null);
+    setActiveHiddenEncounter(null);
+    setActiveDailyMutation(mut);
+    setBattleKey(k => k + 1);
+    setBattleMonster(boss);
+    setCurrentTab('battle');
+    showToast(`日替わり変異ダンジョン「${mut.name}」に挑戦！（${mut.badge}）`);
+  };
+
+  const buildBossRushMonster = (stage: number): Monster => {
+    const def = getBossRushStage(stage);
+    return {
+      id: `rush_${stage}`,
+      name: def.name,
+      title: `ボスラッシュ 第${stage}戦`,
+      species: '古龍種',
+      element: def.element,
+      rarity: def.rarity,
+      level: 50 + stage * 15,
+      exp: 0,
+      maxExp: 100,
+      hp: def.hp,
+      maxHp: def.hp,
+      mp: 999,
+      maxMp: 999,
+      atk: def.atk,
+      def: def.def,
+      spd: def.spd,
+      friendship: 0,
+      iconSymbol: def.iconSymbol,
+      skills: [],
+      scoutRate: 0,
+      carveRewards: [{ name: '覇王の結晶', chance: 100, count: 1 }],
+      isMegaBoss: true,
+    };
+  };
+
+  const handleStartBossRush = (stage = 1) => {
+    const boss = buildBossRushMonster(stage);
+    sound.playFanfare();
+    setActiveQuest(null);
+    setActiveDungeonFloor(null);
+    setDungeonRunState(null);
+    setActiveDailyMutation(null);
+    setActiveHrExam(null);
+    setActiveHiddenEncounter(null);
+    setActiveBossRushStage(stage);
+    setBattleKey(k => k + 1);
+    setBattleMonster(boss);
+    setCurrentTab('battle');
+    showToast(`ボスラッシュ連戦 第${stage}戦「${boss.name}」に挑む！`);
+  };
+
+  const handleStartHrExam = (exam: HrExamDef) => {
+    const boss: Monster = {
+      id: `exam_${exam.hrReq}`,
+      name: exam.bossName,
+      title: `HR${exam.hrReq} ${exam.title}`,
+      species: '古龍種',
+      element: exam.element,
+      rarity: exam.rarity,
+      level: exam.hrReq + 5,
+      exp: 0,
+      maxExp: 100,
+      hp: exam.hp,
+      maxHp: exam.hp,
+      mp: 999,
+      maxMp: 999,
+      atk: exam.atk,
+      def: exam.def,
+      spd: exam.spd,
+      friendship: 0,
+      iconSymbol: exam.iconSymbol,
+      skills: [],
+      scoutRate: 0,
+      carveRewards: [{ name: '昇格の証', chance: 100, count: 1 }],
+      isMegaBoss: true,
+    };
+    sound.playFanfare();
+    setShowChronicleModal(false);
+    setActiveQuest(null);
+    setActiveDungeonFloor(null);
+    setDungeonRunState(null);
+    setActiveDailyMutation(null);
+    setActiveBossRushStage(null);
+    setActiveHiddenEncounter(null);
+    setActiveHrExam(exam);
+    setBattleKey(k => k + 1);
+    setBattleMonster(boss);
+    setCurrentTab('battle');
+    showToast(`昇格試験「${exam.title}」開始！${exam.bossName} を撃破せよ！`);
   };
 
   const handleRetreatDungeon = () => {
@@ -835,6 +1098,10 @@ export default function App() {
     setBattleMonster(null);
     setActiveDungeonFloor(null);
     setDungeonRunState(null);
+    setActiveDailyMutation(null);
+    setActiveBossRushStage(null);
+    setActiveHrExam(null);
+    setActiveHiddenEncounter(null);
     setCurrentTab('dungeon');
     showToast('連続バトルから帰還しました。');
   };
@@ -846,18 +1113,120 @@ export default function App() {
   ) => {
     const completedFloor = activeDungeonFloor;
     const completedMode = activeDungeonMode;
+    const completedMutation = activeDailyMutation;
+    const completedRushStage = activeBossRushStage;
+    const completedExam = activeHrExam;
+    const completedHidden = activeHiddenEncounter;
 
     if (result === 'VICTORY' || result === 'SCOUTED') {
+      if (completedMutation) {
+        sound.playFanfare();
+        const todayKey = getTodayKeyJst();
+        setHunter(prev => ({
+          ...prev,
+          gold: prev.gold + completedMutation.rewardGold,
+          gems: prev.gems + completedMutation.rewardGems,
+          dailyMutationClearedDate: todayKey,
+          totalKills: (prev.totalKills || 0) + 1,
+          totalBattles: (Number(prev.totalBattles) || 0) + 1,
+        }));
+        showToast(`【制覇】日替わり変異「${completedMutation.name}」制覇！ +${completedMutation.rewardGold.toLocaleString()}G / +${completedMutation.rewardGems}竜晶石`);
+        void reportWorldNews('DUNGEON', `${hunter.name} が日替わり変異「${completedMutation.name}」を制覇しました！`);
+        setActiveDailyMutation(null);
+        setBattleMonster(null);
+        setCurrentTab('dungeon');
+        return;
+      }
+
+      if (completedRushStage !== null) {
+        const rushDef = getBossRushStage(completedRushStage);
+        sound.playFanfare();
+        const unlockedNow = completedRushStage === 20 && !(hunter.unlockedAuraIds || []).includes('THUNDER_EMPEROR');
+        setHunter(prev => {
+          const nextBest = Math.max(prev.bossRushBest || 0, completedRushStage);
+          const nextAuras = new Set(prev.unlockedAuraIds || []);
+          if (nextBest >= 20) nextAuras.add('THUNDER_EMPEROR');
+          return {
+            ...prev,
+            hp: Math.min(prev.maxHp, prev.hp + Math.round(prev.maxHp * 0.25)),
+            mp: Math.min(prev.maxMp, prev.mp + Math.round(prev.maxMp * 0.3)),
+            gold: prev.gold + rushDef.rewardGold,
+            gems: prev.gems + rushDef.rewardGems,
+            bossRushBest: nextBest,
+            unlockedAuraIds: Array.from(nextAuras),
+            totalKills: (prev.totalKills || 0) + 1,
+            totalBattles: (Number(prev.totalBattles) || 0) + 1,
+          };
+        });
+        if (completedRushStage >= 20 || completedRushStage === 10 || completedRushStage === 5) {
+          void reportWorldNews('DUNGEON', `${hunter.name} がボスラッシュ連戦 ${completedRushStage}連勝 を達成！`);
+        }
+        const nextStage = completedRushStage + 1;
+        const nextBoss = buildBossRushMonster(nextStage);
+        showToast(
+          unlockedNow
+            ? `【解放】ボスラッシュ20連勝達成！秘宝オーラ「雷帝神のオーラ」を解放！ +${rushDef.rewardGold.toLocaleString()}G / +${rushDef.rewardGems}竜晶石`
+            : `【連勝】第${completedRushStage}戦撃破！ +${rushDef.rewardGold.toLocaleString()}G / +${rushDef.rewardGems}竜晶石 → 第${nextStage}戦へ！`
+        );
+        setActiveBossRushStage(nextStage);
+        setBattleKey(k => k + 1);
+        setBattleMonster(nextBoss);
+        setCurrentTab('battle');
+        return;
+      }
+
+      if (completedExam) {
+        sound.playFanfare();
+        setHunter(prev => {
+          const clearedSet = new Set(prev.hrExamsCleared || []);
+          clearedSet.add(completedExam.hrReq);
+          const auraSet = new Set(prev.unlockedAuraIds || []);
+          if (completedExam.unlockAuraId) auraSet.add(completedExam.unlockAuraId);
+          return {
+            ...prev,
+            gold: prev.gold + completedExam.rewardGold,
+            gems: prev.gems + completedExam.rewardGems,
+            hrExamsCleared: Array.from(clearedSet),
+            unlockedAuraIds: Array.from(auraSet),
+            totalKills: (prev.totalKills || 0) + 1,
+            totalBattles: (Number(prev.totalBattles) || 0) + 1,
+          };
+        });
+        showToast(`【合格】昇格試験「${completedExam.title}」合格！ ${completedExam.rewardNote}`);
+        void reportWorldNews('EXAM', `${hunter.name} がHR${completedExam.hrReq}「${completedExam.title}」に合格しました！`);
+        setActiveHrExam(null);
+        setBattleMonster(null);
+        setCurrentTab('hub');
+        return;
+      }
+
       const floorInfo = completedFloor ? getDungeonFloorInfo(completedFloor, completedMode) : null;
       const rarity = battleMonster?.rarity || 'N';
-      const rewardGold = floorInfo
+      const hiddenGold = completedHidden === 'GOLD_SLIME' ? 12000 : completedHidden === 'MERCHANT' ? 5000 : 0;
+      const hiddenGems = completedHidden === 'GOLD_SLIME' ? 100 : completedHidden === 'MERCHANT' ? 50 : 0;
+      const rewardGold = (floorInfo
         ? floorInfo.rewardGold
-        : rarity === 'N' ? 35 : rarity === 'UC' ? 80 : rarity === 'R' ? 180 : rarity === 'SR' ? 400 : rarity === 'INFINITY' ? 150000 : 900;
-      const rewardGems = floorInfo
+        : rarity === 'N' ? 35 : rarity === 'UC' ? 80 : rarity === 'R' ? 180 : rarity === 'SR' ? 400 : rarity === 'INFINITY' ? 150000 : 900) + hiddenGold;
+      const rewardGems = (floorInfo
         ? floorInfo.rewardGems
-        : rarity === 'N' ? 15 : rarity === 'UC' ? 30 : rarity === 'R' ? 50 : rarity === 'INFINITY' ? 5000 : 100;
+        : rarity === 'N' ? 15 : rarity === 'UC' ? 30 : rarity === 'R' ? 50 : rarity === 'INFINITY' ? 5000 : 100) + hiddenGems;
 
       let updatedInv = [...hunter.inventory];
+      if (completedHidden === 'MERCHANT') {
+        const ex = updatedInv.find(i => i.name === '鎧玉');
+        if (ex) {
+          updatedInv = updatedInv.map(i => i.name === '鎧玉' ? { ...i, count: i.count + 3 } : i);
+        } else {
+          updatedInv.push({
+            id: `mat_armor_orb_${Date.now()}`,
+            name: '鎧玉',
+            count: 3,
+            type: 'MATERIAL',
+            description: '迷宮の行商人から譲り受けた防具強化玉。',
+            sellPrice: 200,
+          });
+        }
+      }
       carvedMaterials.forEach(loot => {
         const existing = updatedInv.find(i => i.name === loot.name);
         if (existing) {
@@ -971,6 +1340,7 @@ export default function App() {
           rarity: 'INFINITY',
           sourceLabel: '危険ダンジョン100F制覇',
         });
+        void reportWorldNews('DUNGEON', `速報！${hunter.name} が危険ダンジョン100Fを完全制覇しました！`);
       }
 
       if (grantedDangerAura) {
@@ -984,6 +1354,7 @@ export default function App() {
           rarity: 'INFINITY',
           sourceLabel: completedMode === 'URA' ? '裏ダンジョン100F制覇' : 'ダンジョン100F制覇',
         });
+        void reportWorldNews('DUNGEON', `${hunter.name} が${completedMode === 'URA' ? '裏' : '表'}100Fを制覇し「${unlockedExclusiveName}」を獲得！`);
         showToast(
           completedMode === 'URA'
             ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 8,800)」を入手！`
@@ -991,7 +1362,10 @@ export default function App() {
         );
       } else if (isMilestoneComplete && milestoneReward) {
         sound.playFanfare();
-        const prefix = completedMode === 'DANGER' ? '危' : completedMode === 'URA' ? '裏' : '';
+        const prefix = completedMode === 'INFINITE' ? '∞' : completedMode === 'DANGER' ? '危' : completedMode === 'URA' ? '裏' : '';
+        if (completedMode === 'INFINITE' && completedFloor && (completedFloor % 50 === 0 || completedFloor === 20)) {
+          void reportWorldNews('DUNGEON', `${hunter.name} が無限ダンジョン ∞${completedFloor}F に到達しました！`);
+        }
         showToast(`${prefix}${completedFloor}F突破！10階層ランダム報酬「${milestoneReward.summaryLabel}」を獲得！`);
       } else if (result === 'SCOUTED' && newMonster) {
         const uniquePet: Monster = {
@@ -1002,10 +1376,15 @@ export default function App() {
         if (updatedPartyIds.length < 3) {
           updatedPartyIds.push(uniquePet.id);
         }
-        showToast(`✨ ${uniquePet.name} をスカウト！ 魔物編成で武器・防具をD&D装備できます！`);
+        showToast(`【仲間】${uniquePet.name} をスカウト！ 魔物編成で武器・防具をD&D装備できます！`);
       } else if (completedFloor) {
-        const prefix = completedMode === 'DANGER' ? `危${completedFloor}F` : completedMode === 'URA' ? `裏${completedFloor}F` : `${completedFloor}F`;
-        showToast(`🏰 ${prefix} 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！`);
+        const prefix = completedMode === 'INFINITE' ? `∞${completedFloor}F` : completedMode === 'DANGER' ? `危${completedFloor}F` : completedMode === 'URA' ? `裏${completedFloor}F` : `${completedFloor}F`;
+        const hiddenToast = completedHidden === 'GOLD_SLIME'
+          ? '（黄金スライム撃破ボーナス込！）'
+          : completedHidden === 'MERCHANT'
+          ? '（行商人報酬 鎧玉×3込！）'
+          : '';
+        showToast(`【踏破】${prefix} 踏破！ ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} を獲得！${hiddenToast}`);
       } else {
         showToast(`クリア！ 報酬 ${rewardGold.toLocaleString()}G / 竜晶石+${rewardGems.toLocaleString()} と自動剥ぎ取り素材を獲得！`);
       }
@@ -1017,6 +1396,7 @@ export default function App() {
       const currentReached = hunter.dungeonFloorReached || 1;
       const currentUraReached = hunter.uraDungeonFloorReached || 1;
       const currentDangerReached = hunter.dangerDungeonFloorReached || 1;
+      const currentInfiniteReached = hunter.infiniteDungeonFloorReached || 1;
       const nextFloorReached = completedFloor && completedMode === 'NORMAL'
         ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentReached, completedFloor + 1))
         : currentReached;
@@ -1026,6 +1406,9 @@ export default function App() {
       const nextDangerReached = completedFloor && completedMode === 'DANGER'
         ? Math.min(DUNGEON_MAX_FLOOR, Math.max(currentDangerReached, completedFloor + 1))
         : currentDangerReached;
+      const nextInfiniteReached = completedFloor && completedMode === 'INFINITE'
+        ? Math.max(currentInfiniteReached, completedFloor + 1)
+        : currentInfiniteReached;
 
       const defeatedBaseId = battleMonster?.id?.replace(/_dg_\d+$/, '');
       const nextNormalCleared = Boolean(hunter.dungeonNormalCleared) || (completedFloor === DUNGEON_MAX_FLOOR && completedMode === 'NORMAL');
@@ -1041,6 +1424,8 @@ export default function App() {
         const recoverHp = isContinuingRun ? Math.min(prev.maxHp, prev.hp + Math.round(prev.maxHp * 0.15)) : prev.hp;
         const recoverMp = isContinuingRun ? Math.min(prev.maxMp, prev.mp + Math.round(prev.maxMp * 0.2)) : prev.mp;
         const prevOwnedUnique = Array.isArray(prev.ownedUniqueSkills) ? prev.ownedUniqueSkills : [];
+        const auraSet = new Set(prev.unlockedAuraIds || []);
+        if (grantedDangerAura) auraSet.add('DRAGON_ONI');
         return {
           ...prev,
           hp: recoverHp,
@@ -1056,6 +1441,7 @@ export default function App() {
           equippedUniqueSkill: prev.equippedUniqueSkill,
           hasDragonOniAura: grantedDangerAura ? true : prev.hasDragonOniAura,
           dragonOniAuraEnabled: grantedDangerAura ? true : prev.dragonOniAuraEnabled,
+          unlockedAuraIds: Array.from(auraSet),
           activePartyIds: updatedPartyIds,
           recruitedMonsters: updatedRecruited,
           inventory: updatedInv,
@@ -1063,6 +1449,7 @@ export default function App() {
           dungeonFloorReached: nextFloorReached,
           uraDungeonFloorReached: nextUraReached,
           dangerDungeonFloorReached: nextDangerReached,
+          infiniteDungeonFloorReached: nextInfiniteReached,
           dungeonNormalCleared: nextNormalCleared,
           dungeonUraCleared: nextUraCleared,
           dungeonDangerCleared: nextDangerCleared,
@@ -1074,11 +1461,15 @@ export default function App() {
 
       if (isContinuingRun && currentRun && completedFloor) {
         const nextFloor = completedFloor + 1;
+        const nextHidden = nextFloor % 10 !== 0 && Math.random() < 0.12
+          ? (Math.random() < 0.55 ? 'GOLD_SLIME' : 'MERCHANT')
+          : null;
         setDungeonRunState({
           ...currentRun,
           totalGold: currentRun.totalGold + rewardGold,
           totalGems: currentRun.totalGems + rewardGems,
         });
+        setActiveHiddenEncounter(nextHidden);
         setActiveDungeonFloor(nextFloor);
         setBattleKey(k => k + 1);
         setBattleMonster(generateDungeonFloorMonster(nextFloor, completedMode));
@@ -1095,12 +1486,20 @@ export default function App() {
         });
       }
     } else {
-      showToast('力尽きてしまった……キャンプで態勢を整えました。');
+      const failedInfinite = Boolean(completedFloor && completedMode === 'INFINITE');
+      if (completedRushStage !== null) {
+        showToast(`ボスラッシュは第${completedRushStage}戦で敗退…（自己ベスト: ${Math.max(hunter.bossRushBest || 0, completedRushStage - 1)}連勝）`);
+      } else if (failedInfinite) {
+        showToast(`無限ダンジョン ∞${completedFloor}F で敗北……最初から（1F）やり直しになります！`);
+      } else {
+        showToast('力尽きてしまった……キャンプで態勢を整えました。');
+      }
       setHunter(prev => ({
         ...prev,
         hp: prev.maxHp,
         mp: prev.maxMp,
         tension: 0,
+        infiniteDungeonFloorReached: failedInfinite ? 1 : prev.infiniteDungeonFloorReached,
         totalBattles: (Number(prev.totalBattles) || 0) + 1,
       }));
     }
@@ -1109,7 +1508,11 @@ export default function App() {
     setActiveQuest(null);
     setActiveDungeonFloor(null);
     setDungeonRunState(null);
-    setCurrentTab(completedFloor ? 'dungeon' : 'hub');
+    setActiveDailyMutation(null);
+    setActiveBossRushStage(null);
+    setActiveHrExam(null);
+    setActiveHiddenEncounter(null);
+    setCurrentTab(completedFloor || completedMutation || completedRushStage !== null ? 'dungeon' : 'hub');
   };
 
   const handleObtainWeapon = (weapon: Weapon) => {
@@ -1118,7 +1521,7 @@ export default function App() {
         ...weapon,
         id: `${weapon.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
-      showToast(`⚔️ 武器「${weapon.name} (${weapon.rarity})」を獲得！`);
+      showToast(`【武器】「${weapon.name} (${weapon.rarity})」を獲得！`);
       return {
         ...prev,
         ownedWeapons: [...prev.ownedWeapons, uniqueWeapon],
@@ -1132,7 +1535,7 @@ export default function App() {
         ...armor,
         id: `${armor.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
-      showToast(`🛡️ 防具「${armor.name} (${armor.rarity})」を獲得！`);
+      showToast(`【防具】「${armor.name} (${armor.rarity})」を獲得！`);
       return {
         ...prev,
         ownedArmors: [...prev.ownedArmors, uniqueArmor],
@@ -1146,7 +1549,7 @@ export default function App() {
         ...skill,
         id: `${skill.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
-      showToast(`✨ 秘技「${skill.name} (${skill.rarity})」を獲得！`);
+      showToast(`【秘技】「${skill.name} (${skill.rarity})」を獲得！`);
       const updatedOwned = [...prev.ownedSkills, uniqueSkill];
       const updatedEquipped = prev.equippedSkills.length < 4 ? [...prev.equippedSkills, uniqueSkill] : prev.equippedSkills;
       return {
@@ -1258,6 +1661,8 @@ export default function App() {
         onToggleMute={handleToggleMute}
         onOpenLoginBonus={() => setShowLoginBonusModal(true)}
         onOpenTitles={() => setShowTitlesModal(true)}
+        onOpenChronicle={() => setShowChronicleModal(true)}
+        chronicleBadgeCount={chronicleBadgeCount}
         onOpenAccount={() => setShowAccountModal(true)}
         account={account}
         saveStatus={saveStatus}
@@ -1266,6 +1671,8 @@ export default function App() {
         unreadMailCount={unreadMailCount}
         inBattle={!!battleMonster}
       />
+
+      <WorldNewsTicker items={worldNews} />
 
       {mailToast && (
         <button
@@ -1333,7 +1740,10 @@ export default function App() {
       {rtInvite && currentTab !== 'pvp' && (
         <div className="bg-gradient-to-r from-rose-950 via-amber-950 to-rose-950 border-b border-amber-400/70 px-4 py-2">
           <div className="w-full max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-3 text-xs font-bold text-amber-100">
-            <span>⚔️ {rtInvite.fromName} からリアルタイム対戦の挑戦状が届いています！</span>
+            <span className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[18px]">swords</span>
+            {rtInvite.fromName} からリアルタイム対戦の挑戦状が届いています！
+          </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -1371,28 +1781,50 @@ export default function App() {
 
       <main className="flex-1 pb-24 sm:pb-20">
         {currentTab === 'hub' && (
-          <HubView
-            hunter={hunter}
-            quests={QUESTS_DATABASE}
-            monsters={MONSTERS_DATABASE}
-            onlineCount={onlineCount}
-            onStartQuest={handleStartQuest}
-            onOpenGacha={() => setCurrentTab('gacha')}
-            onOpenForge={() => setCurrentTab('forge')}
-            onOpenMaterials={() => setCurrentTab('materials')}
-            onOpenLoginBonus={() => setShowLoginBonusModal(true)}
-            onOpenUniqueSkills={() => {
-              setLoadoutInitialTab('UNIQUE_SKILLS');
-              setCurrentTab('loadout');
-            }}
-            onOpenTitles={() => setShowTitlesModal(true)}
-          />
+          <>
+            <div className="max-w-7xl mx-auto px-4 pt-3 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setShowChronicleModal(true);
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#241b0f] to-[#17111c] hover:from-[#322614] hover:to-[#221929] border border-[#c9a44c]/50 text-[11px] font-black text-[#f5df9e] shadow-md transition-all"
+              >
+                <span className="material-symbols-outlined text-base text-[#e5c874]">workspace_premium</span>
+                <span>実績図鑑・累計ログボ・昇格試験</span>
+                {chronicleBadgeCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none">
+                    {chronicleBadgeCount}
+                  </span>
+                )}
+              </button>
+            </div>
+            <HubView
+              hunter={hunter}
+              quests={QUESTS_DATABASE}
+              monsters={MONSTERS_DATABASE}
+              onlineCount={onlineCount}
+              onStartQuest={handleStartQuest}
+              onOpenGacha={() => setCurrentTab('gacha')}
+              onOpenForge={() => setCurrentTab('forge')}
+              onOpenMaterials={() => setCurrentTab('materials')}
+              onOpenLoginBonus={() => setShowLoginBonusModal(true)}
+              onOpenUniqueSkills={() => {
+                setLoadoutInitialTab('UNIQUE_SKILLS');
+                setCurrentTab('loadout');
+              }}
+              onOpenTitles={() => setShowTitlesModal(true)}
+            />
+          </>
         )}
 
         {currentTab === 'dungeon' && (
           <DungeonView
             hunter={hunter}
             onStartFloor={handleStartDungeonFloor}
+            onStartDailyMutation={handleStartDailyMutation}
+            onStartBossRush={() => handleStartBossRush(1)}
           />
         )}
 
@@ -1472,6 +1904,10 @@ export default function App() {
                   }
                 : null
             }
+            dailyMutation={activeDailyMutation}
+            bossRushStage={activeBossRushStage}
+            hrExam={activeHrExam}
+            hiddenEncounterType={activeHiddenEncounter}
             onRetreatDungeon={handleRetreatDungeon}
             onBattleEnd={handleBattleEnd}
             onUpdateHunter={handleUpdateHunter}
@@ -1564,6 +2000,24 @@ export default function App() {
             onSendFriendRequest={handleSendFriendRequest}
             onOpenAccount={() => setShowAccountModal(true)}
             onOpenRanking={() => setCurrentTab('ranking')}
+            rentedFriendName={hunter.rentedFriendName || null}
+            onRentFriend={friend => {
+              if (!friend) {
+                handleUpdateHunter({
+                  rentedFriendName: null,
+                  rentedFriendPower: 0,
+                  rentedFriendElement: null,
+                });
+                showToast('フレンドの助っ人を解除しました。');
+              } else {
+                handleUpdateHunter({
+                  rentedFriendName: friend.name,
+                  rentedFriendPower: friend.powerScore,
+                });
+                sound.playClick();
+                showToast(`【助っ人】${friend.name} を助っ人に編成しました！（戦闘時 ATK+8%＆奇数T追撃）`);
+              }
+            }}
           />
         )}
 
@@ -1582,6 +2036,12 @@ export default function App() {
           <CookingView
             hunter={hunter}
             onUpdateHunter={handleUpdateHunter}
+            onFightMonster={(monster) => {
+              setActiveQuest(null);
+              setActiveDungeonFloor(null);
+              setBattleMonster(monster);
+              setCurrentTab('battle');
+            }}
           />
         )}
 
@@ -1679,6 +2139,14 @@ export default function App() {
           }}
         />
       )}
+
+      <ChronicleModal
+        open={showChronicleModal}
+        onClose={() => setShowChronicleModal(false)}
+        hunter={hunter}
+        onUpdateHunter={handleUpdateHunter}
+        onStartHrExam={handleStartHrExam}
+      />
 
       {milestoneModalData && (
         <DungeonMilestoneModal

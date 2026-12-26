@@ -61,6 +61,8 @@ interface HeaderProps {
   onToggleMute: () => void;
   onOpenLoginBonus: () => void;
   onOpenTitles?: () => void;
+  onOpenChronicle?: () => void;
+  chronicleBadgeCount?: number;
   onOpenAccount: () => void;
   account: AccountInfo | null;
   saveStatus: 'IDLE' | 'SAVING' | 'SAVED' | 'ERROR';
@@ -80,6 +82,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleMute,
   onOpenLoginBonus,
   onOpenTitles,
+  onOpenChronicle,
+  chronicleBadgeCount = 0,
   onOpenAccount,
   account,
   saveStatus,
@@ -320,6 +324,26 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <span className="material-symbols-outlined text-base text-amber-400">military_tech</span>
                   <span>称号一覧・装備</span>
+                </button>
+              )}
+
+              {onOpenChronicle && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setMenuOpen(false);
+                    onOpenChronicle();
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-bold bg-[#17111d] hover:bg-[#23192c] text-amber-100 border border-[#c9a44c]/45 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-base text-[#e5c874]">workspace_premium</span>
+                  <span>実績・累計ログボ・昇格試験</span>
+                  {chronicleBadgeCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black leading-none">
+                      {chronicleBadgeCount}
+                    </span>
+                  )}
                 </button>
               )}
 

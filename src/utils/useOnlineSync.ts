@@ -7,13 +7,46 @@ import {
   RtPvpInvite,
   RtPvpLobbyPlayer,
   RtPvpRoomState,
+  WorldNewsItem,
   WorldRaidStatePayload,
 } from '../types/game';
 import { sendFirestoreChatMessage } from './firestoreChat';
 
+const CHAT_CACHE_KEY = 'dhc_chat_history_v2';
+
+function trimChatMessages(list: ChatMessage[]): ChatMessage[] {
+  const map = new Map<string, ChatMessage>();
+  for (const m of list) {
+    if (m && m.id && typeof m.text === 'string' && m.text.trim()) {
+      map.set(m.id, m);
+    }
+  }
+  const sorted = [...map.values()].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  const normal: ChatMessage[] = [];
+  const blessing: ChatMessage[] = [];
+  for (const m of sorted) {
+    if (m.room === 'BLESSING' || m.isBlessing) blessing.push(m);
+    else normal.push(m);
+  }
+  return [...normal.slice(-1000), ...blessing.slice(-250)].sort(
+    (a, b) => (a.timestamp || 0) - (b.timestamp || 0)
+  );
+}
+
+function loadCachedMessages(): ChatMessage[] {
+  try {
+    const raw = localStorage.getItem(CHAT_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? trimChatMessages(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function useOnlineSync() {
   const [onlineCount, setOnlineCount] = useState<number>(1);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => loadCachedMessages());
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [ranking, setRanking] = useState<LeaderboardEntry[]>([]);
   const [friendUpdateTick, setFriendUpdateTick] = useState<number>(0);
@@ -28,6 +61,7 @@ export function useOnlineSync() {
   } | null>(null);
   const [arenaLiveData, setArenaLiveData] = useState<any | null>(null);
   const [raidLiveData, setRaidLiveData] = useState<WorldRaidStatePayload | null>(null);
+  const [wsWorldNews, setWsWorldNews] = useState<WorldNewsItem[]>([]);
   const [connected, setConnected] = useState<boolean>(false);
 
   // Real-time PvP state (shared single WebSocket so onlineCount is never double-counted)
@@ -65,12 +99,10 @@ export function useOnlineSync() {
           if (data.type === 'INIT_STATE') {
             setOnlineCount(data.payload.onlineCount || 1);
             if (Array.isArray(data.payload.messages)) {
-              setMessages((prev) => {
-                if (prev.length === 0) return data.payload.messages.slice(-200);
-                const map = new Map<string, ChatMessage>();
-                for (const m of prev) if (m?.id) map.set(m.id, m);
-                for (const m of data.payload.messages) if (m?.id) map.set(m.id, m);
-                return [...map.values()].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).slice(-200);
+              setMessages(prev => {
+                const merged = trimChatMessages([...prev, ...data.payload.messages]);
+                try { localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(merged)); } catch {}
+                return merged;
               });
             }
             if (Array.isArray(data.payload.listings)) {
@@ -81,15 +113,21 @@ export function useOnlineSync() {
             }
           } else if (data.type === 'INIT_MESSAGES') {
             if (Array.isArray(data.payload.messages)) {
-              setMessages(data.payload.messages);
+              setMessages(prev => {
+                const merged = trimChatMessages([...prev, ...data.payload.messages]);
+                try { localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(merged)); } catch {}
+                return merged;
+              });
             }
           } else if (data.type === 'ONLINE_COUNT') {
             setOnlineCount(data.payload.onlineCount || 1);
           } else if (data.type === 'NEW_CHAT_MESSAGE') {
             const incoming: ChatMessage = data.payload;
-            setMessages((prev) => {
+            setMessages(prev => {
               if (prev.some(m => m.id === incoming.id)) return prev;
-              return [...prev, incoming].slice(-200);
+              const merged = trimChatMessages([...prev, incoming]);
+              try { localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(merged)); } catch {}
+              return merged;
             });
           } else if (data.type === 'MARKET_UPDATE') {
             if (Array.isArray(data.payload.listings)) {
@@ -112,6 +150,9 @@ export function useOnlineSync() {
             setArenaLiveData(data.payload || null);
           } else if (data.type === 'RAID_UPDATE') {
             setRaidLiveData(data.payload || null);
+          } else if (data.type === 'WORLD_NEWS' && data.payload?.item) {
+            const incoming = data.payload.item as WorldNewsItem;
+            setWsWorldNews(prev => [incoming, ...prev.filter(x => x.id !== incoming.id)].slice(0, 15));
           } else if (data.type === 'RTPVP_LOBBY_STATE') {
             if (Array.isArray(data.payload?.onlinePlayers)) {
               setRtLobby(data.payload.onlinePlayers);
@@ -194,12 +235,9 @@ export function useOnlineSync() {
   const mergeExternalMessages = useCallback((incomingList: ChatMessage[]) => {
     if (!Array.isArray(incomingList) || incomingList.length === 0) return;
     setMessages(prev => {
-      const map = new Map<string, ChatMessage>();
-      for (const m of prev) if (m?.id) map.set(m.id, m);
-      for (const m of incomingList) if (m?.id) map.set(m.id, m);
-      return [...map.values()]
-        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
-        .slice(-220);
+      const merged = trimChatMessages([...prev, ...incomingList]);
+      try { localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(merged)); } catch {}
+      return merged;
     });
   }, []);
 
@@ -220,10 +258,12 @@ export function useOnlineSync() {
       source: 'CHAT',
       room,
     };
-    // 0ms optimistic local append for instant chat feedback
+    // 0ms optimistic local append + persist immediately
     setMessages(prev => {
       if (prev.some(m => m.id === msgId)) return prev;
-      return [...prev, msg].slice(-220);
+      const merged = trimChatMessages([...prev, msg]);
+      try { localStorage.setItem(CHAT_CACHE_KEY, JSON.stringify(merged)); } catch {}
+      return merged;
     });
     // Dual-sync via WebSocket (always) and Firestore (when signed into Google)
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -255,6 +295,7 @@ export function useOnlineSync() {
     lastMailEvent,
     arenaLiveData,
     raidLiveData,
+    wsWorldNews,
     connected,
     sendChatMessage,
     rtLobby,

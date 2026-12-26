@@ -263,6 +263,12 @@ const SEEDS_EARTH: SkillSeed[] = [
   { name: '岩盤砕きの覇撃', element: 'FIRE', category: 'SLAYER', desc: '強固な装甲を粉砕する地殻変動の一撃。' },
   { name: '母なる星の加護', element: 'WATER', category: 'SUPPORT', desc: '全能力を均衡よく超神域へ押し上げる。' },
   { name: '地磁気の閃速', element: 'THUNDER', category: 'SPEED', desc: '惑星の磁力線を駆ける極速の反応神経。' },
+  { name: '大地再生・フォレストブレス', element: 'WATER', category: 'SUPPORT', desc: '【EARTH固有】毎ターン終了時に最大HPの15%を自動回復する。', specialEffect: 'REGEN_HP_15' },
+  { name: '剛岩闘気・テラクラッシュ', element: 'FIRE', category: 'OFFENSE', desc: '【EARTH固有】毎ターン攻撃力が15%ずつ累積上昇する。', specialEffect: 'STACK_ATK_15' },
+  { name: '玄土神壁・アースイージス', element: 'NONE', category: 'DEFENSE', desc: '【EARTH固有】毎ターン防御力が15%ずつ累積上昇する。', specialEffect: 'STACK_DEF_15' },
+  { name: '翠毒の大地・ガイアベノム', element: 'DARK', category: 'SLAYER', desc: '【EARTH固有】攻撃ヒット時に相手を確実に毒状態にする。', specialEffect: 'INFLICT_POISON_ON_HIT' },
+  { name: '泰山竜殺の印', element: 'DRAGON', category: 'SLAYER', desc: '【EARTH固有】ボスへの与ダメージが2倍（+100%）になる。', specialEffect: 'BOSS_DMG_100' },
+  { name: '地母神の浄化結界', element: 'HOLY', category: 'DEFENSE', desc: '【EARTH固有】全ての状態異常を完全に無効化する。', specialEffect: 'STATUS_IMMUNE' },
 ];
 
 const SEEDS_UNIVERSE: SkillSeed[] = [
@@ -272,6 +278,12 @@ const SEEDS_UNIVERSE: SkillSeed[] = [
   { name: '光年跳躍の速度', element: 'THUNDER', category: 'SPEED', desc: '光の壁を遥かに超える銀河級の俊敏。' },
   { name: '事象の地平線・盾', element: 'ICE', category: 'DEFENSE', desc: 'あらゆる衝撃を宇宙の彼方へ吸収する絶対防壁。' },
   { name: '星海幸運・ギャラクシー', element: 'HOLY', category: 'FORTUNE', desc: '宇宙中の秘宝と成長を引き寄せる奇跡。' },
+  { name: '星間再生・ネビュラライフ', element: 'WATER', category: 'SUPPORT', desc: '【UNI固有】毎ターン最大HPの15%を自動回復する。', specialEffect: 'REGEN_HP_15' },
+  { name: '銀河闘気・スターバースト', element: 'FIRE', category: 'OFFENSE', desc: '【UNI固有】毎ターン攻撃力が15%ずつ累積上昇する。', specialEffect: 'STACK_ATK_15' },
+  { name: '暗黒星壁・イベントホライゾン', element: 'DARK', category: 'DEFENSE', desc: '【UNI固有】毎ターン防御力が15%ずつ累積上昇する。', specialEffect: 'STACK_DEF_15' },
+  { name: '彗星会心・コメットアーク', element: 'THUNDER', category: 'OFFENSE', desc: '【UNI固有】会心の一撃の発生確率が大幅に上昇する。', specialEffect: 'CRIT_BOOST' },
+  { name: '星海竜殺・コズモスバスター', element: 'DRAGON', category: 'SLAYER', desc: '【UNI固有】ボスに対するダメージを2倍（+100%）にする。', specialEffect: 'BOSS_DMG_100' },
+  { name: '銀河強運・アストラルラック', element: 'HOLY', category: 'FORTUNE', desc: '【UNI固有】ガチャのSSR以上排出確率が5倍になる。', specialEffect: 'GACHA_RATE_5X' },
 ];
 
 const SEEDS_ULTIMATE: SkillSeed[] = [
@@ -281,6 +293,12 @@ const SEEDS_ULTIMATE: SkillSeed[] = [
   { name: '次元超越の疾電', element: 'THUNDER', category: 'SPEED', desc: '時間の概念を置き去りにする究極神速。' },
   { name: '終極災禍・カタストロフ', element: 'DARK', category: 'SLAYER', desc: 'いかなる神獣・古龍も瞬時に屠る究極異能。' },
   { name: '運命統治・アルティマ', element: 'HOLY', category: 'FORTUNE', desc: '運命の確率そのものを従える究極の強運。' },
+  { name: '究極闘気・アルティマロア', element: 'FIRE', category: 'OFFENSE', desc: '【ULT固有】毎ターン攻撃力が15%ずつ累積上昇する。', specialEffect: 'STACK_ATK_15' },
+  { name: '究極再生・ゼニスライフ', element: 'HOLY', category: 'SUPPORT', desc: '【ULT固有】毎ターン最大HPの15%を自動回復する。', specialEffect: 'REGEN_HP_15' },
+  { name: '究極神域・クリアシールド', element: 'ICE', category: 'DEFENSE', desc: '【ULT固有】あらゆる状態異常を完全に無効化する。', specialEffect: 'STATUS_IMMUNE' },
+  { name: '究極竜滅・オメガブレイカー', element: 'DRAGON', category: 'SLAYER', desc: '【ULT固有】ボスに対するダメージを2倍（+100%）にする。', specialEffect: 'BOSS_DMG_100' },
+  { name: '究極閃光・クリティカルゼロ', element: 'THUNDER', category: 'OFFENSE', desc: '【ULT固有】会心率を大幅に上昇させる究極閃撃。', specialEffect: 'CRIT_BOOST' },
+  { name: '究極強運・ミリオンゼニス', element: 'HOLY', category: 'FORTUNE', desc: '【ULT固有】ガチャのSSR以上排出確率が5倍になる。', specialEffect: 'GACHA_RATE_5X' },
 ];
 
 const TIER_CONFIG: Array<{ rarity: Rarity; seeds: SkillSeed[]; mult: number; statScale: number; crit: number; drop: number; exp: number }> = [
