@@ -91,7 +91,7 @@ export function generate300Armors(): Armor[] {
   ];
 
   const STYLES = ['メイル', 'プレート', 'ローブ', 'グリーブ', 'クローク', 'マント', 'アーマー', 'キュイラス'];
-  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
+  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'ETR', 'GXR', 'EX', 'INFINITY'];
   const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
 
   const ARMOR_FORGE_POOL: Record<Rarity, { cost: number; mats: string[]; counts: [number, number] }> = {
@@ -108,7 +108,11 @@ export function generate300Armors(): Armor[] {
     EARTH: { cost: 160000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '蝕日の灰鱗'], counts: [6, 9] },
     UNIVERSE: { cost: 205000, mats: ['蝕日の灰鱗', '無限の嵐晶', 'クロノブレイクの欠片'], counts: [7, 10] },
     ULTIMATE: { cost: 265000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '創滅の竜血'], counts: [7, 11] },
+    ETR: { cost: 295000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血'], counts: [7, 11] },
+    GXR: { cost: 318000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '星海の結晶'], counts: [8, 12] },
+    EX: { cost: 332000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血', 'アルティマヒドラの鱗'], counts: [8, 12] },
     INFINITY: { cost: 340000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [8, 12] },
+    'INF+': { cost: 520000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'オメガクロニクルの聖核'], counts: [10, 14] },
     SUSHI: { cost: 220000, mats: ['深海の蒼核', '清流の真珠', '無限の嵐晶', '王冠スライムの結晶'], counts: [4, 6] },
   };
 
@@ -130,7 +134,11 @@ export function generate300Armors(): Armor[] {
     const isCraftable = num <= 240;
 
     const tierBonus =
+      rarity === 'INF+' ? 3400 :
       rarity === 'INFINITY' ? 1950 :
+      rarity === 'EX' ? 1780 :
+      rarity === 'GXR' ? 1620 :
+      rarity === 'ETR' ? 1480 :
       rarity === 'ULTIMATE' ? 1320 :
       rarity === 'UNIVERSE' ? 980 :
       rarity === 'EARTH' ? 720 :
@@ -288,4 +296,61 @@ function ensure100HighTierArmors(base: Armor[]): Armor[] {
   return out;
 }
 
-export const ARMORS_DATABASE: Armor[] = ensure100HighTierArmors(generate300Armors());
+const NEW_RARITY_ARMORS: Armor[] = [
+  {
+    id: 'a_new_infplus_1',
+    name: '無限超越・オメガイージス+',
+    rarity: 'INF+',
+    level: 1,
+    maxLevel: ARMOR_MAX_LEVEL,
+    limitBreak: 0,
+    def: 4600,
+    spd: 220,
+    resistances: { FIRE: 60, WATER: 60, THUNDER: 60, ICE: 60, DRAGON: 65, HOLY: 65, DARK: 65 },
+    setSkill: '無限超越加護（初撃ATK×2・10T異常無効）',
+    cost: 0,
+    requiredMaterials: [],
+    description: '【INF+】最初のターンにATK2倍・相手の異常状態付与を10ターン無効化する神話級の防具。',
+    isCraftable: false,
+    isGachaExclusive: false,
+  },
+  ...Array.from({ length: 18 }, (_, i) => {
+    const rarities: Rarity[] = ['ETR', 'GXR', 'EX'];
+    const rarity = rarities[Math.floor(i / 6)];
+    const styles = ['メイル', 'プレート', 'ローブ', 'グリーブ', 'クローク', 'キュイラス'];
+    const elems: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
+    const namesByTier: Record<string, string[]> = {
+      ETR: ['永遠不滅の', '時空聖域の', '永劫覇者の', '恒久神威の', '無限回廊の', '不変星界の'],
+      GXR: ['銀河光壁の', '星雲守護の', '超新星防の', '天の川龍の', '星団結界の', '宇宙創世の'],
+      EX: ['極外神盾の', '次元超越EXの', '限界突破EXの', '神域絶対EXの', '創滅守護EXの', '覇道天殻EXの'],
+    };
+    const baseDef = rarity === 'EX' ? 2850 : rarity === 'GXR' ? 2450 : 2100;
+    const baseSpd = rarity === 'EX' ? 165 : rarity === 'GXR' ? 145 : 125;
+    const isCraftable = i % 2 === 0;
+    const style = styles[i % 6];
+    const e1 = elems[i % elems.length];
+    const e2 = elems[(i + 3) % elems.length];
+    return {
+      id: `a_new_${rarity.toLowerCase()}_${(i % 6) + 1}`,
+      name: `${namesByTier[rarity][i % 6]}${style}`,
+      rarity,
+      level: 1,
+      maxLevel: ARMOR_MAX_LEVEL,
+      limitBreak: 0,
+      def: baseDef + (i % 6) * 110,
+      spd: baseSpd + (i % 6) * 6,
+      resistances: { [e1]: 48 + (i % 10), [e2]: 38 + (i % 10) },
+      setSkill: `${rarity}加護 Lv${(i % 5) + 1}（全属性耐性大幅強化）`,
+      cost: isCraftable ? (rarity === 'EX' ? 335000 : rarity === 'GXR' ? 305000 : 275000) : 0,
+      requiredMaterials: isCraftable
+        ? [{ name: '無限の嵐晶', count: rarity === 'EX' ? 8 : 6 }, { name: '創滅の竜血', count: rarity === 'EX' ? 5 : 4 }]
+        : [],
+      description: `【${rarity}】${rarity === 'EX' ? 'INF直下のエクストラレア' : rarity === 'GXR' ? '銀河の加護を宿すギャラクシーレア' : '永遠の護りを宿すエターナルレア'}の${style}。`,
+      isCraftable,
+      isGachaExclusive: !isCraftable,
+    } as Armor;
+  }),
+];
+
+export const ARMORS_DATABASE: Armor[] = [...ensure100HighTierArmors(generate300Armors()), ...NEW_RARITY_ARMORS];
+

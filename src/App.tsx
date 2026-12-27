@@ -7,7 +7,7 @@ import { LoadoutView, LoadoutTab } from './components/LoadoutView';
 import { PartyView } from './components/PartyView';
 import { MaterialsView } from './components/MaterialsView';
 import { ShopView } from './components/ShopView';
-import { ForgeView } from './components/ForgeView';
+import { ForgeView, ForgeBattleOrigin, ForgeDetailItem } from './components/ForgeView';
 import { GachaView } from './components/GachaView';
 import { MarketView } from './components/MarketView';
 import { JobsView } from './components/JobsView';
@@ -18,10 +18,15 @@ import { ChatView } from './components/ChatView';
 import { PvpView } from './components/PvpView';
 import { GuildView } from './components/GuildView';
 import { FloatingMiniChat } from './components/FloatingMiniChat';
-import { CookingView } from './components/CookingView';
+import { CookingView, CookingBattleOrigin } from './components/CookingView';
 import { CasinoView } from './components/CasinoView';
 import { MailView } from './components/MailView';
 import { RaidView } from './components/RaidView';
+import { JewelMasteryDismantleView } from './components/JewelMasteryDismantlePanel';
+import { ExpeditionView } from './components/ExpeditionView';
+import { FishingView } from './components/FishingView';
+import { BattlePassView } from './components/BattlePassView';
+import { addWeeklyPassProgress, getWeaponMasteryKey } from './data/newFeaturesData';
 import { DungeonMilestoneModal } from './components/DungeonMilestoneModal';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
@@ -45,6 +50,7 @@ import {
   MONSTERS_DATABASE,
   QUESTS_DATABASE,
   WEAPONS_DATABASE,
+  INF_PLUS_DUNGEON_500_WEAPON_ID,
   INITIAL_STARTER_WEAPON,
   INITIAL_STARTER_ARMOR,
   INITIAL_INVENTORY,
@@ -225,6 +231,12 @@ export default function App() {
   const [activeDungeonFloor, setActiveDungeonFloor] = useState<number | null>(null);
   const [activeDungeonMode, setActiveDungeonMode] = useState<DungeonMode>('NORMAL');
   const [battleKey, setBattleKey] = useState<number>(0);
+  const [battleReturnOrigin, setBattleReturnOrigin] = useState<ForgeBattleOrigin | CookingBattleOrigin | null>(null);
+  const [forgeRestoreState, setForgeRestoreState] = useState<{
+    tab: 'WEAPONS' | 'ARMOR' | 'ACCESSORIES';
+    detail: ForgeDetailItem | null;
+  } | null>(null);
+  const [cookingRestoreRecipeId, setCookingRestoreRecipeId] = useState<string | null>(null);
   const [dungeonRunState, setDungeonRunState] = useState<{
     mode: DungeonMode;
     startFloor: number;
@@ -899,12 +911,13 @@ export default function App() {
     };
     setActiveQuest(quest);
     setActiveDungeonFloor(null);
+    setBattleReturnOrigin(null);
     setBattleMonster(freshMonster);
     setCurrentTab('battle');
     showToast(`クエスト出発: ${quest.title}！`);
   };
 
-  const handleFightMonster = (monster: Monster) => {
+  const handleFightMonster = (monster: Monster, origin?: ForgeBattleOrigin | CookingBattleOrigin) => {
     sound.playFanfare();
     const freshMonster: Monster = {
       ...monster,
@@ -914,6 +927,11 @@ export default function App() {
     setActiveQuest(null);
     setActiveDungeonFloor(null);
     setDungeonRunState(null);
+    setActiveDailyMutation(null);
+    setActiveBossRushStage(null);
+    setActiveHrExam(null);
+    setActiveHiddenEncounter(null);
+    setBattleReturnOrigin(origin || null);
     setBattleKey(k => k + 1);
     setBattleMonster(freshMonster);
     setCurrentTab('battle');
@@ -938,6 +956,7 @@ export default function App() {
     setActiveBossRushStage(null);
     setActiveHrExam(null);
     setActiveHiddenEncounter(hiddenRoll);
+    setBattleReturnOrigin(null);
     setActiveDungeonFloor(startFloor);
     setActiveDungeonMode(mode);
     setDungeonRunState({
@@ -1109,7 +1128,8 @@ export default function App() {
   const handleBattleEnd = (
     result: 'VICTORY' | 'DEFEAT' | 'SCOUTED',
     carvedMaterials: Array<{ name: string; count: number }>,
-    newMonster?: Monster
+    newMonster?: Monster,
+    rematch?: boolean
   ) => {
     const completedFloor = activeDungeonFloor;
     const completedMode = activeDungeonMode;
@@ -1250,7 +1270,7 @@ export default function App() {
 
       const updatedOwnedWeapons = [...hunter.ownedWeapons];
       let unlockedExclusiveName: string | null = null;
-      if (completedFloor === DUNGEON_MAX_FLOOR && completedMode !== 'DANGER') {
+      if (completedFloor === DUNGEON_MAX_FLOOR && completedMode !== 'DANGER' && completedMode !== 'INFINITE') {
         const rewardName = completedMode === 'URA' ? '6ちゃんソード' : '魔の双剣・テンペスト';
         const template = WEAPONS_DATABASE.find(w => w.name === rewardName);
         if (template) {
@@ -1260,6 +1280,17 @@ export default function App() {
           };
           updatedOwnedWeapons.push(uniqueReward);
           unlockedExclusiveName = rewardName;
+        }
+      }
+      if (completedMode === 'INFINITE' && completedFloor === 500) {
+        const infPlusTemplate = WEAPONS_DATABASE.find(w => w.id === INF_PLUS_DUNGEON_500_WEAPON_ID);
+        if (infPlusTemplate) {
+          const uniqueInfPlus: Weapon = {
+            ...infPlusTemplate,
+            id: `${infPlusTemplate.id}_500f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          };
+          updatedOwnedWeapons.push(uniqueInfPlus);
+          unlockedExclusiveName = infPlusTemplate.name;
         }
       }
 
@@ -1348,15 +1379,23 @@ export default function App() {
         showToast('危険100F完全制覇！超強化オメガクロニクルを撃破し秘宝「竜鬼神のオーラ(固有スキル別枠・毎T攻撃+15%)」を開放！');
       } else if (unlockedExclusiveName) {
         sound.playFanfare();
+        const isInfPlus500 = completedMode === 'INFINITE' && completedFloor === 500;
         void handleBlessingPull({
           itemType: 'WEAPON',
           name: unlockedExclusiveName,
-          rarity: 'INFINITY',
-          sourceLabel: completedMode === 'URA' ? '裏ダンジョン100F制覇' : 'ダンジョン100F制覇',
+          rarity: isInfPlus500 ? 'INF+' : 'INFINITY',
+          sourceLabel: isInfPlus500 ? '無限ダンジョン500F制覇' : completedMode === 'URA' ? '裏ダンジョン100F制覇' : 'ダンジョン100F制覇',
         });
-        void reportWorldNews('DUNGEON', `${hunter.name} が${completedMode === 'URA' ? '裏' : '表'}100Fを制覇し「${unlockedExclusiveName}」を獲得！`);
+        void reportWorldNews(
+          'DUNGEON',
+          isInfPlus500
+            ? `歴史的偉業！${hunter.name} が無限ダンジョン ∞500F を制覇し特殊レアINF+「${unlockedExclusiveName}」を獲得！`
+            : `${hunter.name} が${completedMode === 'URA' ? '裏' : '表'}100Fを制覇し「${unlockedExclusiveName}」を獲得！`
+        );
         showToast(
-          completedMode === 'URA'
+          isInfPlus500
+            ? `∞500F制覇！特殊レア「INF+」武器『${unlockedExclusiveName}』を獲得！（初撃ATK×2・10T異常無効）`
+            : completedMode === 'URA'
             ? `裏100F完全制覇！限定武器「${unlockedExclusiveName} (ATK 8,800)」を入手！`
             : `100F完全制覇！限定武器「${unlockedExclusiveName}」を入手！`
         );
@@ -1426,6 +1465,23 @@ export default function App() {
         const prevOwnedUnique = Array.isArray(prev.ownedUniqueSkills) ? prev.ownedUniqueSkills : [];
         const auraSet = new Set(prev.unlockedAuraIds || []);
         if (grantedDangerAura) auraSet.add('DRAGON_ONI');
+        const nextMastery = { ...(prev.weaponMastery || {}) };
+        if (prev.equippedWeapon) {
+          const mk = getWeaponMasteryKey(prev.equippedWeapon);
+          nextMastery[mk] = (nextMastery[mk] || 0) + 1;
+        }
+        if (prev.subWeapon) {
+          const sk = getWeaponMasteryKey(prev.subWeapon);
+          nextMastery[sk] = (nextMastery[sk] || 0) + 1;
+        }
+        let nextPass = addWeeklyPassProgress(prev.weeklyPass, 'kills', 1);
+        const isHighRarityBoss = ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rarity);
+        if ((completedFloor && completedFloor % 10 === 0) || isHighRarityBoss) {
+          nextPass = addWeeklyPassProgress(nextPass, 'bossKills', 1);
+        }
+        if (completedFloor) {
+          nextPass = addWeeklyPassProgress(nextPass, 'dungeonFloors', 1);
+        }
         return {
           ...prev,
           hp: recoverHp,
@@ -1456,8 +1512,24 @@ export default function App() {
           totalKills: Math.max(prev.totalKills || 0, prev.clearedQuestIds.length) + 1,
           totalBattles: (Number(prev.totalBattles) || 0) + 1,
           defeatedMonsterIds: Array.from(nextDefeated),
+          weaponMastery: nextMastery,
+          weeklyPass: nextPass,
         };
       });
+
+      if (rematch && !completedFloor && !completedMutation && completedRushStage === null && !completedExam && battleMonster) {
+        const freshRematch: Monster = {
+          ...battleMonster,
+          hp: battleMonster.maxHp,
+          parts: battleMonster.parts ? battleMonster.parts.map(p => ({ ...p, hp: p.maxHp, broken: false })) : [],
+        };
+        sound.playFanfare();
+        setBattleKey(k => k + 1);
+        setBattleMonster(freshRematch);
+        setCurrentTab('battle');
+        showToast(`再戦開始: ${battleMonster.name} に再び挑む！`);
+        return;
+      }
 
       if (isContinuingRun && currentRun && completedFloor) {
         const nextFloor = completedFloor + 1;
@@ -1491,7 +1563,7 @@ export default function App() {
         showToast(`ボスラッシュは第${completedRushStage}戦で敗退…（自己ベスト: ${Math.max(hunter.bossRushBest || 0, completedRushStage - 1)}連勝）`);
       } else if (failedInfinite) {
         showToast(`無限ダンジョン ∞${completedFloor}F で敗北……最初から（1F）やり直しになります！`);
-      } else {
+      } else if (!rematch) {
         showToast('力尽きてしまった……キャンプで態勢を整えました。');
       }
       setHunter(prev => ({
@@ -1502,8 +1574,22 @@ export default function App() {
         infiniteDungeonFloorReached: failedInfinite ? 1 : prev.infiniteDungeonFloorReached,
         totalBattles: (Number(prev.totalBattles) || 0) + 1,
       }));
+      if (rematch && !completedFloor && !completedMutation && completedRushStage === null && !completedExam && battleMonster) {
+        const freshRematch: Monster = {
+          ...battleMonster,
+          hp: battleMonster.maxHp,
+          parts: battleMonster.parts ? battleMonster.parts.map(p => ({ ...p, hp: p.maxHp, broken: false })) : [],
+        };
+        sound.playFanfare();
+        setBattleKey(k => k + 1);
+        setBattleMonster(freshRematch);
+        setCurrentTab('battle');
+        showToast(`再戦開始: 体勢を立て直して ${battleMonster.name} に挑む！`);
+        return;
+      }
     }
 
+    const originToRestore = battleReturnOrigin;
     setBattleMonster(null);
     setActiveQuest(null);
     setActiveDungeonFloor(null);
@@ -1512,7 +1598,17 @@ export default function App() {
     setActiveBossRushStage(null);
     setActiveHrExam(null);
     setActiveHiddenEncounter(null);
-    setCurrentTab(completedFloor || completedMutation || completedRushStage !== null ? 'dungeon' : 'hub');
+    setBattleReturnOrigin(null);
+
+    if (originToRestore?.from === 'FORGE' && !completedFloor && !completedMutation && completedRushStage === null) {
+      setForgeRestoreState({ tab: originToRestore.forgeTab, detail: originToRestore.forgeDetail });
+      setCurrentTab('forge');
+    } else if (originToRestore?.from === 'COOKING' && !completedFloor && !completedMutation && completedRushStage === null) {
+      setCookingRestoreRecipeId(originToRestore.cookingRecipeId);
+      setCurrentTab('cooking');
+    } else {
+      setCurrentTab(completedFloor || completedMutation || completedRushStage !== null ? 'dungeon' : 'hub');
+    }
   };
 
   const handleObtainWeapon = (weapon: Weapon) => {
@@ -1909,6 +2005,18 @@ export default function App() {
             hrExam={activeHrExam}
             hiddenEncounterType={activeHiddenEncounter}
             onRetreatDungeon={handleRetreatDungeon}
+            returnLabel={
+              battleReturnOrigin?.from === 'FORGE'
+                ? '詳細・素材狩り（工房）へ戻る'
+                : battleReturnOrigin?.from === 'COOKING'
+                ? '詳細・素材狩り（料理）へ戻る'
+                : undefined
+            }
+            onRematch={
+              !activeDungeonFloor && !activeDailyMutation && activeBossRushStage === null && !activeHrExam
+                ? (res, loot, scout) => handleBattleEnd(res, loot, scout, true)
+                : undefined
+            }
             onBattleEnd={handleBattleEnd}
             onUpdateHunter={handleUpdateHunter}
           />
@@ -1952,6 +2060,37 @@ export default function App() {
             onUpdateHunter={handleUpdateHunter}
             onBlessingPull={handleBlessingPull}
             onFightMonster={handleFightMonster}
+            initialTab={forgeRestoreState?.tab}
+            initialDetailTarget={forgeRestoreState?.detail || null}
+            onConsumeInitialState={() => setForgeRestoreState(null)}
+          />
+        )}
+
+        {currentTab === 'workshop_extra' && (
+          <JewelMasteryDismantleView
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
+          />
+        )}
+
+        {currentTab === 'expedition' && (
+          <ExpeditionView
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
+          />
+        )}
+
+        {currentTab === 'fishing' && (
+          <FishingView
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
+          />
+        )}
+
+        {currentTab === 'pass' && (
+          <BattlePassView
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
           />
         )}
 
@@ -2036,12 +2175,9 @@ export default function App() {
           <CookingView
             hunter={hunter}
             onUpdateHunter={handleUpdateHunter}
-            onFightMonster={(monster) => {
-              setActiveQuest(null);
-              setActiveDungeonFloor(null);
-              setBattleMonster(monster);
-              setCurrentTab('battle');
-            }}
+            onFightMonster={handleFightMonster}
+            initialDetailRecipeId={cookingRestoreRecipeId}
+            onConsumeInitialState={() => setCookingRestoreRecipeId(null)}
           />
         )}
 
@@ -2051,7 +2187,11 @@ export default function App() {
             arenaLiveData={arenaLiveData}
             onUpdateHunter={handleUpdateHunter}
             onRecordWin={() => {
-              setHunter(prev => ({ ...prev, casinoWins: (prev.casinoWins || 0) + 1 }));
+              setHunter(prev => ({
+                ...prev,
+                casinoWins: (prev.casinoWins || 0) + 1,
+                weeklyPass: addWeeklyPassProgress(prev.weeklyPass, 'casinoWins', 1),
+              }));
             }}
             onCasinoBlessing={handleCasinoBlessing}
           />

@@ -161,7 +161,94 @@ const SEEDS: AccessorySeed[] = [
   { name: '無窮天破・オメガクリティカル', rarity: 'INFINITY', element: 'FIRE', iconSymbol: 'flare', cost: 5200000, mats: [{ name: '無限の嵐晶', count: 3 }, { name: '蝕日の灰鱗', count: 2 }], effects: { atkPct: 120, critRate: 50, critDamage: 140, bossDmgPct: 100 }, description: '【INF】攻撃+120%・会心率+50%・倍率+140%・ボス特攻+100%。' },
 ];
 
-export const ACCESSORIES_DATABASE: Accessory[] = SEEDS.map((s, idx) => ({
+// Additional 100 expansion accessories (acc_ext_001 ~ acc_ext_100) including ETR, GXR, EX, INF+
+const EXP_ACC_ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK', 'NONE'];
+const EXP_ACC_PREFIXES = [
+  '蒼炎', '氷晶', '雷鳴', '聖光', '漆黒', '星海', '蒼穹', '大地', '銀河', '永遠',
+  '虚空', '天界', '深淵', '極光', '龍脈', '創世', '超新星', '時空', '幻想', '絶極',
+  '神域', '無限', '終焉', '輪廻', '覇王',
+];
+const EXP_ACC_FORMS = ['の指輪', 'の首飾り', 'の護符', 'の紋章'];
+const EXP_ACC_ICONS = ['diamond', 'shield', 'auto_awesome', 'military_tech', 'stars', 'bolt', 'all_inclusive', 'verified_user'];
+const EXP_ACC_RARITIES: Rarity[] = [
+  'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE',
+  'ETR', 'GXR', 'EX', 'INFINITY', 'INF+',
+];
+const EXP_ACC_MATS: Record<string, string> = {
+  low: '火竜の鱗',
+  mid: '古龍の血',
+  high: '創世の結晶',
+  top: '星海の結晶',
+  inf: '無限の嵐晶',
+};
+
+const EXPANSION_ACCESSORIES_100: AccessorySeed[] = Array.from({ length: 100 }, (_, i) => {
+  const prefix = EXP_ACC_PREFIXES[i % EXP_ACC_PREFIXES.length];
+  const form = EXP_ACC_FORMS[Math.floor(i / EXP_ACC_PREFIXES.length) % EXP_ACC_FORMS.length];
+  const rarityIdx = Math.min(EXP_ACC_RARITIES.length - 1, Math.floor((i / 100) * EXP_ACC_RARITIES.length));
+  const rarity = EXP_ACC_RARITIES[rarityIdx];
+  const element = EXP_ACC_ELEMENTS[i % EXP_ACC_ELEMENTS.length];
+  const iconSymbol = EXP_ACC_ICONS[i % EXP_ACC_ICONS.length];
+  const tier = rarityIdx + 4; // 4..18
+  const isInfPlus = rarity === 'INF+';
+  const matName =
+    tier >= 16 ? EXP_ACC_MATS.inf :
+    tier >= 13 ? EXP_ACC_MATS.top :
+    tier >= 10 ? EXP_ACC_MATS.high :
+    tier >= 7 ? EXP_ACC_MATS.mid : EXP_ACC_MATS.low;
+  const secondaryMat = tier >= 14 ? '蝕日の灰鱗' : tier >= 11 ? 'アルティマヒドラの鱗' : '星海の結晶';
+
+  const archetype = i % 5;
+  const effects: AccessoryEffect = {};
+  const descParts: string[] = [];
+  if (archetype === 0) {
+    effects.atkPct = Math.round(tier * 7.5);
+    effects.critRate = Math.min(60, Math.round(tier * 2.5));
+    effects.critDamage = Math.round(tier * 8.5);
+    descParts.push(`攻撃+${effects.atkPct}%`, `会心率+${effects.critRate}%`, `会心倍率+${effects.critDamage}%`);
+  } else if (archetype === 1) {
+    effects.defPct = Math.round(tier * 7.5);
+    effects.hpPct = Math.round(tier * 6.5);
+    effects.damageCut = Math.min(65, Math.round(tier * 3.2));
+    if (tier >= 11) effects.statusImmune = true;
+    descParts.push(`防御+${effects.defPct}%`, `HP+${effects.hpPct}%`, `被ダメ軽減+${effects.damageCut}%`);
+  } else if (archetype === 2) {
+    effects.spdPct = Math.round(tier * 6.8);
+    effects.evasion = Math.min(50, Math.round(tier * 2.4));
+    effects.atkPct = Math.round(tier * 4.5);
+    descParts.push(`素早さ+${effects.spdPct}%`, `回避+${effects.evasion}%`, `攻撃+${effects.atkPct}%`);
+  } else if (archetype === 3) {
+    effects.mpPct = Math.round(tier * 7.0);
+    effects.regenMp = Math.round(tier * 7);
+    effects.regenHpPct = Math.min(30, Math.round(tier * 1.4));
+    descParts.push(`MP+${effects.mpPct}%`, `毎T MP+${effects.regenMp}`, `毎T HP+${effects.regenHpPct}%`);
+  } else {
+    effects.bossDmgPct = Math.round(tier * 9.0);
+    effects.dropLuck = Math.round(tier * 20);
+    effects.statusInflict = Math.min(110, Math.round(tier * 5.2));
+    descParts.push(`ボス特攻+${effects.bossDmgPct}%`, `運+${effects.dropLuck}%`, `異常付与+${effects.statusInflict}%`);
+  }
+  if (isInfPlus) {
+    effects.statusImmune = true;
+    effects.atkPct = Math.max(effects.atkPct || 0, 125);
+    descParts.unshift('【INF+】全デバフ無効');
+  }
+
+  return {
+    name: `${prefix}${form}・第${['I', 'II', 'III', 'IV'][Math.floor(i / 25)]}式`,
+    rarity,
+    element,
+    iconSymbol,
+    cost: Math.round(Math.pow(tier, 3.6) * 200),
+    mats: tier >= 11
+      ? [{ name: matName, count: 2 + (i % 2) }, { name: secondaryMat, count: 1 + (i % 2) }]
+      : [{ name: matName, count: 3 + (i % 3) }],
+    effects,
+    description: descParts.join('・') + '。',
+  };
+});
+
+export const ACCESSORIES_DATABASE: Accessory[] = [...SEEDS, ...EXPANSION_ACCESSORIES_100].map((s, idx) => ({
   id: `acc_${String(idx + 1).padStart(3, '0')}`,
   name: s.name,
   rarity: s.rarity,

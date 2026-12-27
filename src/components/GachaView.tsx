@@ -52,9 +52,9 @@ interface GachaResultItem {
   itemData: Weapon | Armor | Skill;
 }
 
-const JACKPOT_RARITIES: Rarity[] = ['INFINITY', 'ULTIMATE', 'UNIVERSE', 'EARTH', 'GOD+', 'GOD', 'SEC', 'LR'];
+const JACKPOT_RARITIES: Rarity[] = ['INFINITY', 'EX', 'GXR', 'ETR', 'ULTIMATE', 'UNIVERSE', 'EARTH', 'GOD+', 'GOD', 'SEC', 'LR'];
 const isSushiWeapon = (w: Weapon) => w.id === 'w_sushi_sword' || w.isNewYearExclusive || w.name === '寿司ソード';
-const isNormalGachaWeapon = (w: Weapon) => !w.isDungeonExclusive && !isSushiWeapon(w);
+const isNormalGachaWeapon = (w: Weapon) => !w.isDungeonExclusive && !isSushiWeapon(w) && w.rarity !== 'INF+';
 
 export const GachaView: React.FC<GachaViewProps> = ({
   hunter,
@@ -87,7 +87,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   // Featured jackpot preview list for current banner
   const jackpotPreview = useMemo<GachaResultItem[]>(() => {
     const rankOrder: Record<Rarity, number> = {
-      SUSHI: -1, INFINITY: 0, ULTIMATE: 1, UNIVERSE: 2, EARTH: 3, 'GOD+': 4, GOD: 5, SEC: 6, LR: 7, UR: 8, SSR: 9, SR: 10, R: 11, UC: 12, N: 13,
+      SUSHI: -2, 'INF+': -1, INFINITY: 0, EX: 1, GXR: 2, ETR: 3, ULTIMATE: 4, UNIVERSE: 5, EARTH: 6, 'GOD+': 7, GOD: 8, SEC: 9, LR: 10, UR: 11, SSR: 12, SR: 13, R: 14, UC: 15, N: 16,
     };
 
     if (activeBanner === 'NEW_YEAR') {
@@ -96,17 +96,17 @@ export const GachaView: React.FC<GachaViewProps> = ({
         list.push({ id: sushiSwordDef.id, name: sushiSwordDef.name, type: 'WEAPON', rarity: 'SUSHI', itemData: sushiSwordDef });
       }
       const topWeapons = WEAPONS_DATABASE
-        .filter(w => isNormalGachaWeapon(w) && ['INFINITY', 'ULTIMATE', 'UNIVERSE', 'EARTH', 'GOD+'].includes(w.rarity))
+        .filter(w => isNormalGachaWeapon(w) && ['INFINITY', 'EX', 'GXR', 'ETR', 'ULTIMATE', 'UNIVERSE', 'EARTH', 'GOD+'].includes(w.rarity))
         .sort((a, b) => rankOrder[a.rarity] - rankOrder[b.rarity] || b.atk - a.atk)
         .slice(0, 4)
         .map(w => ({ id: w.id, name: w.name, type: 'WEAPON' as const, rarity: w.rarity, itemData: w }));
       const topArmors = ARMORS_DATABASE
-        .filter(a => ['INFINITY', 'ULTIMATE', 'UNIVERSE', 'GOD+'].includes(a.rarity))
+        .filter(a => ['INFINITY', 'EX', 'GXR', 'ETR', 'ULTIMATE', 'UNIVERSE', 'GOD+'].includes(a.rarity))
         .sort((a, b) => rankOrder[a.rarity] - rankOrder[b.rarity] || b.def - a.def)
         .slice(0, 2)
         .map(a => ({ id: a.id, name: a.name, type: 'ARMOR' as const, rarity: a.rarity, itemData: a }));
       const topSkill = ALL_SKILLS
-        .filter(s => ['INFINITY', 'ULTIMATE', 'GOD+'].includes(s.rarity))
+        .filter(s => ['INFINITY', 'EX', 'GXR', 'ETR', 'ULTIMATE', 'GOD+'].includes(s.rarity))
         .sort((a, b) => rankOrder[a.rarity] - rankOrder[b.rarity] || b.power - a.power)
         .slice(0, 1)
         .map(s => ({ id: s.id, name: s.name, type: 'SKILL' as const, rarity: s.rarity, itemData: s }));
@@ -141,16 +141,19 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
   const rollRarity = (guaranteedSrOrHigher = false): Rarity => {
     const roll = Math.random() * 100;
-    if (roll < 0.03 * gachaMult) return 'INFINITY';
-    if (roll < 0.06 * gachaMult) return 'ULTIMATE';
-    if (roll < 0.1 * gachaMult) return 'UNIVERSE';
-    if (roll < 0.16 * gachaMult) return 'EARTH';
-    if (roll < 0.25 * gachaMult) return 'GOD+';
-    if (roll < 0.45 * gachaMult) return 'GOD';
-    if (roll < 1.0 * gachaMult) return 'SEC';
-    if (roll < 2.5 * gachaMult) return 'LR';
-    if (roll < 6.0 * gachaMult) return 'UR';
-    if (roll < 14.0 * gachaMult) return 'SSR';
+    if (roll < 0.025 * gachaMult) return 'INFINITY';
+    if (roll < 0.045 * gachaMult) return 'EX';
+    if (roll < 0.07 * gachaMult) return 'GXR';
+    if (roll < 0.1 * gachaMult) return 'ETR';
+    if (roll < 0.14 * gachaMult) return 'ULTIMATE';
+    if (roll < 0.2 * gachaMult) return 'UNIVERSE';
+    if (roll < 0.28 * gachaMult) return 'EARTH';
+    if (roll < 0.4 * gachaMult) return 'GOD+';
+    if (roll < 0.65 * gachaMult) return 'GOD';
+    if (roll < 1.25 * gachaMult) return 'SEC';
+    if (roll < 2.8 * gachaMult) return 'LR';
+    if (roll < 6.4 * gachaMult) return 'UR';
+    if (roll < 14.5 * gachaMult) return 'SSR';
     if (guaranteedSrOrHigher || roll < 34.0) return 'SR';
     if (roll < 60.0) return 'R';
     if (roll < 82.0) return 'UC';
@@ -161,14 +164,17 @@ export const GachaView: React.FC<GachaViewProps> = ({
     // Strictly SSR or higher (never N/UC/R/SR)
     const roll = Math.random() * 100;
     if (roll < 0.25) return 'INFINITY';
-    if (roll < 0.75) return 'ULTIMATE';
-    if (roll < 1.6) return 'UNIVERSE';
-    if (roll < 3.0) return 'EARTH';
-    if (roll < 5.5) return 'GOD+';
-    if (roll < 10.0) return 'GOD';
-    if (roll < 17.5) return 'SEC';
-    if (roll < 29.0) return 'LR';
-    if (roll < 52.0) return 'UR';
+    if (roll < 0.6) return 'EX';
+    if (roll < 1.1) return 'GXR';
+    if (roll < 1.8) return 'ETR';
+    if (roll < 2.8) return 'ULTIMATE';
+    if (roll < 4.2) return 'UNIVERSE';
+    if (roll < 6.0) return 'EARTH';
+    if (roll < 9.0) return 'GOD+';
+    if (roll < 14.0) return 'GOD';
+    if (roll < 21.5) return 'SEC';
+    if (roll < 33.0) return 'LR';
+    if (roll < 55.0) return 'UR';
     return 'SSR';
   };
 

@@ -1,24 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Hammer, Check, Sparkles, Filter, Search, Swords, X } from 'lucide-react';
 import { Accessory, Armor, HunterState, Monster, Rarity, Weapon } from '../types/game';
 import { WEAPONS_DATABASE } from '../data/weaponsData';
 import { ARMORS_DATABASE } from '../data/armorsData';
 import { ACCESSORIES_DATABASE, formatAccessoryEffects } from '../data/accessoriesData';
 import { getMonstersDroppingMaterial, MONSTERS_DATABASE } from '../data/monstersData';
+import { addWeeklyPassProgress } from '../data/newFeaturesData';
 import { VisualBadge } from './VisualBadge';
 import { sound } from '../utils/audio';
+
+export type ForgeDetailItem =
+  | { kind: 'WEAPON'; item: Weapon }
+  | { kind: 'ARMOR'; item: Armor }
+  | { kind: 'ACCESSORY'; item: Accessory };
+
+export interface ForgeBattleOrigin {
+  from: 'FORGE';
+  forgeTab: 'WEAPONS' | 'ARMOR' | 'ACCESSORIES';
+  forgeDetail: ForgeDetailItem | null;
+}
 
 interface ForgeViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
   onBlessingPull?: (item: { itemType: 'WEAPON' | 'ARMOR'; name: string; rarity: Rarity; sourceLabel?: string }) => void;
-  onFightMonster?: (monster: Monster) => void;
+  onFightMonster?: (monster: Monster, origin?: ForgeBattleOrigin) => void;
+  initialTab?: 'WEAPONS' | 'ARMOR' | 'ACCESSORIES';
+  initialDetailTarget?: ForgeDetailItem | null;
+  onConsumeInitialState?: () => void;
 }
-
-type ForgeDetailItem =
-  | { kind: 'WEAPON'; item: Weapon }
-  | { kind: 'ARMOR'; item: Armor }
-  | { kind: 'ACCESSORY'; item: Accessory };
 
 const getForgeDifficulty = (rarity: Rarity): { label: string; cls: string } => {
   if (rarity === 'N' || rarity === 'UC') return { label: '易', cls: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/50' };
@@ -33,12 +43,23 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
   onUpdateHunter,
   onBlessingPull,
   onFightMonster,
+  initialTab,
+  initialDetailTarget,
+  onConsumeInitialState,
 }) => {
-  const [tab, setTab] = useState<'WEAPONS' | 'ARMOR' | 'ACCESSORIES'>('WEAPONS');
+  const [tab, setTab] = useState<'WEAPONS' | 'ARMOR' | 'ACCESSORIES'>(initialTab || 'WEAPONS');
   const [filterType, setFilterType] = useState<string>('ALL');
   const [filterRarity, setFilterRarity] = useState<string>('ALL');
   const [onlyCraftable, setOnlyCraftable] = useState<boolean>(true);
-  const [detailTarget, setDetailTarget] = useState<ForgeDetailItem | null>(null);
+  const [detailTarget, setDetailTarget] = useState<ForgeDetailItem | null>(initialDetailTarget || null);
+
+  useEffect(() => {
+    if (initialTab || initialDetailTarget) {
+      if (initialTab) setTab(initialTab);
+      if (initialDetailTarget) setDetailTarget(initialDetailTarget);
+      onConsumeInitialState?.();
+    }
+  }, [initialTab, initialDetailTarget, onConsumeInitialState]);
 
   const canCraft = (reqMaterials: Array<{ name: string; count: number }>, cost: number) => {
     if (hunter.gold < cost) return false;
@@ -70,8 +91,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
         ? hunter.ownedWeapons
         : [...hunter.ownedWeapons, weapon],
       inventory: updatedInv,
+      weeklyPass: addWeeklyPassProgress(hunter.weeklyPass, 'forgeCount', 1),
     });
-    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(weapon.rarity)) {
+    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'ETR', 'GXR', 'EX', 'INFINITY', 'INF+'].includes(weapon.rarity)) {
       onBlessingPull({ itemType: 'WEAPON', name: weapon.name, rarity: weapon.rarity, sourceLabel: '武具錬成' });
     }
   };
@@ -87,8 +109,9 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
         ? hunter.ownedArmors
         : [...hunter.ownedArmors, armor],
       inventory: updatedInv,
+      weeklyPass: addWeeklyPassProgress(hunter.weeklyPass, 'forgeCount', 1),
     });
-    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(armor.rarity)) {
+    if (onBlessingPull && ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'ETR', 'GXR', 'EX', 'INFINITY', 'INF+'].includes(armor.rarity)) {
       onBlessingPull({ itemType: 'ARMOR', name: armor.name, rarity: armor.rarity, sourceLabel: '武具錬成' });
     }
   };
@@ -103,6 +126,7 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
       equippedAccessory: acc,
       ownedAccessories: prevOwned.some(a => a.id === acc.id) ? prevOwned : [...prevOwned, acc],
       inventory: updatedInv,
+      weeklyPass: addWeeklyPassProgress(hunter.weeklyPass, 'forgeCount', 1),
     });
   };
 
@@ -111,8 +135,13 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
     const found = MONSTERS_DATABASE.find(m => m.id === monsterId);
     if (!found) return;
     sound.playClick();
+    const origin: ForgeBattleOrigin = {
+      from: 'FORGE',
+      forgeTab: tab,
+      forgeDetail: detailTarget,
+    };
     setDetailTarget(null);
-    onFightMonster(found);
+    onFightMonster(found, origin);
   };
 
   const isTrulyCraftable = (item: { isCraftable: boolean; isGachaExclusive?: boolean; isDungeonExclusive?: boolean; isNewYearExclusive?: boolean }) =>
@@ -256,7 +285,11 @@ export const ForgeView: React.FC<ForgeViewProps> = ({
           className="bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-slate-200"
         >
           <option value="ALL">全レアリティ</option>
+          <option value="INF+">INF+ (無限+)</option>
           <option value="INFINITY">INF (無限)</option>
+          <option value="EX">EX (エクストラ)</option>
+          <option value="GXR">GXR (ギャラクシー)</option>
+          <option value="ETR">ETR (エターナル)</option>
           <option value="ULTIMATE">ULTIMATE (究極)</option>
           <option value="UNIVERSE">UNIVERSE (宇宙)</option>
           <option value="EARTH">EARTH (大地)</option>

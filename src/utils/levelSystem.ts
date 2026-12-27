@@ -34,7 +34,11 @@ export function getMonsterExpReward(rarity: Rarity, level: number = 1): number {
     'EARTH': 14500,
     'UNIVERSE': 20000,
     'ULTIMATE': 28000,
+    'ETR': 34000,
+    'GXR': 39000,
+    'EX': 44000,
     'INFINITY': 48000,
+    'INF+': 68000,
     'SUSHI': 36000,
   };
 

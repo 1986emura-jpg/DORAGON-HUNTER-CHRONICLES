@@ -350,6 +350,26 @@ export const TITLES_DATABASE: TitleDefinition[] = [
   makeCasinoWinTitle('title_casino_win_100', '運命を操る百勝の覇賭師', 100, 'EPIC', 'workspace_premium'),
   makeCasinoWinTitle('title_casino_win_1000', '奇跡を従えし千勝の豪傑', 1000, 'LEGEND', 'crown'),
   makeCasinoWinTitle('title_casino_win_10000', '万勝を統べる黄金の賭神', 10000, 'MYTHIC', 'diamond'),
+
+  // All-titles mastery title (excludes self to prevent recursion)
+  {
+    id: 'title_all_titles_master',
+    name: '全称号制覇・神話を超越せし絶対唯一神',
+    conditionLabel: '他のすべての称号をコンプリートした',
+    category: 'COLLECTION',
+    rarity: 'MYTHIC',
+    iconSymbol: 'workspace_premium',
+    checkProgress: hunter => {
+      const others = TITLES_DATABASE.filter(t => t.id !== 'title_all_titles_master');
+      const current = others.filter(t => t.checkProgress(hunter).unlocked).length;
+      const target = others.length;
+      return {
+        current,
+        target,
+        unlocked: target > 0 && current >= target,
+      };
+    },
+  },
 ];
 
 export function getTitleById(id?: string | null): TitleDefinition | null {

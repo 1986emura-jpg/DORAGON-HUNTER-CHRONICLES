@@ -1,6 +1,6 @@
 export type ElementType = 'FIRE' | 'WATER' | 'THUNDER' | 'ICE' | 'DRAGON' | 'HOLY' | 'DARK' | 'NONE';
 
-// 15 tiers of rarity: N < UC < R < SR < SSR < UR < LR < SEC < GOD < GOD+ < EARTH < UNIVERSE < ULTIMATE < INFINITY (INF) < SUSHI (special)
+// 19 tiers of rarity: N < UC < R < SR < SSR < UR < LR < SEC < GOD < GOD+ < EARTH < UNIVERSE < ULTIMATE < ETR < GXR < EX < INFINITY (INF) < INF+ < SUSHI (special)
 export type Rarity =
   | 'N'
   | 'UC'
@@ -15,7 +15,11 @@ export type Rarity =
   | 'EARTH'
   | 'UNIVERSE'
   | 'ULTIMATE'
+  | 'ETR'
+  | 'GXR'
+  | 'EX'
   | 'INFINITY'
+  | 'INF+'
   | 'SUSHI';
 
 // Status conditions: 毒 (1/8 HP), 麻痺 (30% immobilized), やけど (1/12 HP & ATK halved), 猛毒 (1/4 HP), 混乱 (50% self-attack, 3 turns)
@@ -52,6 +56,12 @@ export interface Skill {
   statusChance?: number; // 0.0 - 1.0 (default 1.0 if not specified)
   debuffAtkPct?: number; // e.g. 0.3 = -30% enemy ATK
   debuffTurns?: number;  // duration of ATK debuff
+  buffAtkMult?: number;  // e.g. 2.0 = self ATK x2
+  buffAtkTurns?: number; // duration of self ATK buff
+  buffEvasionPct?: number; // e.g. 0.35 = +35% evasion chance
+  buffEvasionTurns?: number; // duration of evasion buff
+  buffDoubleActionPct?: number; // e.g. 0.45 = +45% double-attack chance
+  buffDoubleActionTurns?: number; // duration of double-attack buff
   sealEnemySkills?: boolean; // prevents enemy special/status skills
   sealTurns?: number;    // duration of skill seal
   level?: number;        // スキルレベル (1〜100)
@@ -406,6 +416,32 @@ export interface HunterState {
   rentedFriendElement?: ElementType | null;
   monsterBreedingCount?: number;
   alchemyCount?: number;
+  // Expanded features (#11, #18, #20, #22, #25, #48)
+  ownedJewels?: Record<string, number>;
+  equippedJewelsByItem?: Record<string, string[]>;
+  weaponMastery?: Record<string, number>;
+  claimedMasteryMilestones?: string[];
+  expeditions?: ActiveExpedition[];
+  fishingCount?: number;
+  fishingBestCm?: number;
+  dismantleCount?: number;
+  weeklyPass?: WeeklyPassState;
+}
+
+export interface ActiveExpedition {
+  id: string;
+  biomeId: string;
+  monsterIds: string[];
+  startedAt: number;
+  endsAt: number;
+}
+
+export interface WeeklyPassState {
+  weekKey: string;
+  exp: number;
+  progress: Record<string, number>;
+  claimedMissionIds: string[];
+  claimedTierNumbers: number[];
 }
 
 export interface MailMessage {
@@ -481,6 +517,7 @@ export interface DungeonRankingEntry {
   normalFloor: number;
   uraFloor: number;
   dangerFloor?: number;
+  infiniteFloor?: number;
   totalFloor: number;
   level: number;
   hr: number;

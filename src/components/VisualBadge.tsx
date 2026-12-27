@@ -58,11 +58,35 @@ export const VisualBadge: React.FC<VisualBadgeProps> = ({
           tag: 'rarity-sushi-badge font-black',
           label: 'SUSHI',
         };
+      case 'INF+':
+        return {
+          borderRing: 'ring-2 ring-cyan-200 shadow-2xl shadow-fuchsia-400/55',
+          tag: 'rarity-infplus-badge font-black tracking-wider',
+          label: 'INF+',
+        };
       case 'INFINITY':
         return {
           borderRing: 'ring-2 ring-cyan-300 shadow-xl shadow-fuchsia-500/40',
           tag: 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950 font-black tracking-wider',
           label: 'INF',
+        };
+      case 'EX':
+        return {
+          borderRing: 'ring-2 ring-orange-300 shadow-xl shadow-amber-500/50',
+          tag: 'rarity-ex-badge font-black tracking-wider',
+          label: 'EX',
+        };
+      case 'GXR':
+        return {
+          borderRing: 'ring-2 ring-fuchsia-300 shadow-xl shadow-purple-500/50',
+          tag: 'rarity-gxr-badge font-black tracking-wider',
+          label: 'GXR',
+        };
+      case 'ETR':
+        return {
+          borderRing: 'ring-2 ring-teal-300 shadow-xl shadow-emerald-500/45',
+          tag: 'rarity-etr-badge font-black tracking-wider',
+          label: 'ETR',
         };
       case 'ULTIMATE':
         return {

@@ -988,3 +988,41 @@ for (let i = 0; i < remainingToAdd; i++) {
   }
 })();
 
+// New mechanic skills: Enemy ATK down, Self ATK x2, Evasion up, Double-attack chance up, plus ETR / GXR / EX / INF+ skills
+const NEW_MECHANIC_AND_RARITY_SKILLS: Skill[] = [
+  // Enemy ATK Down (相手の攻撃力を下げる技)
+  { id: 'sk_debuff_atk_sr', name: '威圧の咆哮', rarity: 'SR', mpCost: 22, element: 'DARK', description: '強烈な威圧で敵の攻撃力を3ターンの間25%低下させる。', power: 0, type: 'DEBUFF', target: 'ENEMY', limitBreak: 0, debuffAtkPct: 0.25, debuffTurns: 3 },
+  { id: 'sk_debuff_atk_ur', name: '脱力の呪斬', rarity: 'UR', mpCost: 38, element: 'DARK', description: '敵を切り裂きつつ3ターンの間、攻撃力を35%低下させる。', power: 260, type: 'DEBUFF', target: 'ENEMY', limitBreak: 0, debuffAtkPct: 0.35, debuffTurns: 3, isGachaExclusive: true },
+  { id: 'sk_debuff_atk_etr', name: '永劫衰弱・エターナルダウン', rarity: 'ETR', mpCost: 58, element: 'ICE', description: '永遠の凍気で敵の攻撃力を4ターンの間45%低下させ、大ダメージを与える。', power: 1450, type: 'DEBUFF', target: 'ENEMY', limitBreak: 0, debuffAtkPct: 0.45, debuffTurns: 4, isGachaExclusive: true },
+  { id: 'sk_debuff_atk_ex', name: 'EX・絶望封圧', rarity: 'EX', mpCost: 72, element: 'DARK', description: '極外の覇気で敵の攻撃力を5ターンの間55%低下させ、特技も封印する。', power: 2100, type: 'DEBUFF', target: 'ENEMY', limitBreak: 0, debuffAtkPct: 0.55, debuffTurns: 5, sealEnemySkills: true, sealTurns: 3, isGachaExclusive: true },
+
+  // Self ATK x2 (自分の攻撃力を2倍にする技)
+  { id: 'sk_buff_atk2_sr', name: '剛力覚醒', rarity: 'SR', mpCost: 28, element: 'FIRE', description: '闘気を爆発させ、3ターンの間自身の攻撃力を2倍にする。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffAtkMult: 2, buffAtkTurns: 3 },
+  { id: 'sk_buff_atk2_ssr', name: '竜魂倍加・バーサーク', rarity: 'SSR', mpCost: 36, element: 'DRAGON', description: '竜の怒りを宿し、4ターンの間自身の攻撃力を2倍にする。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffAtkMult: 2, buffAtkTurns: 4, isGachaExclusive: true },
+  { id: 'sk_buff_atk2_gxr', name: '銀河覚醒・ノヴァブースト', rarity: 'GXR', mpCost: 62, element: 'THUNDER', description: '星雲の力を取り込み、5ターンの間自身の攻撃力を2倍に引き上げる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffAtkMult: 2, buffAtkTurns: 5, isGachaExclusive: true },
+  { id: 'sk_buff_atk2_inf', name: '無限覇皇・ダブルインフィニティ', rarity: 'INFINITY', mpCost: 82, element: 'HOLY', description: '無限の闘気で6ターンの間自身の攻撃力を2倍にし、さらに回避率+25%を付与する。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffAtkMult: 2, buffAtkTurns: 6, buffEvasionPct: 0.25, buffEvasionTurns: 4, isGachaExclusive: true },
+
+  // Evasion Up (回避率が上がる技)
+  { id: 'sk_buff_eva_sr', name: '陽炎のステップ', rarity: 'SR', mpCost: 20, element: 'NONE', description: '軽やかな体捌きで3ターンの間、自身の回避率を+30%上昇させる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffEvasionPct: 0.3, buffEvasionTurns: 3 },
+  { id: 'sk_buff_eva_lr', name: '残像分身・ミラージュ', rarity: 'LR', mpCost: 40, element: 'ICE', description: '残像を纏い4ターンの間、自身の回避率を+45%上昇させる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffEvasionPct: 0.45, buffEvasionTurns: 4, isGachaExclusive: true },
+  { id: 'sk_buff_eva_etr', name: '永遠幻影・エターナルヴェール', rarity: 'ETR', mpCost: 56, element: 'HOLY', description: '時空の狭間に身を置き、5ターンの間自身の回避率を+55%上昇させる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffEvasionPct: 0.55, buffEvasionTurns: 5, isGachaExclusive: true },
+
+  // Double-Attack Chance Up (2回攻撃ができる確率が上がる技)
+  { id: 'sk_buff_dbl_sr', name: '連撃の構え', rarity: 'SR', mpCost: 24, element: 'THUNDER', description: '集中を高め、3ターンの間2回攻撃の発生確率を+35%上昇させる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffDoubleActionPct: 0.35, buffDoubleActionTurns: 3 },
+  { id: 'sk_buff_dbl_ur', name: '双迅雷牙', rarity: 'UR', mpCost: 42, element: 'THUNDER', description: '雷を纏い4ターンの間、2回攻撃の発生確率を+50%上昇させる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffDoubleActionPct: 0.5, buffDoubleActionTurns: 4, isGachaExclusive: true },
+  { id: 'sk_buff_dbl_gxr', name: '銀河連閃・ギャラクシーチェイン', rarity: 'GXR', mpCost: 60, element: 'DRAGON', description: '星々の連撃を呼び込み、5ターンの間2回攻撃の発生確率を+65%上昇させる。', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffDoubleActionPct: 0.65, buffDoubleActionTurns: 5, isGachaExclusive: true },
+  { id: 'sk_buff_dbl_ex', name: 'EX・無限連撃オーバードライブ', rarity: 'EX', mpCost: 78, element: 'THUNDER', description: '限界突破の連撃態勢。5ターンの間2回攻撃率+80%、さらに攻撃力2倍！', power: 0, type: 'BUFF', target: 'ALLY', limitBreak: 0, buffDoubleActionPct: 0.8, buffDoubleActionTurns: 5, buffAtkMult: 2, buffAtkTurns: 3, isGachaExclusive: true },
+
+  // High-tier offensive & healing skills for ETR, GXR, EX, INF+
+  { id: 'sk_new_etr_1', name: 'エターナルブレイク', rarity: 'ETR', mpCost: 64, element: 'HOLY', description: '永遠の閃光で敵を切り裂く大技。', power: 1680, type: 'ATTACK', target: 'ENEMY', limitBreak: 0, isGachaExclusive: true },
+  { id: 'sk_new_etr_2', name: '永劫氷嵐・ゼロフリーズ', rarity: 'ETR', mpCost: 66, element: 'ICE', description: '敵の攻撃力を40%下げつつ極冷撃を与える。', power: 1580, type: 'ATTACK', target: 'ENEMY', limitBreak: 0, debuffAtkPct: 0.4, debuffTurns: 3, isGachaExclusive: true },
+  { id: 'sk_new_gxr_1', name: 'ギャラクシーノヴァ', rarity: 'GXR', mpCost: 72, element: 'FIRE', description: '銀河の超新星を炸裂させる絶技。', power: 1980, type: 'ATTACK', target: 'ENEMY', limitBreak: 0, isGachaExclusive: true },
+  { id: 'sk_new_gxr_2', name: '星雲の祝福・ギャラクシーヒール', rarity: 'GXR', mpCost: 58, element: 'HOLY', description: '味方全体のHPを極大回復し、回避率+35%を3ターン付与。', power: 1200, type: 'HEAL', target: 'ALL_ALLIES', limitBreak: 0, buffEvasionPct: 0.35, buffEvasionTurns: 3, isGachaExclusive: true },
+  { id: 'sk_new_ex_1', name: 'EX・ディメンションスラッシュ', rarity: 'EX', mpCost: 82, element: 'DRAGON', description: 'INFに迫る次元断絶の極外奥義。', power: 2350, type: 'ATTACK', target: 'ENEMY', limitBreak: 0, isGachaExclusive: true },
+  { id: 'sk_new_ex_2', name: 'EX・セラフィムエクスプロージョン', rarity: 'EX', mpCost: 85, element: 'HOLY', description: '熾天使の極光で敵を焼き尽くし攻撃力45%低下を付与。', power: 2200, type: 'ATTACK', target: 'ENEMY', limitBreak: 0, debuffAtkPct: 0.45, debuffTurns: 4, isGachaExclusive: true },
+  { id: 'sk_new_infplus_1', name: '無限超越+・オメガバースト', rarity: 'INF+', mpCost: 98, element: 'DRAGON', description: '【INF+】無限超越の絶撃に加え、自身へ攻撃力2倍(3T)・2回攻撃+50%(3T)を付与する神話奥義。', power: 3600, type: 'ATTACK', target: 'ENEMY', limitBreak: 0, buffAtkMult: 2, buffAtkTurns: 3, buffDoubleActionPct: 0.5, buffDoubleActionTurns: 3, isGachaExclusive: false },
+];
+
+ALL_SKILLS.push(...NEW_MECHANIC_AND_RARITY_SKILLS);
+
+

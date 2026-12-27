@@ -890,9 +890,81 @@ function applyGlobalDropRateBoost(monsters: Monster[]): Monster[] {
   }));
 }
 
+// Additional 100 expansion monsters (m_exp100_001 ~ m_exp100_100) including ETR, GXR, EX, INFINITY, INF+
+const EXP_100_PREFIXES = [
+  '蒼炎', '氷獄', '雷帝', '聖輝', '漆黒', '星海', '大地', '銀河', '永遠', '超絶',
+  '深淵', '虚空', '天界', '極光', '龍脈', '創世', '超新星', '時空', '幻影', '終極',
+];
+const EXP_100_SPECIES = [
+  { name: 'ドラゴン', species: '古龍種', icon: 'whatshot' },
+  { name: 'フェンリル', species: '牙竜種', icon: 'pets' },
+  { name: 'フェニックス', species: '飛竜種', icon: 'flare' },
+  { name: 'ベヒーモス', species: '獣竜種', icon: 'shield' },
+  { name: 'セラフ', species: '星霊系', icon: 'auto_awesome' },
+];
+const EXP_100_RARITIES: Rarity[] = [
+  'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE',
+  'ETR', 'GXR', 'EX', 'INFINITY', 'INF+',
+];
+const EXP_100_ELEMS: ElementType[] = ['FIRE', 'ICE', 'THUNDER', 'HOLY', 'DARK', 'DRAGON', 'WATER', 'NONE'];
+
+const EXPANSION_MONSTERS_100: Monster[] = Array.from({ length: 100 }, (_, i) => {
+  const pref = EXP_100_PREFIXES[i % EXP_100_PREFIXES.length];
+  const sp = EXP_100_SPECIES[Math.floor(i / EXP_100_PREFIXES.length) % EXP_100_SPECIES.length];
+  const rarityIdx = Math.min(EXP_100_RARITIES.length - 1, Math.floor((i / 100) * EXP_100_RARITIES.length));
+  const rarity = EXP_100_RARITIES[rarityIdx];
+  const elem = EXP_100_ELEMS[i % EXP_100_ELEMS.length];
+  const tierScale = rarityIdx + 1; // 1..15
+  const level = 45 + rarityIdx * 22 + (i % 12);
+  const hp = Math.round(Math.pow(tierScale, 2.95) * 480 + (i % 7) * 6500);
+  const atk = Math.round(Math.pow(tierScale, 2.1) * 32 + rarityIdx * 220);
+  const def = Math.round(Math.pow(tierScale, 1.95) * 18 + rarityIdx * 115);
+  const spd = Math.round(65 + rarityIdx * 78 + (i % 10) * 12);
+  const rLabel = rarity === 'INFINITY' ? 'INF' : rarity;
+  const mat1 = rarityIdx >= 12 ? '無限の嵐晶' : rarityIdx >= 9 ? '創世の結晶' : rarityIdx >= 6 ? '星海の結晶' : '飛竜の重殻';
+  const mat2 = rarityIdx >= 13 ? '蝕日の灰鱗' : rarityIdx >= 10 ? 'アルティマヒドラの鱗' : rarityIdx >= 7 ? '虚空の結晶' : '古龍の血晶';
+
+  return {
+    id: `m_exp100_${String(i + 1).padStart(3, '0')}`,
+    name: `${pref}・${sp.name}【${rLabel}】`,
+    title: `${rLabel}級 · 新域より現れし百獣の覇者`,
+    species: sp.species,
+    element: elem,
+    rarity,
+    level,
+    exp: 0,
+    maxExp: level * 110,
+    hp,
+    maxHp: hp,
+    mp: 180 + level * 12,
+    maxMp: 180 + level * 12,
+    atk,
+    def,
+    spd,
+    friendship: 50,
+    iconSymbol: sp.icon,
+    scoutRate: rarityIdx >= 12 ? 1 : rarityIdx >= 8 ? 2 : rarityIdx >= 4 ? 6 : 14,
+    skills: getMonsterSkills(sp.species, elem, rarity),
+    parts: [
+      {
+        id: `p_exp100_${i + 1}_1`,
+        name: rarityIdx >= 11 ? '星核王冠' : '堅硬なる角',
+        hp: Math.max(500, Math.floor(hp * 0.25)),
+        maxHp: Math.max(500, Math.floor(hp * 0.25)),
+        broken: false,
+        dropReward: { name: mat2, count: rarityIdx >= 11 ? 2 : 1 },
+      },
+    ],
+    carveRewards: [
+      { name: mat1, chance: 0.72, count: rarityIdx >= 11 ? 2 : 1 },
+      { name: mat2, chance: 0.5, count: 1 },
+    ],
+  };
+});
+
 export const MONSTERS_DATABASE: Monster[] = applyGlobalDropRateBoost(
   attachFoodDrops(
-    attach50ExpansionMaterials([...applyGlobalEnemyAtkBuff(_BASE_MONSTERS), ...ICONIC_EXTRA_HIGH_TIER])
+    attach50ExpansionMaterials([...applyGlobalEnemyAtkBuff(_BASE_MONSTERS), ...ICONIC_EXTRA_HIGH_TIER, ...EXPANSION_MONSTERS_100])
   )
 );
 

@@ -1,11 +1,11 @@
 import { Monster, Weapon, Armor, Quest, InventoryItem, Skill } from '../types/game';
 import { MONSTERS_DATABASE } from './monstersData';
-import { WEAPONS_DATABASE, STARTER_WEAPON } from './weaponsData';
+import { WEAPONS_DATABASE, STARTER_WEAPON, INF_PLUS_DUNGEON_500_WEAPON_ID } from './weaponsData';
 import { ARMORS_DATABASE, STARTER_ARMOR } from './armorsData';
 import { QUESTS_DATABASE } from './questsData';
 import { ALL_SKILLS } from './skillsData';
 
-export { MONSTERS_DATABASE, WEAPONS_DATABASE, ARMORS_DATABASE, QUESTS_DATABASE, ALL_SKILLS };
+export { MONSTERS_DATABASE, WEAPONS_DATABASE, ARMORS_DATABASE, QUESTS_DATABASE, ALL_SKILLS, INF_PLUS_DUNGEON_500_WEAPON_ID };
 
 // Initial Starter Kit:
 // 装備は布と木の棒だけ、技の所持は無し、仲間モンスターも無し、初期ステータス極小

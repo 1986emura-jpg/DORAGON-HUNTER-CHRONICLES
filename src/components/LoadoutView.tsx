@@ -18,7 +18,7 @@ import { sound } from '../utils/audio';
 const SKILL_MAX_LEVEL = 100;
 
 const RARITY_ORDER: Record<Rarity, number> = {
-  N: 1, UC: 2, R: 3, SR: 4, SSR: 5, UR: 6, LR: 7, SEC: 8, GOD: 9, 'GOD+': 10, EARTH: 11, UNIVERSE: 12, ULTIMATE: 13, INFINITY: 14, SUSHI: 15,
+  N: 1, UC: 2, R: 3, SR: 4, SSR: 5, UR: 6, LR: 7, SEC: 8, GOD: 9, 'GOD+': 10, EARTH: 11, UNIVERSE: 12, ULTIMATE: 13, ETR: 14, GXR: 15, EX: 16, INFINITY: 17, 'INF+': 18, SUSHI: 19,
 };
 
 type EquipSortMode = 'OBTAINED' | 'RARITY' | 'STAT' | 'LEVEL' | 'COUNT';
@@ -1585,7 +1585,12 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
         const equippedUnique = hunter.equippedUniqueSkill || null;
         const rarityBadge = (r: Rarity) => {
           switch (r) {
+            case 'SUSHI': return 'rarity-sushi-badge tracking-widest';
+            case 'INF+': return 'rarity-infplus-badge tracking-widest';
             case 'INFINITY': return 'rarity-inf-badge tracking-widest';
+            case 'EX': return 'rarity-ex-badge';
+            case 'GXR': return 'rarity-gxr-badge';
+            case 'ETR': return 'rarity-etr-badge';
             case 'ULTIMATE': return 'rarity-ultimate-badge';
             case 'UNIVERSE': return 'rarity-universe-badge';
             case 'EARTH': return 'rarity-earth-badge';

@@ -23,7 +23,11 @@ const ELEMENT_PALETTE: Record<ElementType, { core: string; edge: string; glow: s
 
 const RARITY_GUARD: Record<Rarity, { primary: string; trim: string; hasAura: boolean; highAura: boolean; isInf?: boolean }> = {
   SUSHI: { primary: '#fb7185', trim: '#10b981', hasAura: true, highAura: true },
+  'INF+': { primary: '#f5d0fe', trim: '#38bdf8', hasAura: true, highAura: true, isInf: true },
   INFINITY: { primary: '#67e8f9', trim: '#c084fc', hasAura: true, highAura: true, isInf: true },
+  EX: { primary: '#fb923c', trim: '#fde047', hasAura: true, highAura: true },
+  GXR: { primary: '#c084fc', trim: '#f472b6', hasAura: true, highAura: true },
+  ETR: { primary: '#2dd4bf', trim: '#a7f3d0', hasAura: true, highAura: true },
   ULTIMATE: { primary: '#fbbf24', trim: '#ef4444', hasAura: true, highAura: true },
   UNIVERSE: { primary: '#818cf8', trim: '#38bdf8', hasAura: true, highAura: true },
   EARTH: { primary: '#34d399', trim: '#d97706', hasAura: true, highAura: false },

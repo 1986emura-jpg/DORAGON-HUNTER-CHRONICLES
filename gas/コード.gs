@@ -495,17 +495,33 @@ function gasApi(method, path, body, authHeader) {
       });
     }
 
-    // ---------- 公開: 総合＆PvP＆ダンジョン(表+裏)ランキング ----------
+    // ---------- 公開: 総合＆PvP＆ダンジョン(無限層優先)ランキング ----------
     if (m === 'GET' && cleanPath === '/api/ranking') {
       const accountsMap = readAccountsMap_();
       const statesMap = readAllHunterStatesMap_();
       const settled = ensureSeasonsSettled_(accountsMap);
+      const fullPower = buildTop50Ranking_(accountsMap, statesMap, true);
+      const fullPvp = buildPvpRanking_(accountsMap, true, statesMap);
+      const fullDungeon = buildDungeonRanking_(accountsMap, statesMap, true);
+
+      const opt = token ? requireAuth_(token) : { ok: false };
+      const viewerKey = opt.ok && opt.account ? opt.account.nameKey : null;
+      const powerIdx = viewerKey ? fullPower.findIndex(function (e) { return e.nameKey === viewerKey; }) : -1;
+      const pvpIdx = viewerKey ? fullPvp.findIndex(function (e) { return e.nameKey === viewerKey; }) : -1;
+      const dungeonIdx = viewerKey ? fullDungeon.findIndex(function (e) { return e.nameKey === viewerKey; }) : -1;
+
       return ok_({
-        ranking: buildTop50Ranking_(accountsMap, statesMap),
+        ranking: fullPower.slice(0, 50),
         season: getRankingSeasonPayload_(settled.rankingSeason),
-        pvpRanking: buildPvpRanking_(accountsMap, false, statesMap),
+        pvpRanking: fullPvp.slice(0, 50),
         pvpSeason: getPvpSeasonPayload_(settled.pvpSeason),
-        dungeonRanking: buildDungeonRanking_(accountsMap, statesMap),
+        dungeonRanking: fullDungeon.slice(0, 50),
+        totalPlayers: fullPower.length,
+        myRanks: {
+          power: powerIdx >= 0 ? powerIdx + 1 : null,
+          pvp: pvpIdx >= 0 ? pvpIdx + 1 : null,
+          dungeon: dungeonIdx >= 0 ? dungeonIdx + 1 : null,
+        },
       });
     }
 
@@ -1922,14 +1938,14 @@ function computePowerScore_(state) {
   return Math.max(0, Math.floor(totalKills * 10 + hr * 100));
 }
 
-function buildTop50Ranking_(accountsMap, preloadedStatesMap) {
+function buildTop50Ranking_(accountsMap, preloadedStatesMap, includeAll) {
   const statesMap = preloadedStatesMap || readAllHunterStatesMap_();
-  return Object.keys(accountsMap)
+  const list = Object.keys(accountsMap)
     .map(function (k) {
       const a = accountsMap[k], s = statesMap[k];
       if (!s) return null;
       return {
-        name: a.name, avatarUrl: a.avatarUrl || '',
+        name: a.name, nameKey: a.nameKey, avatarUrl: a.avatarUrl || '',
         equippedTitleId: s.equippedTitleId || null,
         powerScore: computePowerScore_(s),
         level: Math.max(1, Number(s.level) || 1), hr: Math.max(1, Number(s.hr) || 1),
@@ -1939,28 +1955,34 @@ function buildTop50Ranking_(accountsMap, preloadedStatesMap) {
     })
     .filter(Boolean)
     .sort(function (a, b) { return b.powerScore - a.powerScore || b.updatedAt - a.updatedAt; })
-    .slice(0, 50)
     .map(function (e, i) {
       const rw = getRankReward_(i + 1);
       return Object.assign({ rank: i + 1 }, e, { rewardGold: rw.gold, rewardGems: rw.gems });
     });
+  return includeAll ? list : list.slice(0, 50);
 }
 
-function buildDungeonRanking_(accountsMap, preloadedStatesMap) {
+function buildDungeonRanking_(accountsMap, preloadedStatesMap, includeAll) {
   const statesMap = preloadedStatesMap || readAllHunterStatesMap_();
-  return Object.keys(accountsMap)
+  const list = Object.keys(accountsMap)
     .map(function (k) {
       const a = accountsMap[k], s = statesMap[k];
       if (!s) return null;
       const normalFloor = Math.max(1, Number(s.dungeonFloorReached) || 1);
       const uraFloor = Math.max(1, Number(s.uraDungeonFloorReached) || 1);
+      const dangerFloor = Math.max(1, Number(s.dangerDungeonFloorReached) || 1);
+      const infiniteFloor = Math.max(1, Number(s.infiniteDungeonFloorReached) || 1);
+      const totalFloor = normalFloor + uraFloor + Math.max(0, dangerFloor - 1);
       return {
         name: a.name,
+        nameKey: a.nameKey,
         avatarUrl: a.avatarUrl || '',
         equippedTitleId: s.equippedTitleId || null,
         normalFloor: normalFloor,
         uraFloor: uraFloor,
-        totalFloor: normalFloor + uraFloor,
+        dangerFloor: dangerFloor,
+        infiniteFloor: infiniteFloor,
+        totalFloor: totalFloor,
         level: Math.max(1, Number(s.level) || 1),
         hr: Math.max(1, Number(s.hr) || 1),
         jobName: JOB_LABELS[String(s.currentJobId || 'WARRIOR')] || '戦士',
@@ -1970,12 +1992,20 @@ function buildDungeonRanking_(accountsMap, preloadedStatesMap) {
     })
     .filter(Boolean)
     .sort(function (a, b) {
-      return b.totalFloor - a.totalFloor || b.uraFloor - a.uraFloor || b.normalFloor - a.normalFloor || b.powerScore - a.powerScore;
+      return (
+        b.infiniteFloor - a.infiniteFloor ||
+        b.totalFloor - a.totalFloor ||
+        b.dangerFloor - a.dangerFloor ||
+        b.uraFloor - a.uraFloor ||
+        b.normalFloor - a.normalFloor ||
+        b.powerScore - a.powerScore ||
+        b.updatedAt - a.updatedAt
+      );
     })
-    .slice(0, 50)
     .map(function (e, i) {
       return Object.assign({ rank: i + 1 }, e);
     });
+  return includeAll ? list : list.slice(0, 50);
 }
 
 function buildPvpRanking_(accountsMap, includeAll, preloadedStatesMap) {

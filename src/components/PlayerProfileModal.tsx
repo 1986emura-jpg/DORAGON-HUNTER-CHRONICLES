@@ -24,7 +24,11 @@ const RARITY_BADGE: Record<Rarity, string> = {
   EARTH: 'rarity-earth-badge font-black',
   UNIVERSE: 'rarity-universe-badge font-black',
   ULTIMATE: 'rarity-ultimate-badge font-black',
+  ETR: 'rarity-etr-badge font-black',
+  GXR: 'rarity-gxr-badge font-black',
+  EX: 'rarity-ex-badge font-black',
   INFINITY: 'rarity-inf-badge font-black',
+  'INF+': 'rarity-infplus-badge font-black',
   SUSHI: 'rarity-sushi-badge font-black',
 };
 

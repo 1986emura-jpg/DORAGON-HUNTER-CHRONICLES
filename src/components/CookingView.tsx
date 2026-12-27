@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Utensils, Store, Search, CheckCircle2, Sparkles, Swords, X, Package } from 'lucide-react';
 import { HunterState, InventoryItem, Monster, Rarity } from '../types/game';
 import { MONSTERS_DATABASE, getMonstersDroppingMaterial } from '../data/monstersData';
+import { addWeeklyPassProgress } from '../data/newFeaturesData';
 import {
   COOKING_RECIPES_200,
   FOOD_CATEGORY_META,
@@ -15,10 +16,17 @@ import {
 import { GoldCoinIcon } from './CurrencyHud';
 import { sound } from '../utils/audio';
 
+export interface CookingBattleOrigin {
+  from: 'COOKING';
+  cookingRecipeId: string;
+}
+
 interface CookingViewProps {
   hunter: HunterState;
   onUpdateHunter: (updated: Partial<HunterState>) => void;
-  onFightMonster?: (monster: Monster) => void;
+  onFightMonster?: (monster: Monster, origin?: CookingBattleOrigin) => void;
+  initialDetailRecipeId?: string | null;
+  onConsumeInitialState?: () => void;
 }
 
 const RARITY_BADGE: Record<Rarity, string> = {
@@ -35,20 +43,43 @@ const RARITY_BADGE: Record<Rarity, string> = {
   EARTH: 'rarity-earth-badge font-black',
   UNIVERSE: 'rarity-universe-badge font-black',
   ULTIMATE: 'rarity-ultimate-badge font-black',
+  ETR: 'rarity-etr-badge font-black',
+  GXR: 'rarity-gxr-badge font-black',
+  EX: 'rarity-ex-badge font-black',
   INFINITY: 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950 font-black',
+  'INF+': 'rarity-infplus-badge font-black',
   SUSHI: 'rarity-sushi-badge font-black',
 };
 
-const RARITY_FILTERS: Array<'ALL' | Rarity> = ['ALL', 'N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
+const RARITY_FILTERS: Array<'ALL' | Rarity> = ['ALL', 'N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'ETR', 'GXR', 'EX', 'INFINITY', 'INF+'];
 
-export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter, onFightMonster }) => {
+export const CookingView: React.FC<CookingViewProps> = ({
+  hunter,
+  onUpdateHunter,
+  onFightMonster,
+  initialDetailRecipeId,
+  onConsumeInitialState,
+}) => {
   const [activeTab, setActiveTab] = useState<'COOK' | 'SHOP'>('COOK');
   const [search, setSearch] = useState('');
   const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
   const [shopCat, setShopCat] = useState<'ALL' | FoodCategory>('ALL');
   const [cookFilter, setCookFilter] = useState<'ALL' | 'CRAFTABLE' | 'HIDDEN'>('ALL');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [detailRecipe, setDetailRecipe] = useState<CookingRecipe | null>(null);
+  const [detailRecipe, setDetailRecipe] = useState<CookingRecipe | null>(() =>
+    initialDetailRecipeId ? COOKING_RECIPES_200.find(r => r.id === initialDetailRecipeId) || null : null
+  );
+
+  useEffect(() => {
+    if (initialDetailRecipeId) {
+      const found = COOKING_RECIPES_200.find(r => r.id === initialDetailRecipeId) || null;
+      if (found) {
+        setActiveTab('COOK');
+        setDetailRecipe(found);
+      }
+      onConsumeInitialState?.();
+    }
+  }, [initialDetailRecipeId, onConsumeInitialState]);
 
   const showNotice = (kind: 'ok' | 'err', text: string) => {
     setNotice({ kind, text });
@@ -120,6 +151,7 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
       baseSpd: hunter.baseSpd + addSpd,
       foodHiddenBonus: nextHidden,
       cookedCountMap: nextCookedMap,
+      weeklyPass: addWeeklyPassProgress(hunter.weeklyPass, 'cookCount', 1),
     });
 
     sound.playFanfare();
@@ -196,6 +228,7 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
     onUpdateHunter({
       gold: hunter.gold - recipe.costGold,
       inventory: updatedInv,
+      weeklyPass: addWeeklyPassProgress(hunter.weeklyPass, 'cookCount', 1),
     });
     sound.playFanfare();
     showNotice('ok', `「${recipe.name}」を調理して所持品に保管しました！マーケットの「料理」タブから出品できます。`);
@@ -206,8 +239,11 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
     const found = MONSTERS_DATABASE.find(m => m.id === monsterId);
     if (!found) return;
     sound.playSlash(true);
+    const origin: CookingBattleOrigin | undefined = detailRecipe
+      ? { from: 'COOKING', cookingRecipeId: detailRecipe.id }
+      : undefined;
     setDetailRecipe(null);
-    onFightMonster(found);
+    onFightMonster(found, origin);
   };
 
   const handleBuyIngredient = (ing: FoodIngredient, qty: number) => {
@@ -280,7 +316,7 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
             <span>狩人キッチン・料理専門素材屋</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            食材100種・料理200種で基礎ステータス・裏ステータス・ガチャ運を恒久強化（累計調理: {totalCookedDishes}回）。希少食材はモンスター討伐で入手できます。
+            食材100種・料理300種で基礎ステータス・裏ステータス・ガチャ運を恒久強化（累計調理: {totalCookedDishes}回）。希少食材はモンスター討伐で入手できます。
           </p>
         </div>
 
@@ -328,7 +364,7 @@ export const CookingView: React.FC<CookingViewProps> = ({ hunter, onUpdateHunter
           }`}
         >
           <Utensils className="w-4 h-4" />
-          <span>料理作成 (全200種)</span>
+          <span>料理作成 (全300種)</span>
         </button>
         <button
           type="button"

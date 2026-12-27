@@ -49,7 +49,11 @@ export type NavTab =
   | 'cooking'
   | 'casino'
   | 'raid'
-  | 'mail';
+  | 'mail'
+  | 'workshop_extra'
+  | 'expedition'
+  | 'fishing'
+  | 'pass';
 
 interface HeaderProps {
   currentTab: NavTab;
@@ -121,11 +125,15 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'jobs', label: '職業・裏ステ', sub: '基本・上級・特級職', icon: <Shield className="w-4 h-4 text-slate-300" /> },
     { id: 'party', label: '魔物編成', sub: 'オトモ育成・装備', icon: <PawPrint className="w-4 h-4 text-emerald-400" /> },
     { id: 'materials', label: '素材倉庫', sub: '自動剥ぎ取り素材管理', icon: <Package className="w-4 h-4 text-amber-300" /> },
-    { id: 'cooking', label: '料理・素材屋', sub: '食材100種・料理200種', icon: <Utensils className="w-4 h-4 text-orange-300" />, accent: 'text-orange-200' },
+    { id: 'cooking', label: '料理・素材屋', sub: '食材100種・料理300種', icon: <Utensils className="w-4 h-4 text-orange-300" />, accent: 'text-orange-200' },
     { id: 'shop', label: '道具屋', sub: '回復薬・強化石売買', icon: <ShoppingBag className="w-4 h-4 text-amber-200" /> },
     { id: 'forge', label: '武具工房', sub: '武器・防具錬成', icon: <Hammer className="w-4 h-4 text-orange-300" /> },
+    { id: 'workshop_extra', label: '装飾珠・熟練・分解', sub: '珠埋め込み・熟練Lv・一括分解', icon: <span className="material-symbols-outlined text-[18px] text-fuchsia-300">diamond</span>, accent: 'text-fuchsia-200' },
+    { id: 'expedition', label: '派遣探検', sub: 'オトモ採取・最大3隊同時', icon: <span className="material-symbols-outlined text-[18px] text-emerald-300">explore</span>, accent: 'text-emerald-200' },
+    { id: 'fishing', label: '竜都フィッシング', sub: 'タイミング釣り・食材/珠結晶', icon: <span className="material-symbols-outlined text-[18px] text-sky-300">phishing</span>, accent: 'text-sky-200' },
+    { id: 'pass', label: '週間パス・任務', sub: '無料20段階報酬・年末チケ', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">workspace_premium</span>, accent: 'text-amber-200' },
     { id: 'market', label: '売買マーケット', sub: 'プレイヤー間取引', icon: <Store className="w-4 h-4 text-cyan-300" /> },
-    { id: 'ranking', label: 'ランキング', sub: 'TOP 50 王座争奪戦', icon: <Trophy className="w-4 h-4 text-[#dfbc67]" />, accent: 'text-[#f0d896]' },
+    { id: 'ranking', label: 'ランキング', sub: '全冒険者順位・無限到達層', icon: <Trophy className="w-4 h-4 text-[#dfbc67]" />, accent: 'text-[#f0d896]' },
     {
       id: 'friends',
       label: 'フレンド',
@@ -142,7 +150,7 @@ export const Header: React.FC<HeaderProps> = ({
       accent: unreadMailCount > 0 ? 'text-rose-200' : undefined,
     },
     { id: 'gacha', label: '秘宝召喚', sub: '10連1,500・INF武具', icon: <Sparkles className="w-4 h-4 text-cyan-300" />, accent: 'text-cyan-200' },
-    { id: 'casino', label: '竜都カジノ', sub: 'スロット・モンスター闘技場', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">casino</span>, accent: 'text-amber-200' },
+    { id: 'casino', label: '竜都カジノ', sub: 'スロット・ブラックジャック・闘技場', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">casino</span>, accent: 'text-amber-200' },
   ];
 
   const totalNotif = (pendingFriendCount > 0 ? 1 : 0) + (hasUnclaimedLoginBonus ? 1 : 0) + (unreadMailCount > 0 ? 1 : 0);

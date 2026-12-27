@@ -299,7 +299,7 @@ function computeServerPowerScore(state: any): number {
   return Math.max(0, Math.floor(totalKills * 10 + hr * 100));
 }
 
-function buildTop50Ranking() {
+function buildFullPowerRanking() {
   const entries = Object.values(store.accounts)
     .filter(a => a.hunterState)
     .map(a => {
@@ -308,6 +308,7 @@ function buildTop50Ranking() {
       const powerScore = computeServerPowerScore(s);
       return {
         name: a.name,
+        nameKey: a.nameKey,
         avatarUrl: a.avatarUrl || '',
         equippedTitleId: titleId,
         equippedTitleName: getTitleById(titleId)?.name || null,
@@ -320,8 +321,7 @@ function buildTop50Ranking() {
         updatedAt: a.updatedAt,
       };
     })
-    .sort((a, b) => b.powerScore - a.powerScore || b.updatedAt - a.updatedAt)
-    .slice(0, 50);
+    .sort((a, b) => b.powerScore - a.powerScore || b.updatedAt - a.updatedAt);
 
   return entries.map((e, i) => {
     const rank = i + 1;
@@ -335,7 +335,11 @@ function buildTop50Ranking() {
   });
 }
 
-function buildDungeonRanking() {
+function buildTop50Ranking() {
+  return buildFullPowerRanking().slice(0, 50);
+}
+
+function buildFullDungeonRanking() {
   const entries = Object.values(store.accounts)
     .filter(a => a.hunterState)
     .map(a => {
@@ -343,16 +347,19 @@ function buildDungeonRanking() {
       const normalFloor = Math.max(1, Number(s.dungeonFloorReached) || 1);
       const uraFloor = Math.max(1, Number(s.uraDungeonFloorReached) || 1);
       const dangerFloor = Math.max(1, Number(s.dangerDungeonFloorReached) || 1);
+      const infiniteFloor = Math.max(1, Number(s.infiniteDungeonFloorReached) || 1);
       const totalFloor = normalFloor + uraFloor + Math.max(0, dangerFloor - 1);
       const titleId = s.equippedTitleId || null;
       return {
         name: a.name,
+        nameKey: a.nameKey,
         avatarUrl: a.avatarUrl || '',
         equippedTitleId: titleId,
         equippedTitleName: getTitleById(titleId)?.name || null,
         normalFloor,
         uraFloor,
         dangerFloor,
+        infiniteFloor,
         totalFloor,
         level: Math.max(1, Number(s.level) || 1),
         hr: Math.max(1, Number(s.hr) || 1),
@@ -361,13 +368,24 @@ function buildDungeonRanking() {
         updatedAt: a.updatedAt,
       };
     })
-    .sort((a, b) => b.totalFloor - a.totalFloor || b.dangerFloor - a.dangerFloor || b.uraFloor - a.uraFloor || b.normalFloor - a.normalFloor || b.powerScore - a.powerScore || b.updatedAt - a.updatedAt)
-    .slice(0, 50);
+    .sort((a, b) =>
+      b.infiniteFloor - a.infiniteFloor ||
+      b.totalFloor - a.totalFloor ||
+      b.dangerFloor - a.dangerFloor ||
+      b.uraFloor - a.uraFloor ||
+      b.normalFloor - a.normalFloor ||
+      b.powerScore - a.powerScore ||
+      b.updatedAt - a.updatedAt
+    );
 
   return entries.map((e, i) => ({
     rank: i + 1,
     ...e,
   }));
+}
+
+function buildDungeonRanking() {
+  return buildFullDungeonRanking().slice(0, 50);
 }
 
 interface PersistedStore {
@@ -1416,20 +1434,41 @@ app.put('/api/save', requireAuth, (req: AuthedRequest, res: Response) => {
 
 // ==================== RANKING (TOP 50) & PVP SEASON ROUTES ====================
 
-app.get('/api/ranking', (_req: Request, res: Response) => {
+app.get('/api/ranking', (req: Request, res: Response) => {
   ensureSeasonsSettled();
-  const allPvp = Object.values(store.accounts)
+  const fullPower = buildFullPowerRanking();
+  const fullPvp = Object.values(store.accounts)
     .filter(a => a.hunterState)
     .map(publicPvpProfile)
-    .sort((a, b) => b.pvpPoints - a.pvpPoints || b.pvpWins - a.pvpWins || b.powerScore - a.powerScore)
-    .slice(0, 50);
+    .sort((a, b) => b.pvpPoints - a.pvpPoints || b.pvpWins - a.pvpWins || b.powerScore - a.powerScore);
+  const fullDungeon = buildFullDungeonRanking();
+
+  const authHeader = req.headers.authorization || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  let viewerKey: string | null = null;
+  if (match) {
+    const sess = sessions.get(match[1].trim());
+    if (sess && sess.expiresAt >= Date.now() && store.accounts[sess.nameKey]) {
+      viewerKey = sess.nameKey;
+    }
+  }
+
+  const powerIdx = viewerKey ? fullPower.findIndex(e => e.nameKey === viewerKey) : -1;
+  const pvpIdx = viewerKey ? fullPvp.findIndex(e => e.nameKey === viewerKey) : -1;
+  const dungeonIdx = viewerKey ? fullDungeon.findIndex(e => e.nameKey === viewerKey) : -1;
 
   res.json({
-    ranking: buildTop50Ranking(),
+    ranking: fullPower.slice(0, 50),
     season: getRankingSeasonPayload(),
-    pvpRanking: allPvp,
+    pvpRanking: fullPvp.slice(0, 50),
     pvpSeason: getPvpSeasonPayload(),
-    dungeonRanking: buildDungeonRanking(),
+    dungeonRanking: fullDungeon.slice(0, 50),
+    totalPlayers: fullPower.length,
+    myRanks: {
+      power: powerIdx >= 0 ? powerIdx + 1 : null,
+      pvp: pvpIdx >= 0 ? pvpIdx + 1 : null,
+      dungeon: dungeonIdx >= 0 ? dungeonIdx + 1 : null,
+    },
   });
 });
 

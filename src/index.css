@@ -190,6 +190,74 @@
   box-shadow: 0 0 24px rgba(244, 63, 94, 0.28), 0 0 18px rgba(251, 191, 36, 0.2);
 }
 
+/* ETR (Eternal Rare) Rarity */
+.rarity-etr-badge {
+  background: linear-gradient(125deg, #0c4a6e 0%, #0d9488 42%, #10b981 74%, #a7f3d0 100%);
+  background-size: 220% 220%;
+  animation: infinityShimmer 4s ease-in-out infinite;
+  color: #ecfdf5;
+  border: 1px solid rgba(110, 231, 183, 0.9);
+  box-shadow: 0 0 14px rgba(20, 184, 166, 0.5);
+  letter-spacing: 0.06em;
+}
+.rarity-etr-card {
+  background: radial-gradient(ellipse at top right, rgba(20, 184, 166, 0.24) 0%, transparent 55%), linear-gradient(160deg, #041d1c 0%, #071318 55%, #072219 100%);
+  border: 1.5px solid rgba(45, 212, 191, 0.82);
+  box-shadow: 0 0 24px rgba(20, 184, 166, 0.26);
+}
+
+/* GXR (Galaxy Rare) Rarity */
+.rarity-gxr-badge {
+  background: linear-gradient(125deg, #1e1b4b 0%, #4338ca 34%, #9333ea 68%, #f472b6 100%);
+  background-size: 240% 240%;
+  animation: infinityShimmer 3.6s ease-in-out infinite;
+  color: #faf5ff;
+  border: 1px solid rgba(232, 121, 249, 0.92);
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.58);
+  letter-spacing: 0.06em;
+}
+.rarity-gxr-card {
+  background: radial-gradient(ellipse at top left, rgba(192, 132, 252, 0.28) 0%, transparent 55%), linear-gradient(160deg, #0d0720 0%, #110829 52%, #240c2b 100%);
+  border: 1.5px solid rgba(192, 132, 252, 0.85);
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.34), 0 0 18px rgba(236, 72, 153, 0.2);
+}
+
+/* EX (Extra Rare - immediately below INFINITY) */
+.rarity-ex-badge {
+  background: linear-gradient(125deg, #18181b 0%, #7f1d1d 32%, #ea580c 64%, #fde047 100%);
+  background-size: 240% 240%;
+  animation: infinityShimmer 3.2s ease-in-out infinite;
+  color: #fefce8;
+  border: 1px solid rgba(254, 240, 138, 0.95);
+  box-shadow: 0 0 16px rgba(234, 88, 12, 0.6);
+  letter-spacing: 0.08em;
+}
+.rarity-ex-card {
+  background: radial-gradient(ellipse at top right, rgba(249, 115, 22, 0.26) 0%, transparent 55%), linear-gradient(160deg, #1c0806 0%, #0f0706 52%, #261204 100%);
+  border: 1.5px solid rgba(251, 146, 60, 0.88);
+  box-shadow: 0 0 26px rgba(234, 88, 12, 0.32), 0 0 20px rgba(253, 224, 71, 0.2);
+}
+
+/* INF+ (Infinity Plus - between INFINITY and SUSHI) */
+.rarity-infplus-badge {
+  background: linear-gradient(125deg, #020617 0%, #0891b2 25%, #6366f1 50%, #e879f9 75%, #fef08a 100%);
+  background-size: 280% 280%;
+  animation: infinityShimmer 2.6s ease-in-out infinite;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.72), 0 0 14px rgba(232, 121, 249, 0.65);
+  letter-spacing: 0.08em;
+}
+.rarity-infplus-card {
+  background:
+    radial-gradient(ellipse at 20% 20%, rgba(34, 211, 238, 0.26) 0%, transparent 52%),
+    radial-gradient(ellipse at 85% 80%, rgba(232, 121, 249, 0.26) 0%, transparent 52%),
+    linear-gradient(160deg, #04081a 0%, #0f0a28 50%, #190924 100%);
+  border: 1.5px solid rgba(165, 243, 252, 0.92);
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.38), 0 0 24px rgba(232, 121, 249, 0.3);
+}
+
+
 /* SUSHI Special Rarity - Obsidian, Crimson Lacquer & Antique Gold */
 .rarity-sushi-badge {
   background: linear-gradient(125deg, #09090b 0%, #4c0519 32%, #9f1239 50%, #27180c 72%, #09090b 100%);

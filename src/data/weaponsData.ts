@@ -33,7 +33,11 @@ const WEAPON_UPGRADE_RARITY_MULT: Record<Rarity, number> = {
   EARTH: 120.0,
   UNIVERSE: 155.0,
   ULTIMATE: 195.0,
+  ETR: 215.0,
+  GXR: 235.0,
+  EX: 250.0,
   INFINITY: 260.0,
+  'INF+': 320.0,
   SUSHI: 180.0,
 };
 
@@ -191,7 +195,7 @@ export function generate300Weapons(): Weapon[] {
   ];
 
   const SUFFIXES = ['', '・改', '・真', '・極', '・絶', '・神'];
-  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'];
+  const RARITIES: Rarity[] = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'ETR', 'GXR', 'EX', 'INFINITY'];
   const ELEMENTS: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK', 'NONE'];
 
   const FORGE_POOL: Record<Rarity, { cost: number; mats: string[]; counts: [number, number] }> = {
@@ -208,7 +212,11 @@ export function generate300Weapons(): Weapon[] {
     EARTH: { cost: 170000, mats: ['終焉の星屑鉱', '原初神竜の逆鱗', '蝕日の灰鱗'], counts: [6, 9] },
     UNIVERSE: { cost: 220000, mats: ['蝕日の灰鱗', '無限の嵐晶', 'クロノブレイクの欠片'], counts: [7, 10] },
     ULTIMATE: { cost: 280000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '創滅の竜血'], counts: [7, 11] },
+    ETR: { cost: 310000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血'], counts: [7, 11] },
+    GXR: { cost: 335000, mats: ['無限の嵐晶', 'クロノブレイクの欠片', '星海の結晶'], counts: [8, 12] },
+    EX: { cost: 350000, mats: ['無限の嵐晶', '蝕日の灰鱗', '創滅の竜血', 'アルティマヒドラの鱗'], counts: [8, 12] },
     INFINITY: { cost: 360000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'クロノブレイクの欠片', '創滅の竜血', 'オメガクロニクルの聖核'], counts: [8, 12] },
+    'INF+': { cost: 550000, mats: ['無限の嵐晶', '蝕日の灰鱗', 'オメガクロニクルの聖核'], counts: [10, 14] },
     SUSHI: { cost: 180000, mats: ['深海の蒼核', '清流の真珠', '王冠スライムの結晶', '無限の嵐晶'], counts: [3, 5] },
   };
 
@@ -232,7 +240,11 @@ export function generate300Weapons(): Weapon[] {
     const elem = ELEMENTS[idx % ELEMENTS.length];
 
     const tierBonus =
+      rarity === 'INF+' ? 4800 :
       rarity === 'INFINITY' ? 2450 :
+      rarity === 'EX' ? 2220 :
+      rarity === 'GXR' ? 2020 :
+      rarity === 'ETR' ? 1850 :
       rarity === 'ULTIMATE' ? 1680 :
       rarity === 'UNIVERSE' ? 1240 :
       rarity === 'EARTH' ? 910 :
@@ -394,4 +406,70 @@ function ensure100HighTierWeapons(base: Weapon[]): Weapon[] {
   return out;
 }
 
-export const WEAPONS_DATABASE: Weapon[] = ensure100HighTierWeapons(generate300Weapons());
+export const INF_PLUS_DUNGEON_500_WEAPON_ID = 'w_inf_plus_500f_omega';
+
+const NEW_RARITY_WEAPONS: Weapon[] = [
+  // Flagship INF+ weapon strictly obtainable at Infinite Dungeon Floor 500
+  {
+    id: INF_PLUS_DUNGEON_500_WEAPON_ID,
+    name: '無限超越・オメガインフィニティ+',
+    type: 'KATANA',
+    typeName: '太刀',
+    rarity: 'INF+',
+    level: 1,
+    maxLevel: WEAPON_MAX_LEVEL,
+    limitBreak: 0,
+    atk: 6800,
+    spd: 260,
+    element: 'DRAGON',
+    elementPower: 1850,
+    requiredMaterials: [],
+    cost: 0,
+    description: '【INF+ / 無限ダンジョン500階層制覇限定】特殊効果：最初のターンに自身のATKを2倍、相手の異常状態付与を10ターン無効化する。',
+    iconSymbol: 'all_inclusive',
+    isCraftable: false,
+    isDungeonExclusive: true,
+    isGachaExclusive: false,
+  },
+  // Additional ETR / GXR / EX weapons (craftable & gacha)
+  ...Array.from({ length: 18 }, (_, i) => {
+    const rarities: Rarity[] = ['ETR', 'GXR', 'EX'];
+    const rarity = rarities[Math.floor(i / 6)];
+    const wt = WEAPON_TYPES[(i * 2) % WEAPON_TYPES.length];
+    const elems: ElementType[] = ['FIRE', 'WATER', 'THUNDER', 'ICE', 'DRAGON', 'HOLY', 'DARK'];
+    const elem = elems[i % elems.length];
+    const namesByTier: Record<string, string[]> = {
+      ETR: ['永遠煌刃・エターナル', '時空断絶・クロノス', '不滅蒼牙・イモータル', '永劫覇剣・エオン', '恒久神槍・アイオーン', '無限回廊・インペラトル'],
+      GXR: ['銀河星砕・ギャラクシア', '星雲滅光・ネビュラ', '超新星斬・スーパーノヴァ', '天の川龍・ミルキーウェイ', '星団雷戟・パルサー', '宇宙終焉・コズモブレイド'],
+      EX: ['極外神剣・エクストラ', '次元超越・EXリミット', '限界突破・EXオメガ', '神域絶閃・EXゼニス', '創滅断界・EXアポカリプス', '覇道天穿・EXインフィニット'],
+    };
+    const baseAtk = rarity === 'EX' ? 3900 : rarity === 'GXR' ? 3350 : 2850;
+    const baseSpd = rarity === 'EX' ? 210 : rarity === 'GXR' ? 185 : 165;
+    const isCraftable = i % 2 === 0;
+    return {
+      id: `w_new_${rarity.toLowerCase()}_${(i % 6) + 1}`,
+      name: `${namesByTier[rarity][i % 6]}・${wt.typeName}`,
+      type: wt.type,
+      typeName: wt.typeName,
+      rarity,
+      level: 1,
+      maxLevel: WEAPON_MAX_LEVEL,
+      limitBreak: 0,
+      atk: baseAtk + (i % 6) * 140,
+      spd: baseSpd + (i % 6) * 8,
+      element: elem,
+      elementPower: Math.floor((baseAtk + (i % 6) * 140) * 0.3),
+      cost: isCraftable ? (rarity === 'EX' ? 360000 : rarity === 'GXR' ? 320000 : 285000) : 0,
+      requiredMaterials: isCraftable
+        ? [{ name: '無限の嵐晶', count: rarity === 'EX' ? 8 : 6 }, { name: '創滅の竜血', count: rarity === 'EX' ? 6 : 4 }]
+        : [],
+      description: `【${rarity}】${rarity === 'EX' ? 'INF直下のエクストラレア' : rarity === 'GXR' ? '銀河の輝きを宿すギャラクシーレア' : '永遠の力を秘めたエターナルレア'}の${wt.typeName}。`,
+      iconSymbol: wt.icon,
+      isCraftable,
+      isGachaExclusive: !isCraftable,
+    } as Weapon;
+  }),
+];
+
+export const WEAPONS_DATABASE: Weapon[] = [...ensure100HighTierWeapons(generate300Weapons()), ...NEW_RARITY_WEAPONS];
+

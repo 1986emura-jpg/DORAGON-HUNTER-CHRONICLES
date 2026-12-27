@@ -99,6 +99,12 @@ export const RankingView: React.FC<RankingViewProps> = ({
   const [pvpRanking, setPvpRanking] = useState<PvpOpponent[]>([]);
   const [pvpSeason, setPvpSeason] = useState<PvpSeasonInfo | null>(null);
   const [dungeonRanking, setDungeonRanking] = useState<DungeonRankingEntry[]>([]);
+  const [totalPlayers, setTotalPlayers] = useState<number>(0);
+  const [myRanks, setMyRanks] = useState<{ power: number | null; pvp: number | null; dungeon: number | null }>({
+    power: null,
+    pvp: null,
+    dungeon: null,
+  });
   const [busy, setBusy] = useState(false);
   const [requestingName, setRequestingName] = useState<string | null>(null);
   const [inspectName, setInspectName] = useState<string | null>(null);
@@ -107,7 +113,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
   const myScore = calculatePowerScore(hunter);
   const myNormalFloor = Math.max(1, Number(hunter.dungeonFloorReached) || 1);
   const myUraFloor = Math.max(1, Number(hunter.uraDungeonFloorReached) || 1);
-  const myTotalFloor = myNormalFloor + myUraFloor;
+  const myInfiniteFloor = Math.max(1, Number(hunter.infiniteDungeonFloorReached) || 1);
   const myKey = account ? normalizeNameKey(account.name) : '';
   const myEntry = account ? ranking.find(r => normalizeNameKey(r.name) === myKey) : undefined;
   const myPvpIndex = account ? pvpRanking.findIndex(r => r.nameKey === myKey) : -1;
@@ -140,18 +146,28 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
   const fetchAllRanking = useCallback(async (notifyOk = false) => {
     try {
-      const res = await fetch('/api/ranking');
+      const res = await fetch('/api/ranking', {
+        headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : undefined,
+      });
       const data = await res.json();
       if (Array.isArray(data.ranking)) onRefreshRanking(data.ranking);
       if (data.season) setSeason(data.season);
       if (Array.isArray(data.pvpRanking)) setPvpRanking(data.pvpRanking);
       if (data.pvpSeason) setPvpSeason(data.pvpSeason);
       if (Array.isArray(data.dungeonRanking)) setDungeonRanking(data.dungeonRanking);
+      if (typeof data.totalPlayers === 'number') setTotalPlayers(data.totalPlayers);
+      if (data.myRanks && typeof data.myRanks === 'object') {
+        setMyRanks({
+          power: typeof data.myRanks.power === 'number' ? data.myRanks.power : null,
+          pvp: typeof data.myRanks.pvp === 'number' ? data.myRanks.pvp : null,
+          dungeon: typeof data.myRanks.dungeon === 'number' ? data.myRanks.dungeon : null,
+        });
+      }
       if (notifyOk) showNotice('ok', '最新順位へ更新しました。');
     } catch {
       if (notifyOk) showNotice('err', 'ランキング取得に失敗しました。');
     }
-  }, [onRefreshRanking]);
+  }, [onRefreshRanking, sessionToken]);
 
   useEffect(() => {
     fetchAllRanking(false);
@@ -588,21 +604,23 @@ export const RankingView: React.FC<RankingViewProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-fuchsia-300">
                   <Castle className="w-3.5 h-3.5" />
-                  <span>DUNGEON REACH RANKING · 表＋裏</span>
+                  <span>INFINITE DUNGEON RANKING · 無限ダンジョン到達層</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black font-serif tracking-wide royal-text-gold">
-                  ダンジョン到達ランキング（表＋裏）
+                  無限ダンジョン到達ランキング
                 </h1>
                 <p className="text-xs sm:text-sm text-stone-300 leading-relaxed max-w-xl">
-                  通常ダンジョン（表・最大100F）と裏ダンジョン（裏・最大100F）の<strong className="text-fuchsia-200">合計到達階層（最大200F）</strong>で競い合います。
+                  <strong className="text-fuchsia-200">無限ダンジョンの到達階層（回数）</strong>で全冒険者と競い合います（同層の場合は表＋裏＋危の合計層で判定）。
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <div className="bg-[#0a0907]/90 border border-fuchsia-500/45 rounded-xl px-4 py-2 min-w-[190px]">
-                  <div className="text-[10px] tracking-[0.12em] text-fuchsia-300">YOUR REACH (表＋裏)</div>
+                  <div className="text-[10px] tracking-[0.12em] text-fuchsia-300">YOUR INFINITE REACH</div>
                   <div className="text-xl font-black font-mono text-[#f7ebd0] tabular-nums flex items-baseline gap-2">
-                    <span>{myTotalFloor} F</span>
-                    {myDungeonEntry && <span className="text-xs font-bold text-fuchsia-300">第{myDungeonEntry.rank}位</span>}
+                    <span>無限 {myInfiniteFloor}F</span>
+                    {(myRanks.dungeon || myDungeonEntry?.rank) && (
+                      <span className="text-xs font-bold text-fuchsia-300">第{myRanks.dungeon || myDungeonEntry?.rank}位</span>
+                    )}
                   </div>
                   <div className="text-[11px] font-mono text-stone-400">
                     表 {myNormalFloor}F ＋ 裏 {myUraFloor}F
@@ -624,22 +642,27 @@ export const RankingView: React.FC<RankingViewProps> = ({
 
       {/* Prominent My Rank Summary Banner */}
       {(() => {
-        const totalCount =
+        const fallbackTotal =
           mode === 'POWER'
             ? ranking.length
             : mode === 'PVP'
             ? pvpRanking.length
             : dungeonRanking.length;
+        const totalCount = Math.max(totalPlayers, fallbackTotal);
         const myRankNum =
           mode === 'POWER'
-            ? myEntry?.rank || null
+            ? myRanks.power ?? myEntry?.rank ?? null
+            : mode === 'PVP'
+            ? myRanks.pvp ?? (myPvpIndex >= 0 ? myPvpIndex + 1 : null)
+            : myRanks.dungeon ?? myDungeonEntry?.rank ?? null;
+        const isInTop50 =
+          mode === 'POWER'
+            ? Boolean(myEntry)
             : mode === 'PVP'
             ? myPvpIndex >= 0
-              ? myPvpIndex + 1
-              : null
-            : myDungeonEntry?.rank || null;
+            : Boolean(myDungeonEntry);
         const modeLabel =
-          mode === 'POWER' ? '総合ランキング' : mode === 'PVP' ? 'PVPランキング' : 'ダンジョンランキング';
+          mode === 'POWER' ? '総合ランキング' : mode === 'PVP' ? 'PVPランキング' : '無限ダンジョンランキング';
         const scrollToMyRow = () => {
           sound.playClick();
           const el = document.getElementById('my-rank-row');
@@ -655,30 +678,37 @@ export const RankingView: React.FC<RankingViewProps> = ({
               </span>
               <div className="min-w-0">
                 <div className="text-[10px] font-black tracking-[0.16em] text-stone-300">
-                  {modeLabel}・あなたの現在位置
+                  {modeLabel}・全冒険者中のあなたの現在位置
                 </div>
                 {!account ? (
                   <div className="text-sm sm:text-base font-black text-white">
-                    ログインすると自分の順位（{totalCount}人中）が表示されます
+                    ログインすると自分の順位（全{totalCount.toLocaleString()}人の冒険者中）が表示されます
                   </div>
                 ) : myRankNum ? (
                   <div className="text-lg sm:text-xl font-black font-mono text-white tabular-nums flex items-baseline gap-2 flex-wrap">
-                    <span className="text-stone-300 text-sm font-sans font-bold">{totalCount.toLocaleString()}人中</span>
+                    <span className="text-stone-300 text-sm font-sans font-bold">
+                      全{totalCount.toLocaleString()}人の冒険者中
+                    </span>
                     <span className="text-2xl sm:text-3xl text-white underline decoration-2 underline-offset-4">
                       {myRankNum.toLocaleString()}位
                     </span>
                     <span className="px-2 py-0.5 rounded bg-white text-stone-950 text-[10px] font-sans font-black">
                       あなた
                     </span>
+                    {!isInTop50 && (
+                      <span className="text-[11px] font-sans font-bold text-amber-300">
+                        （TOP50圏外）
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div className="text-sm sm:text-base font-black text-stone-200">
-                    {totalCount.toLocaleString()}人中 圏外（50位以内を目指そう）
+                    全{totalCount.toLocaleString()}人の冒険者中（集計中・セーブ後に反映）
                   </div>
                 )}
               </div>
             </div>
-            {account && myRankNum && (
+            {account && isInTop50 && (
               <button
                 type="button"
                 onClick={scrollToMyRow}
@@ -728,7 +758,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 ? '総合序列一覧（1位〜50位）'
                 : mode === 'PVP'
                 ? 'PVP序列一覧（1位〜50位）'
-                : 'ダンジョン到達一覧（表＋裏・1位〜50位）'}
+                : '無限ダンジョン到達一覧（1位〜50位）'}
             </h2>
           </div>
         </div>
@@ -1020,7 +1050,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                       <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
                         <div className="text-right font-mono tabular-nums">
                           <div className="font-black text-base text-fuchsia-200">
-                            {entry ? `合計 ${entry.totalFloor}F` : '—'}
+                            {entry ? `無限 ${entry.infiniteFloor || 1}F` : '—'}
                           </div>
                           {entry && (
                             <div className="text-[11px] text-stone-300 mt-0.5">

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Combine, Sword, Shield, Zap, ArrowRight, Sparkles } from 'lucide-react';
-import { Armor, HunterState, Skill, Weapon } from '../types/game';
+import React, { useMemo, useState } from 'react';
+import { Combine, Sword, Shield, Zap, ArrowRight, Sparkles, ArrowUpDown, Search } from 'lucide-react';
+import { HunterState, Rarity } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { sound } from '../utils/audio';
 import { synthesizeArmors, synthesizeSkills, synthesizeWeapons, synthValue } from '../utils/synthesis';
@@ -11,12 +11,46 @@ interface SynthesisViewProps {
 }
 
 type SynthType = 'WEAPON' | 'ARMOR' | 'SKILL';
+type SynthSortMode = 'RARITY' | 'STAT' | 'LEVEL' | 'NAME';
+
+const RARITY_ORDER: Record<Rarity, number> = {
+  N: 1, UC: 2, R: 3, SR: 4, SSR: 5, UR: 6, LR: 7, SEC: 8, GOD: 9, 'GOD+': 10,
+  EARTH: 11, UNIVERSE: 12, ULTIMATE: 13, ETR: 14, GXR: 15, EX: 16, INFINITY: 17, 'INF+': 18, SUSHI: 19,
+};
+
+const RARITY_FILTER_OPTIONS: Array<{ value: 'ALL' | Rarity; label: string }> = [
+  { value: 'ALL', label: '全レアリティ' },
+  { value: 'SUSHI', label: 'SUSHI' },
+  { value: 'INF+', label: 'INF+' },
+  { value: 'INFINITY', label: 'INF' },
+  { value: 'EX', label: 'EX' },
+  { value: 'GXR', label: 'GXR' },
+  { value: 'ETR', label: 'ETR' },
+  { value: 'ULTIMATE', label: 'ULTIMATE' },
+  { value: 'UNIVERSE', label: 'UNIVERSE' },
+  { value: 'EARTH', label: 'EARTH' },
+  { value: 'GOD+', label: 'GOD+' },
+  { value: 'GOD', label: 'GOD' },
+  { value: 'SEC', label: 'SEC' },
+  { value: 'LR', label: 'LR' },
+  { value: 'UR', label: 'UR' },
+  { value: 'SSR', label: 'SSR' },
+  { value: 'SR', label: 'SR' },
+  { value: 'R', label: 'R' },
+  { value: 'UC', label: 'UC' },
+  { value: 'N', label: 'N' },
+];
 
 export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHunter }) => {
   const [synthType, setSynthType] = useState<SynthType>('WEAPON');
   const [slotAId, setSlotAId] = useState<string>('');
   const [slotBId, setSlotBId] = useState<string>('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<SynthSortMode>('RARITY');
+  const [sortDesc, setSortDesc] = useState<boolean>(true);
+  const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
+  const [searchText, setSearchText] = useState<string>('');
+  const [hideSynthesized, setHideSynthesized] = useState<boolean>(false);
 
   const showNotice = (msg: string) => {
     setNotice(msg);
@@ -50,6 +84,57 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
     if (!slotAId) setSlotAId(id);
     else setSlotBId(id);
   };
+
+  const sortedWeapons = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const list = hunter.ownedWeapons.filter(w => {
+      if (hideSynthesized && isAlreadySynthesized(w)) return false;
+      if (rarityFilter !== 'ALL' && w.rarity !== rarityFilter) return false;
+      if (q && !w.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const dir = sortDesc ? -1 : 1;
+    return list.sort((a, b) => {
+      if (sortMode === 'RARITY') return (RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity]) * dir || (a.atk - b.atk) * dir;
+      if (sortMode === 'STAT') return (a.atk - b.atk) * dir || (a.spd - b.spd) * dir;
+      if (sortMode === 'LEVEL') return ((a.level || 1) - (b.level || 1)) * dir || (a.atk - b.atk) * dir;
+      return a.name.localeCompare(b.name, 'ja') * dir;
+    });
+  }, [hunter.ownedWeapons, hideSynthesized, rarityFilter, searchText, sortMode, sortDesc]);
+
+  const sortedArmors = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const list = hunter.ownedArmors.filter(a => {
+      if (hideSynthesized && isAlreadySynthesized(a)) return false;
+      if (rarityFilter !== 'ALL' && a.rarity !== rarityFilter) return false;
+      if (q && !a.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const dir = sortDesc ? -1 : 1;
+    return list.sort((a, b) => {
+      if (sortMode === 'RARITY') return (RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity]) * dir || (a.def - b.def) * dir;
+      if (sortMode === 'STAT') return (a.def - b.def) * dir || (a.spd - b.spd) * dir;
+      if (sortMode === 'LEVEL') return ((a.level || 1) - (b.level || 1)) * dir || (a.def - b.def) * dir;
+      return a.name.localeCompare(b.name, 'ja') * dir;
+    });
+  }, [hunter.ownedArmors, hideSynthesized, rarityFilter, searchText, sortMode, sortDesc]);
+
+  const sortedSkills = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const list = hunter.ownedSkills.filter(s => {
+      if (hideSynthesized && isAlreadySynthesized(s)) return false;
+      if (rarityFilter !== 'ALL' && s.rarity !== rarityFilter) return false;
+      if (q && !s.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const dir = sortDesc ? -1 : 1;
+    return list.sort((a, b) => {
+      if (sortMode === 'RARITY') return (RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity]) * dir || (a.power - b.power) * dir;
+      if (sortMode === 'STAT') return (a.power - b.power) * dir || (a.mpCost - b.mpCost) * dir;
+      if (sortMode === 'LEVEL') return ((a.level || 1) - (b.level || 1)) * dir || (a.power - b.power) * dir;
+      return a.name.localeCompare(b.name, 'ja') * dir;
+    });
+  }, [hunter.ownedSkills, hideSynthesized, rarityFilter, searchText, sortMode, sortDesc]);
 
   const weaponA = synthType === 'WEAPON' ? hunter.ownedWeapons.find(w => w.id === slotAId) : undefined;
   const weaponB = synthType === 'WEAPON' ? hunter.ownedWeapons.find(w => w.id === slotBId) : undefined;
@@ -123,6 +208,11 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
     }
   };
 
+  const shownCount =
+    synthType === 'WEAPON' ? sortedWeapons.length :
+    synthType === 'ARMOR' ? sortedArmors.length :
+    sortedSkills.length;
+
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
       <div>
@@ -175,7 +265,6 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
 
       {/* Fusion Preview Stage */}
       <div className="grid grid-cols-1 md:grid-cols-11 gap-3 items-center bg-slate-950 border border-slate-800 rounded-2xl p-4">
-        {/* Slot A */}
         <div className="md:col-span-3 p-3 rounded-xl border border-dashed border-slate-700 min-h-[110px] flex flex-col items-center justify-center text-center gap-1.5">
           <div className="text-[10px] font-bold text-slate-400">ベース素材 A</div>
           {weaponA ? (
@@ -203,7 +292,6 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
 
         <div className="hidden md:flex justify-center text-slate-500 font-black text-xl">＋</div>
 
-        {/* Slot B */}
         <div className="md:col-span-3 p-3 rounded-xl border border-dashed border-slate-700 min-h-[110px] flex flex-col items-center justify-center text-center gap-1.5">
           <div className="text-[10px] font-bold text-slate-400">合成素材 B</div>
           {weaponB ? (
@@ -233,7 +321,6 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
           <ArrowRight className="w-6 h-6" />
         </div>
 
-        {/* Result Preview */}
         <div className="md:col-span-3 p-3 rounded-xl border border-amber-500/40 bg-amber-950/15 min-h-[110px] flex flex-col items-center justify-center text-center gap-1">
           <div className="text-[10px] font-bold text-amber-300">合成結果（×1.5倍・切捨）</div>
           {weaponA && weaponB ? (
@@ -293,14 +380,75 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
         <span>合成を実行する（選択した2つを消費して強化版を生成）</span>
       </button>
 
-      {/* Selectable Pool */}
-      <div className="space-y-2">
-        <div className="text-xs font-bold text-slate-300">
-          所持{synthType === 'WEAPON' ? '武器' : synthType === 'ARMOR' ? '防具' : '技'}一覧（2つ選択 · ← 横スクロール）
+      {/* Sort / Filter Controls */}
+      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold text-slate-200">
+            所持{synthType === 'WEAPON' ? '武器' : synthType === 'ARMOR' ? '防具' : '技'}一覧（{shownCount}件 · 2つ選択）
+          </div>
+          <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hideSynthesized}
+              onChange={e => setHideSynthesized(e.target.checked)}
+              className="rounded border-slate-700 bg-slate-900 accent-amber-400"
+            />
+            <span>合成済みを隠す</span>
+          </label>
         </div>
-        <div className="flex flex-row gap-2.5 overflow-x-auto pb-2">
-          {synthType === 'WEAPON' &&
-            hunter.ownedWeapons.map(w => {
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[160px]">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchText}
+              onChange={e => setSearchText(e.target.value)}
+              placeholder="名前で検索..."
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
+            />
+          </div>
+
+          <select
+            value={rarityFilter}
+            onChange={e => setRarityFilter(e.target.value as 'ALL' | Rarity)}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+          >
+            {RARITY_FILTER_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+
+          <select
+            value={sortMode}
+            onChange={e => setSortMode(e.target.value as SynthSortMode)}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+          >
+            <option value="RARITY">レア度順</option>
+            <option value="STAT">{synthType === 'WEAPON' ? 'ATK順' : synthType === 'ARMOR' ? 'DEF順' : '威力順'}</option>
+            <option value="LEVEL">レベル順</option>
+            <option value="NAME">名前順</option>
+          </select>
+
+          <button
+            onClick={() => setSortDesc(prev => !prev)}
+            className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-xs font-bold text-amber-300 flex items-center gap-1"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" />
+            <span>{sortDesc ? '降順' : '昇順'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Multi-column scrollable grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[400px] overflow-y-auto pr-1">
+        {synthType === 'WEAPON' &&
+          (sortedWeapons.length === 0 ? (
+            <div className="col-span-full py-8 text-center text-xs text-slate-500">
+              条件に一致する武器がありません。
+            </div>
+          ) : (
+            sortedWeapons.map(w => {
               const tag = w.id === slotAId ? 'A' : w.id === slotBId ? 'B' : null;
               const locked = isAlreadySynthesized(w);
               return (
@@ -308,18 +456,20 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                   key={w.id}
                   disabled={locked}
                   onClick={() => handlePickItem(w.id, locked)}
-                  className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                  className={`p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
                     locked
                       ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
                       : tag
                       ? 'bg-amber-950/40 border-amber-400 ring-1 ring-amber-400'
-                      : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      : 'bg-slate-950 border-slate-800 hover:border-slate-600'
                   }`}
                 >
                   <VisualBadge type="weapon" name={w.name} rarity={w.rarity} element={w.element} weaponType={w.type} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold text-slate-100 truncate">{w.name}</div>
-                    <div className="text-[10px] font-mono text-amber-300">ATK {w.atk} · SPD {w.spd}</div>
+                    <div className="text-[10px] font-mono text-amber-300">
+                      Lv.{w.level || 1} · ATK {w.atk} · SPD {w.spd}
+                    </div>
                   </div>
                   {locked ? (
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
@@ -328,10 +478,16 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                   ) : null}
                 </button>
               );
-            })}
+            })
+          ))}
 
-          {synthType === 'ARMOR' &&
-            hunter.ownedArmors.map(a => {
+        {synthType === 'ARMOR' &&
+          (sortedArmors.length === 0 ? (
+            <div className="col-span-full py-8 text-center text-xs text-slate-500">
+              条件に一致する防具がありません。
+            </div>
+          ) : (
+            sortedArmors.map(a => {
               const tag = a.id === slotAId ? 'A' : a.id === slotBId ? 'B' : null;
               const locked = isAlreadySynthesized(a);
               return (
@@ -339,18 +495,20 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                   key={a.id}
                   disabled={locked}
                   onClick={() => handlePickItem(a.id, locked)}
-                  className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                  className={`p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
                     locked
                       ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
                       : tag
                       ? 'bg-cyan-950/40 border-cyan-400 ring-1 ring-cyan-400'
-                      : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                      : 'bg-slate-950 border-slate-800 hover:border-slate-600'
                   }`}
                 >
                   <VisualBadge type="armor" name={a.name} rarity={a.rarity} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold text-slate-100 truncate">{a.name}</div>
-                    <div className="text-[10px] font-mono text-cyan-300">DEF {a.def} · SPD {a.spd}</div>
+                    <div className="text-[10px] font-mono text-cyan-300">
+                      Lv.{a.level || 1} · DEF {a.def} · SPD {a.spd}
+                    </div>
                   </div>
                   {locked ? (
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
@@ -359,45 +517,47 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ hunter, onUpdateHu
                   ) : null}
                 </button>
               );
-            })}
+            })
+          ))}
 
-          {synthType === 'SKILL' &&
-            (hunter.ownedSkills.length < 2 ? (
-              <div className="w-full py-8 text-center text-xs text-slate-500">
-                合成するには同じ種類の技が2つ以上必要です。
-              </div>
-            ) : (
-              hunter.ownedSkills.map(s => {
-                const tag = s.id === slotAId ? 'A' : s.id === slotBId ? 'B' : null;
-                const locked = isAlreadySynthesized(s);
-                return (
-                  <button
-                    key={s.id}
-                    disabled={locked}
-                    onClick={() => handlePickItem(s.id, locked)}
-                    className={`min-w-[235px] shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
-                      locked
-                        ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
-                        : tag
-                        ? 'bg-purple-950/40 border-purple-400 ring-1 ring-purple-400'
-                        : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <VisualBadge type="skill" name={s.name} rarity={s.rarity} element={s.element} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-slate-100 truncate">{s.name}</div>
-                      <div className="text-[10px] font-mono text-purple-300">威力 {s.power} · MP {s.mpCost}</div>
+        {synthType === 'SKILL' &&
+          (sortedSkills.length === 0 ? (
+            <div className="col-span-full py-8 text-center text-xs text-slate-500">
+              条件に一致する技がありません。
+            </div>
+          ) : (
+            sortedSkills.map(s => {
+              const tag = s.id === slotAId ? 'A' : s.id === slotBId ? 'B' : null;
+              const locked = isAlreadySynthesized(s);
+              return (
+                <button
+                  key={s.id}
+                  disabled={locked}
+                  onClick={() => handlePickItem(s.id, locked)}
+                  className={`p-2.5 rounded-xl border flex items-center gap-2.5 text-left transition-all ${
+                    locked
+                      ? 'bg-slate-950/50 border-slate-800 opacity-50 cursor-not-allowed'
+                      : tag
+                      ? 'bg-purple-950/40 border-purple-400 ring-1 ring-purple-400'
+                      : 'bg-slate-950 border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  <VisualBadge type="skill" name={s.name} rarity={s.rarity} element={s.element} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-100 truncate">{s.name}</div>
+                    <div className="text-[10px] font-mono text-purple-300">
+                      Lv.{s.level || 1} · 威力 {s.power} · MP {s.mpCost}
                     </div>
-                    {locked ? (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
-                    ) : tag ? (
-                      <span className="px-2 py-0.5 rounded bg-purple-400 text-slate-950 font-black text-[10px]">{tag}</span>
-                    ) : null}
-                  </button>
-                );
-              })
-            ))}
-        </div>
+                  </div>
+                  {locked ? (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 text-rose-300 border border-rose-500/40 font-bold text-[10px] whitespace-nowrap">合成済</span>
+                  ) : tag ? (
+                    <span className="px-2 py-0.5 rounded bg-purple-400 text-slate-950 font-black text-[10px]">{tag}</span>
+                  ) : null}
+                </button>
+              );
+            })
+          ))}
       </div>
     </div>
   );
