@@ -42,6 +42,16 @@ export const STATUS_META_MAP: Record<StatusConditionType, StatusMeta> = {
     icon: 'local_fire_department',
     description: '毎ターンHPの1/12減少 ＆ 攻撃技威力1/2',
   },
+  GREAT_BURN: {
+    type: 'GREAT_BURN',
+    name: '大やけど',
+    badgeLabel: '大やけど',
+    colorClass: 'text-rose-300',
+    borderClass: 'border-rose-400/80',
+    bgClass: 'bg-rose-950/90',
+    icon: 'whatshot',
+    description: '毎ターン最大HPの1/8減少 ＆ ATK半減 ＆ DEF-50%',
+  },
   TOXIC: {
     type: 'TOXIC',
     name: '猛毒',
@@ -93,6 +103,9 @@ export function calculateStatusTickDamage(status: ActiveStatus | null | undefine
   if (status.type === 'BURN') {
     return Math.max(1, Math.floor(maxHp / 12));
   }
+  if (status.type === 'GREAT_BURN') {
+    return Math.max(1, Math.floor(maxHp / 8));
+  }
   return 0;
 }
 
@@ -117,7 +130,7 @@ export function checkConfusionSelfAttack(status: ActiveStatus | null | undefined
  * - やけど: 相手の攻撃技の威力を 1/2 にする
  */
 export function applyStatusDamageModifier(rawDamage: number, status: ActiveStatus | null | undefined): number {
-  if (status && status.type === 'BURN') {
+  if (status && (status.type === 'BURN' || status.type === 'GREAT_BURN')) {
     return Math.max(1, Math.floor(rawDamage * 0.5));
   }
   return rawDamage;

@@ -7,16 +7,23 @@ import {
   GEM_SHARD_NAME,
   JEWEL_CRYSTAL_ID,
   JEWEL_CRYSTAL_NAME,
+  JEWEL_MAX_LEVEL,
   JEWELS_DATABASE,
   MASTERY_MILESTONES,
   UPGRADE_STONE_ID,
   UPGRADE_STONE_NAME,
   addInventoryItemCount,
   addWeeklyPassProgress,
+  formatJewelBonus,
+  getArmorMasteryInfo,
+  getArmorMasteryKey,
   getDismantleYield,
   getInventoryCount,
   getItemMaxSlots,
   getJewelById,
+  getJewelLevel,
+  getJewelUpgradeCost,
+  getScaledJewelBonus,
   getWeaponMasteryInfo,
   getWeaponMasteryKey,
 } from '../data/newFeaturesData';
@@ -38,6 +45,7 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
 }) => {
   const [subTab, setSubTab] = useState<'JEWELS' | 'MASTERY' | 'DISMANTLE'>(initialSubTab);
   const [slotTarget, setSlotTarget] = useState<'WEAPON' | 'SUB' | 'ARMOR'>('WEAPON');
+  const [masteryKind, setMasteryKind] = useState<'WEAPON' | 'ARMOR'>('WEAPON');
   const [dismantleKind, setDismantleKind] = useState<'WEAPON' | 'ARMOR'>('WEAPON');
   const [dismantleRarity, setDismantleRarity] = useState<'ALL' | Rarity>('ALL');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -99,6 +107,47 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
     });
     sound.playFanfare();
     showNotice('ok', `装飾珠「${def.name}」を精錬しました！`);
+  };
+
+  const handleUpgradeJewel = (jewelId: string) => {
+    const def = getJewelById(jewelId);
+    if (!def) return;
+    const curLv = getJewelLevel(hunter, jewelId);
+    if (curLv >= JEWEL_MAX_LEVEL) {
+      showNotice('err', `「${def.name}」はすでに最大レベル（Lv.${JEWEL_MAX_LEVEL}）です！`);
+      return;
+    }
+    const cost = getJewelUpgradeCost(def, curLv);
+    if (hunter.gold < cost.gold) {
+      showNotice('err', `ゴールドが不足しています（必要: ${cost.gold.toLocaleString()} G）。`);
+      return;
+    }
+    if (crystalsOwned < cost.crystals) {
+      showNotice('err', `${JEWEL_CRYSTAL_NAME}が不足しています（必要: ${cost.crystals}個）。`);
+      return;
+    }
+    let need = cost.crystals;
+    const nextInv = hunter.inventory
+      .map(it => {
+        if ((it.id === JEWEL_CRYSTAL_ID || it.name === JEWEL_CRYSTAL_NAME) && need > 0) {
+          const take = Math.min(it.count, need);
+          need -= take;
+          return { ...it, count: it.count - take };
+        }
+        return it;
+      })
+      .filter(it => it.count > 0);
+    const nextLv = curLv + 1;
+    onUpdateHunter({
+      gold: hunter.gold - cost.gold,
+      inventory: nextInv,
+      jewelLevels: {
+        ...(hunter.jewelLevels || {}),
+        [jewelId]: nextLv,
+      },
+    });
+    sound.playFanfare();
+    showNotice('ok', `装飾珠「${def.name}」を Lv.${curLv} → Lv.${nextLv} に強化しました！`);
   };
 
   const handleEquipJewel = (jewelId: string) => {
@@ -201,6 +250,29 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
     return [...map.values()].sort((a, b) => Number(b.equipped) - Number(a.equipped) || b.kills - a.kills);
   }, [hunter.ownedWeapons, hunter.weaponMastery, hunter.equippedWeapon, hunter.subWeapon]);
 
+  const armorMasteryList = useMemo(() => {
+    const map = new Map<string, { name: string; rarity: Rarity; battles: number; equipped: boolean }>();
+    const am = hunter.armorMastery || {};
+    for (const a of hunter.ownedArmors) {
+      const k = getArmorMasteryKey(a);
+      if (!k) continue;
+      if (!map.has(k)) {
+        map.set(k, {
+          name: a.name,
+          rarity: a.rarity,
+          battles: am[k] || 0,
+          equipped: hunter.equippedArmor.name === a.name,
+        });
+      }
+    }
+    for (const [k, battles] of Object.entries(am)) {
+      if (!map.has(k)) {
+        map.set(k, { name: k, rarity: 'R', battles, equipped: hunter.equippedArmor.name === k });
+      }
+    }
+    return [...map.values()].sort((a, b) => Number(b.equipped) - Number(a.equipped) || b.battles - a.battles);
+  }, [hunter.ownedArmors, hunter.armorMastery, hunter.equippedArmor]);
+
   const handleClaimMastery = (weaponName: string, level: number, gems: number, crystals: number) => {
     const key = `${weaponName}__lv${level}`;
     const claimed = hunter.claimedMasteryMilestones || [];
@@ -223,6 +295,30 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
     });
     sound.playFanfare();
     showNotice('ok', `「${weaponName}」熟練Lv.${level} 達成報酬！ +${gems.toLocaleString()}竜晶石 / ${JEWEL_CRYSTAL_NAME}×${crystals}`);
+  };
+
+  const handleClaimArmorMastery = (armorName: string, level: number, gems: number, crystals: number) => {
+    const key = `${armorName}__lv${level}`;
+    const claimed = hunter.claimedArmorMasteryMilestones || [];
+    if (claimed.includes(key)) return;
+    const nextInv = addInventoryItemCount(
+      hunter.inventory,
+      {
+        id: JEWEL_CRYSTAL_ID,
+        name: JEWEL_CRYSTAL_NAME,
+        type: 'MATERIAL',
+        description: '装飾珠の精錬に使う輝く結晶。分解・釣り・派遣で入手可能。',
+        sellPrice: 200,
+      },
+      crystals
+    );
+    onUpdateHunter({
+      gems: hunter.gems + gems,
+      inventory: nextInv,
+      claimedArmorMasteryMilestones: [...claimed, key],
+    });
+    sound.playFanfare();
+    showNotice('ok', `防具「${armorName}」熟練Lv.${level} 達成報酬！ +${gems.toLocaleString()}竜晶石 / ${JEWEL_CRYSTAL_NAME}×${crystals}`);
   };
 
   // #20 Dismantle candidates (exclude equipped & pet-equipped)
@@ -352,8 +448,8 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
 
         <div className="grid grid-cols-3 gap-2">
           {[
-            { id: 'JEWELS', label: '装飾珠スロット', icon: 'diamond' },
-            { id: 'MASTERY', label: '武器熟練度', icon: 'military_tech' },
+            { id: 'JEWELS', label: '装飾珠スロット＆強化', icon: 'diamond' },
+            { id: 'MASTERY', label: '武具熟練度', icon: 'military_tech' },
             { id: 'DISMANTLE', label: '分解・リサイクル', icon: 'recycling' },
           ].map(t => (
             <button
@@ -428,10 +524,14 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
                   {Array.from({ length: activeMaxSlots }).map((_, idx) => {
                     const jId = activeSlots[idx];
                     const def = jId ? getJewelById(jId) : null;
+                    const lv = def ? getJewelLevel(hunter, def.id) : 1;
+                    const scaled = def ? getScaledJewelBonus(def, lv) : null;
+                    const upCost = def && lv < JEWEL_MAX_LEVEL ? getJewelUpgradeCost(def, lv) : null;
+                    const canUp = Boolean(upCost && hunter.gold >= upCost.gold && crystalsOwned >= upCost.crystals);
                     return (
                       <div
                         key={idx}
-                        className={`p-2.5 rounded-lg border flex items-center justify-between ${
+                        className={`p-2.5 rounded-lg border flex items-center justify-between gap-2 ${
                           def ? def.colorClass : 'border-dashed border-slate-700 bg-slate-900/50 text-slate-500'
                         }`}
                       >
@@ -440,17 +540,35 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="material-symbols-outlined text-base shrink-0">{def.iconSymbol}</span>
                               <div className="min-w-0">
-                                <div className="text-xs font-black truncate">{def.name}</div>
-                                <div className="text-[10px] opacity-85">{def.description}</div>
+                                <div className="text-xs font-black truncate flex items-center gap-1">
+                                  <span>{def.name}</span>
+                                  <span className="text-[9px] font-mono px-1 rounded bg-black/50 text-amber-300 border border-amber-400/40">
+                                    Lv.{lv}/{JEWEL_MAX_LEVEL}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] opacity-90">{scaled ? formatJewelBonus(scaled) : def.description}</div>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleUnequipJewel(idx)}
-                              className="px-2 py-1 rounded bg-black/40 hover:bg-black/70 text-[10px] font-bold shrink-0"
-                            >
-                              外す
-                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {upCost && (
+                                <button
+                                  type="button"
+                                  disabled={!canUp}
+                                  onClick={() => handleUpgradeJewel(def.id)}
+                                  title={`強化: ${upCost.gold.toLocaleString()}G + 晶${upCost.crystals}`}
+                                  className="px-2 py-1 rounded bg-emerald-500/85 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 text-[10px] font-black"
+                                >
+                                  強化
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleUnequipJewel(idx)}
+                                className="px-2 py-1 rounded bg-black/40 hover:bg-black/70 text-[10px] font-bold"
+                              >
+                                外す
+                              </button>
+                            </div>
                           </>
                         ) : (
                           <div className="text-[11px]">空きスロット #{idx + 1}（右の一覧から装着）</div>
@@ -472,7 +590,11 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
               {JEWELS_DATABASE.map(def => {
                 const count = ownedJewels[def.id] || 0;
+                const lv = getJewelLevel(hunter, def.id);
+                const scaled = getScaledJewelBonus(def, lv);
+                const upCost = lv < JEWEL_MAX_LEVEL ? getJewelUpgradeCost(def, lv) : null;
                 const canCraft = hunter.gold >= def.craftCostGold && crystalsOwned >= def.craftCrystalCost;
+                const canUp = Boolean(upCost && hunter.gold >= upCost.gold && crystalsOwned >= upCost.crystals);
                 const isArmorTarget = slotTarget === 'ARMOR';
                 const restrictionBlocked =
                   (def.equipRestriction === 'WEAPON' && isArmorTarget) ||
@@ -483,7 +605,12 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="material-symbols-outlined text-lg shrink-0">{def.iconSymbol}</span>
                         <div className="min-w-0">
-                          <div className="text-xs font-black truncate">{def.name}</div>
+                          <div className="text-xs font-black truncate flex items-center gap-1.5">
+                            <span>{def.name}</span>
+                            <span className="text-[9px] font-mono px-1 rounded bg-black/50 text-amber-300 border border-amber-400/40 shrink-0">
+                              Lv.{lv}/{JEWEL_MAX_LEVEL}
+                            </span>
+                          </div>
                           <div className="text-[10px] opacity-80 flex items-center gap-1.5 flex-wrap">
                             <span>{def.rarity} · 所持 {count}個</span>
                             {def.equipRestriction === 'WEAPON' && (
@@ -496,7 +623,10 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
                         </div>
                       </div>
                     </div>
-                    <div className="text-[11px] font-bold text-slate-100">{def.description}</div>
+                    <div className="text-[11px] font-bold text-slate-100">
+                      {formatJewelBonus(scaled)}
+                      {lv > 1 && <span className="ml-1 text-[9px] text-emerald-300 font-mono">(強化済)</span>}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -516,6 +646,21 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
                         {restrictionBlocked ? (def.equipRestriction === 'WEAPON' ? '武器用' : '防具用') : '装着'}
                       </button>
                     </div>
+                    {upCost ? (
+                      <button
+                        type="button"
+                        disabled={!canUp}
+                        onClick={() => handleUpgradeJewel(def.id)}
+                        className="w-full py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900/90 disabled:opacity-40 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold flex items-center justify-center gap-1 font-mono"
+                      >
+                        <span className="material-symbols-outlined text-[12px]">upgrade</span>
+                        <span>Lv.{lv}→{lv + 1} 強化 ({upCost.gold.toLocaleString()}G + 晶{upCost.crystals})</span>
+                      </button>
+                    ) : (
+                      <div className="w-full py-1 text-center rounded-lg bg-amber-950/40 border border-amber-400/30 text-[10px] font-black text-amber-300">
+                        最大レベル到達（Lv.{JEWEL_MAX_LEVEL} MAX）
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -526,76 +671,168 @@ export const JewelMasteryDismantleView: React.FC<JewelMasteryDismantleViewProps>
 
       {subTab === 'MASTERY' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-black text-amber-300 font-serif">武器熟練度・愛着レベル</h2>
+              <h2 className="text-sm font-black text-amber-300 font-serif">
+                {masteryKind === 'WEAPON' ? '武器熟練度・愛着レベル' : '防具熟練度・鉄壁レベル'}
+              </h2>
               <p className="text-[11px] text-slate-400">
-                戦闘勝利ごとに装備中の武器（二刀流時はサブも）の熟練度が上昇！ 1Lvごとに <strong className="text-rose-300">ATK+2% / 会心+0.8%</strong> 強化。
+                {masteryKind === 'WEAPON' ? (
+                  <>
+                    戦闘勝利ごとに装備中の武器（二刀流時はサブも）の熟練度が上昇！ 1Lvごとに <strong className="text-rose-300">ATK+2% / 会心+0.8%</strong> 強化。
+                  </>
+                ) : (
+                  <>
+                    戦闘勝利ごとに装備中の防具の熟練度が上昇！ 1Lvごとに <strong className="text-sky-300">DEF+2% / HP+1% / 軽減+0.7%</strong> 強化。
+                  </>
+                )}
               </p>
             </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => { sound.playClick(); setMasteryKind('WEAPON'); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black border ${masteryKind === 'WEAPON' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}
+              >
+                武器熟練度
+              </button>
+              <button
+                type="button"
+                onClick={() => { sound.playClick(); setMasteryKind('ARMOR'); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black border ${masteryKind === 'ARMOR' ? 'bg-sky-400 text-slate-950 border-sky-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}
+              >
+                防具熟練度
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[580px] overflow-y-auto pr-1">
-            {masteryList.map(entry => {
-              const info = getWeaponMasteryInfo(entry.kills);
-              const claimed = hunter.claimedMasteryMilestones || [];
-              return (
-                <div
-                  key={entry.name}
-                  className={`p-3.5 rounded-xl border space-y-2.5 ${
-                    entry.equipped
-                      ? 'bg-amber-950/20 border-amber-400/60'
-                      : 'bg-slate-950 border-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black text-slate-100 truncate">{entry.name}</span>
-                        {entry.equipped && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black shrink-0">装備中</span>
-                        )}
+
+          {masteryKind === 'WEAPON' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[580px] overflow-y-auto pr-1">
+              {masteryList.map(entry => {
+                const info = getWeaponMasteryInfo(entry.kills);
+                const claimed = hunter.claimedMasteryMilestones || [];
+                return (
+                  <div
+                    key={entry.name}
+                    className={`p-3.5 rounded-xl border space-y-2.5 ${
+                      entry.equipped
+                        ? 'bg-amber-950/20 border-amber-400/60'
+                        : 'bg-slate-950 border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-black text-slate-100 truncate">{entry.name}</span>
+                          {entry.equipped && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black shrink-0">装備中</span>
+                          )}
+                        </div>
+                        <div className="text-[10px] font-mono text-amber-300">
+                          熟練 Lv.{info.level} · 討伐 {info.kills}回 · ATK+{info.atkPctBonus}% / 会心+{info.critBonus}%
+                        </div>
                       </div>
-                      <div className="text-[10px] font-mono text-amber-300">
-                        熟練 Lv.{info.level} · 討伐 {info.kills}回 · ATK+{info.atkPctBonus}% / 会心+{info.critBonus}%
+                    </div>
+                    <div className="space-y-1">
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-amber-500 to-rose-400" style={{ width: `${info.progressPct}%` }} />
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400 text-right">
+                        {info.currentIntoLevel} / {info.neededForNext} ({info.progressPct}%)
                       </div>
                     </div>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                      <div className="h-full bg-gradient-to-r from-amber-500 to-rose-400" style={{ width: `${info.progressPct}%` }} />
+                    <div className="flex flex-wrap gap-1.5">
+                      {MASTERY_MILESTONES.map(ms => {
+                        const key = `${entry.name}__lv${ms.level}`;
+                        const isClaimed = claimed.includes(key);
+                        const reached = info.level >= ms.level;
+                        return (
+                          <button
+                            key={ms.level}
+                            type="button"
+                            disabled={!reached || isClaimed}
+                            onClick={() => handleClaimMastery(entry.name, ms.level, ms.gems, ms.crystals)}
+                            className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                              isClaimed
+                                ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
+                                : reached
+                                ? 'bg-amber-400 hover:bg-amber-300 border-amber-300 text-slate-950'
+                                : 'bg-slate-900 border-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {isClaimed ? `Lv.${ms.level} 済` : `Lv.${ms.level}: ${ms.gems}晶`}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-400 text-right">
-                      {info.currentIntoLevel} / {info.neededForNext} ({info.progressPct}%)
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[580px] overflow-y-auto pr-1">
+              {armorMasteryList.map(entry => {
+                const info = getArmorMasteryInfo(entry.battles);
+                const claimed = hunter.claimedArmorMasteryMilestones || [];
+                return (
+                  <div
+                    key={entry.name}
+                    className={`p-3.5 rounded-xl border space-y-2.5 ${
+                      entry.equipped
+                        ? 'bg-sky-950/20 border-sky-400/60'
+                        : 'bg-slate-950 border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-black text-slate-100 truncate">{entry.name}</span>
+                          {entry.equipped && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 text-[9px] font-black shrink-0">装備中</span>
+                          )}
+                        </div>
+                        <div className="text-[10px] font-mono text-sky-300">
+                          熟練 Lv.{info.level} · 着用勝利 {info.battles}回 · DEF+{info.defPctBonus}% / HP+{info.hpPctBonus}% / 軽減+{info.damageCutBonus}%
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-sky-500 to-cyan-300" style={{ width: `${info.progressPct}%` }} />
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400 text-right">
+                        {info.currentIntoLevel} / {info.neededForNext} ({info.progressPct}%)
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {MASTERY_MILESTONES.map(ms => {
+                        const key = `${entry.name}__lv${ms.level}`;
+                        const isClaimed = claimed.includes(key);
+                        const reached = info.level >= ms.level;
+                        return (
+                          <button
+                            key={ms.level}
+                            type="button"
+                            disabled={!reached || isClaimed}
+                            onClick={() => handleClaimArmorMastery(entry.name, ms.level, ms.gems, ms.crystals)}
+                            className={`px-2 py-1 rounded text-[10px] font-bold border ${
+                              isClaimed
+                                ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
+                                : reached
+                                ? 'bg-sky-400 hover:bg-sky-300 border-sky-300 text-slate-950'
+                                : 'bg-slate-900 border-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {isClaimed ? `Lv.${ms.level} 済` : `Lv.${ms.level}: ${ms.gems}晶`}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {MASTERY_MILESTONES.map(ms => {
-                      const key = `${entry.name}__lv${ms.level}`;
-                      const isClaimed = claimed.includes(key);
-                      const reached = info.level >= ms.level;
-                      return (
-                        <button
-                          key={ms.level}
-                          type="button"
-                          disabled={!reached || isClaimed}
-                          onClick={() => handleClaimMastery(entry.name, ms.level, ms.gems, ms.crystals)}
-                          className={`px-2 py-1 rounded text-[10px] font-bold border ${
-                            isClaimed
-                              ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
-                              : reached
-                              ? 'bg-amber-400 hover:bg-amber-300 border-amber-300 text-slate-950'
-                              : 'bg-slate-900 border-slate-800 text-slate-500'
-                          }`}
-                        >
-                          {isClaimed ? `Lv.${ms.level} 済` : `Lv.${ms.level}: ${ms.gems}晶`}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

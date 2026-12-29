@@ -13,7 +13,7 @@ import {
   CheckCircle2,
   Skull,
 } from 'lucide-react';
-import { AccountInfo, GuildFacilities, GuildOverview, GuildRaidRankEntry, GuildSummary } from '../types/game';
+import { AccountInfo, GuildFacilities, GuildOverview, GuildRaidRankEntry, GuildSummary, HunterState } from '../types/game';
 import { AvatarImage } from './AvatarImage';
 import { sound } from '../utils/audio';
 
@@ -21,6 +21,8 @@ interface GuildViewProps {
   account: AccountInfo | null;
   sessionToken: string | null;
   guildUpdateTick: number;
+  hunter?: HunterState;
+  onUpdateHunter?: (updated: Partial<HunterState>) => void;
   onOpenAccount: () => void;
 }
 
@@ -37,6 +39,8 @@ export const GuildView: React.FC<GuildViewProps> = ({
   account,
   sessionToken,
   guildUpdateTick,
+  hunter,
+  onUpdateHunter,
   onOpenAccount,
 }) => {
   const [overview, setOverview] = useState<GuildOverview>({
@@ -117,8 +121,20 @@ export const GuildView: React.FC<GuildViewProps> = ({
 
   const handleDonateFacility = async (facility: 'EXP' | 'DROP' | 'ATK' | 'DEF', amount: number) => {
     if (!sessionToken) { onOpenAccount(); return; }
+    if (hunter && hunter.gold < amount) {
+      showNotice('err', `ゴールドが不足しています（所持: ${hunter.gold.toLocaleString()} G / 必要: ${amount.toLocaleString()} G）。`);
+      return;
+    }
     setBusy(true);
     try {
+      // Ensure latest client hunter gold is flushed to server before donating
+      if (hunter) {
+        await fetch('/api/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+          body: JSON.stringify({ hunterState: hunter }),
+        }).catch(() => null);
+      }
       const res = await fetch('/api/guild/donate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
@@ -128,7 +144,17 @@ export const GuildView: React.FC<GuildViewProps> = ({
       if (!res.ok) { showNotice('err', data.error || '寄付に失敗しました。'); return; }
       sound.playFanfare();
       if (data.facilities) setFacilities(data.facilities);
-      showNotice('ok', data.leveledUp ? `施設レベルアップ達成！（${facility}強化）` : `${amount.toLocaleString()}G をギルド金庫へ寄付しました！`);
+      if (data.hunterState && typeof data.hunterState.gold === 'number' && onUpdateHunter) {
+        onUpdateHunter({ gold: data.hunterState.gold });
+      } else if (hunter && onUpdateHunter) {
+        onUpdateHunter({ gold: Math.max(0, hunter.gold - amount) });
+      }
+      showNotice(
+        'ok',
+        data.leveledUp
+          ? `施設レベルアップ達成！（${facility} → Lv.${data.newLevel || '?'}）`
+          : `${amount.toLocaleString()}G をギルド金庫へ寄付しました！`
+      );
     } catch {
       showNotice('err', '通信エラーが発生しました。');
     } finally {

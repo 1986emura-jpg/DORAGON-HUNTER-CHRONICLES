@@ -22,8 +22,8 @@ export type Rarity =
   | 'INF+'
   | 'SUSHI';
 
-// Status conditions: 毒 (1/8 HP), 麻痺 (30% immobilized), やけど (1/12 HP & ATK halved), 猛毒 (1/4 HP), 混乱 (50% self-attack, 3 turns)
-export type StatusConditionType = 'POISON' | 'PARALYSIS' | 'BURN' | 'TOXIC' | 'CONFUSION';
+// Status conditions: 毒 (1/8 HP), 麻痺 (30% immobilized), やけど (1/12 HP & ATK halved), 猛毒 (1/4 HP), 混乱 (50% self-attack, 3 turns), 大やけど (1/8 HP, ATK -50%, DEF -50%)
+export type StatusConditionType = 'POISON' | 'PARALYSIS' | 'BURN' | 'GREAT_BURN' | 'TOXIC' | 'CONFUSION';
 
 export interface ActiveStatus {
   type: StatusConditionType;
@@ -419,13 +419,43 @@ export interface HunterState {
   // Expanded features (#11, #18, #20, #22, #25, #48)
   ownedJewels?: Record<string, number>;
   equippedJewelsByItem?: Record<string, string[]>;
+  jewelLevels?: Record<string, number>;
   weaponMastery?: Record<string, number>;
   claimedMasteryMilestones?: string[];
+  armorMastery?: Record<string, number>;
+  claimedArmorMasteryMilestones?: string[];
+  ownedMonsterHearts?: MonsterHeart[];
+  equippedMonsterHeartIds?: string[];
+  companionAutoMode?: 'AUTO_STRONGEST' | 'MANUAL';
   expeditions?: ActiveExpedition[];
   fishingCount?: number;
   fishingBestCm?: number;
   dismantleCount?: number;
   weeklyPass?: WeeklyPassState;
+}
+
+export interface MonsterHeart {
+  id: string;
+  monsterId: string;
+  monsterName: string;
+  rarity: Rarity;
+  element: ElementType;
+  iconSymbol: string;
+  description: string;
+  bonuses: {
+    atk?: number;
+    atkPct?: number;
+    def?: number;
+    defPct?: number;
+    spd?: number;
+    hp?: number;
+    hpPct?: number;
+    mp?: number;
+    critRate?: number;
+    evasion?: number;
+    dropLuck?: number;
+  };
+  obtainedAt: number;
 }
 
 export interface ActiveExpedition {

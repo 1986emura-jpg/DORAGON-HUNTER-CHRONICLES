@@ -1425,6 +1425,70 @@ function gasApi(method, path, body, authHeader) {
       return ok_(buildGuildOverview_(account.nameKey));
     }
 
+    if (m === 'GET' && cleanPath === '/api/guilds/raid-ranking') {
+      return ok_({ ranking: [] });
+    }
+
+    const facGetMatch = cleanPath.match(/^\/api\/guilds\/([^/]+)\/facilities$/);
+    if (m === 'GET' && facGetMatch) {
+      const gId = decodeURIComponent(facGetMatch[1]);
+      const guilds = readGuilds_();
+      if (!guilds.some(function (x) { return x.id === gId; })) return err_(404, 'ギルドが見つかりません。');
+      const facSheet = getSheet_('guildFacilities', ['guildId', 'json']);
+      let fac = { expLevel: 1, dropLevel: 1, atkLevel: 1, defLevel: 1, bankGold: 0 };
+      if (facSheet.getLastRow() > 1) {
+        const rows = facSheet.getRange(2, 1, facSheet.getLastRow() - 1, 2).getValues();
+        for (let i = 0; i < rows.length; i++) {
+          if (String(rows[i][0]) === gId) {
+            try { fac = Object.assign(fac, JSON.parse(String(rows[i][1]))); } catch (_) {}
+            break;
+          }
+        }
+      }
+      return ok_({ facilities: fac });
+    }
+
+    if (m === 'POST' && cleanPath === '/api/guild/donate') {
+      if (!account) return err_(401, 'ログインが必要です。');
+      const guilds = readGuilds_();
+      const g = guilds.find(function (x) { return x.members.some(function (mb) { return mb.nameKey === account.nameKey; }); });
+      if (!g) return err_(400, 'ギルドに所属していません。');
+      const facType = String(payload.facility || 'EXP').toUpperCase();
+      const amount = Math.floor(Number(payload.amount) || 0);
+      if (['EXP', 'DROP', 'ATK', 'DEF'].indexOf(facType) === -1) return err_(400, '施設タイプが不正です。');
+      if (amount < 500 || amount > 500000) return err_(400, '寄付額は500G〜500,000Gで指定してください。');
+      const state = readHunterState_(account.nameKey) || {};
+      const currentGold = Number(state.gold) || 0;
+      if (currentGold < amount) return err_(400, 'ゴールドが不足しています。');
+      state.gold = currentGold - amount;
+      writeHunterState_(account.nameKey, state);
+
+      const facSheet = getSheet_('guildFacilities', ['guildId', 'json']);
+      let rowIdx = -1;
+      let fac = { expLevel: 1, dropLevel: 1, atkLevel: 1, defLevel: 1, bankGold: 0 };
+      if (facSheet.getLastRow() > 1) {
+        const rows = facSheet.getRange(2, 1, facSheet.getLastRow() - 1, 2).getValues();
+        for (let i = 0; i < rows.length; i++) {
+          if (String(rows[i][0]) === g.id) {
+            rowIdx = i + 2;
+            try { fac = Object.assign(fac, JSON.parse(String(rows[i][1]))); } catch (_) {}
+            break;
+          }
+        }
+      }
+      fac.bankGold = (Number(fac.bankGold) || 0) + amount;
+      const levelKey = facType === 'EXP' ? 'expLevel' : facType === 'DROP' ? 'dropLevel' : facType === 'ATK' ? 'atkLevel' : 'defLevel';
+      let leveledUp = false;
+      while ((Number(fac[levelKey]) || 1) < 20 && fac.bankGold >= (Number(fac[levelKey]) || 1) * 10000) {
+        fac.bankGold -= (Number(fac[levelKey]) || 1) * 10000;
+        fac[levelKey] = (Number(fac[levelKey]) || 1) + 1;
+        leveledUp = true;
+      }
+      if (rowIdx > 0) facSheet.getRange(rowIdx, 2).setValue(JSON.stringify(fac));
+      else facSheet.appendRow([g.id, JSON.stringify(fac)]);
+      return ok_({ ok: true, facilities: fac, leveledUp: leveledUp, newLevel: fac[levelKey], hunterState: state });
+    }
+
     // ---------- メール・DM・ゴールド/竜晶石譲渡 ----------
     if (m === 'GET' && cleanPath === '/api/mail') {
       if (!account) return err_(401, 'ログインが必要です。');

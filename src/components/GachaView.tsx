@@ -133,9 +133,15 @@ export const GachaView: React.FC<GachaViewProps> = ({
       .map(s => ({ id: s.id, name: s.name, type: 'SKILL', rarity: s.rarity, itemData: s }));
   }, [activeBanner, sushiSwordDef]);
 
-  const hasGacha5x =
-    hunter.equippedUniqueSkill?.specialEffect === 'GACHA_RATE_5X' ||
-    Boolean(hunter.equippedUniqueSkill?.id?.startsWith('usk_207'));
+  const eqUsk = hunter.equippedUniqueSkill;
+  const hasGacha5x = Boolean(
+    eqUsk?.specialEffect === 'GACHA_RATE_5X' ||
+    eqUsk?.id?.startsWith('usk_207') ||
+    eqUsk?.description?.includes('5倍') ||
+    eqUsk?.name?.includes('ミリオンラック') ||
+    eqUsk?.name?.includes('アストラルラック') ||
+    eqUsk?.name?.includes('ミリオンゼニス')
+  );
   const gachaLuckPct = hunter.foodHiddenBonus?.gachaLuck || 0;
   const gachaMult = (hasGacha5x ? 5 : 1) * (1 + gachaLuckPct / 100);
 
@@ -161,20 +167,20 @@ export const GachaView: React.FC<GachaViewProps> = ({
   };
 
   const rollNewYearRarity = (): Rarity => {
-    // Strictly SSR or higher (never N/UC/R/SR)
+    // Strictly SSR or higher (never N/UC/R/SR), boosted by gachaMult!
     const roll = Math.random() * 100;
-    if (roll < 0.25) return 'INFINITY';
-    if (roll < 0.6) return 'EX';
-    if (roll < 1.1) return 'GXR';
-    if (roll < 1.8) return 'ETR';
-    if (roll < 2.8) return 'ULTIMATE';
-    if (roll < 4.2) return 'UNIVERSE';
-    if (roll < 6.0) return 'EARTH';
-    if (roll < 9.0) return 'GOD+';
-    if (roll < 14.0) return 'GOD';
-    if (roll < 21.5) return 'SEC';
-    if (roll < 33.0) return 'LR';
-    if (roll < 55.0) return 'UR';
+    if (roll < 0.25 * gachaMult) return 'INFINITY';
+    if (roll < 0.6 * gachaMult) return 'EX';
+    if (roll < 1.1 * gachaMult) return 'GXR';
+    if (roll < 1.8 * gachaMult) return 'ETR';
+    if (roll < 2.8 * gachaMult) return 'ULTIMATE';
+    if (roll < 4.2 * gachaMult) return 'UNIVERSE';
+    if (roll < 6.0 * gachaMult) return 'EARTH';
+    if (roll < 9.0 * gachaMult) return 'GOD+';
+    if (roll < 14.0 * gachaMult) return 'GOD';
+    if (roll < 21.5 * gachaMult) return 'SEC';
+    if (roll < 33.0 * gachaMult) return 'LR';
+    if (roll < 55.0 * gachaMult) return 'UR';
     return 'SSR';
   };
 
@@ -365,10 +371,10 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <span>竜神の秘宝召喚（11段階レアリティ）</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            <strong className="text-fuchsia-300">INF: {(0.03 * gachaMult).toFixed(2)}%</strong> · GOD+: <strong className="text-rose-400">{(0.05 * gachaMult).toFixed(2)}%</strong> · GOD: <strong className="text-amber-400">{(0.2 * gachaMult).toFixed(2)}%</strong> · SEC: {(0.72 * gachaMult).toFixed(2)}% · LR: {(1.5 * gachaMult).toFixed(2)}%
+            <strong className="text-fuchsia-300">INF: {Math.min(100, 0.025 * gachaMult).toFixed(3)}%</strong> · GOD+: <strong className="text-rose-400">{Math.min(100, 0.12 * gachaMult).toFixed(2)}%</strong> · GOD: <strong className="text-amber-400">{Math.min(100, 0.25 * gachaMult).toFixed(2)}%</strong> · SSR+: <strong className="text-emerald-300">{Math.min(100, 14.5 * gachaMult).toFixed(2)}%</strong>
             {(hasGacha5x || gachaLuckPct > 0) && (
-              <span className="ml-2 text-emerald-300 font-bold">
-                (確率×{gachaMult.toFixed(2)}発動中!)
+              <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/60 text-emerald-200 font-bold text-[10px]">
+                ガチャ確率 ×{gachaMult.toFixed(2)}発動中（{hasGacha5x ? `固有:${eqUsk?.name} 5倍` : ''}{hasGacha5x && gachaLuckPct > 0 ? ' + ' : ''}{gachaLuckPct > 0 ? `料理運+${gachaLuckPct}%` : ''}）
               </span>
             )}
           </p>
@@ -483,13 +489,12 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
               <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
                 <span className="px-2 py-0.5 rounded bg-rose-950/90 border border-rose-300/70 text-rose-200 font-black">SUSHI(寿司ソード): 0.001%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-cyan-400/50 text-cyan-200">INF: 0.25%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-amber-400/50 text-amber-200">ULTIMATE: 0.50%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-indigo-400/50 text-indigo-200">UNIVERSE: 0.85%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-emerald-400/50 text-emerald-200">EARTH: 1.40%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-rose-400/50 text-rose-200">GOD+: 2.50%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-yellow-400/50 text-yellow-200">GOD: 4.50%</span>
-                <span className="px-2 py-0.5 rounded bg-black/60 border border-slate-500/60 text-slate-200">SEC〜SSR: 89.999%</span>
+                <span className="px-2 py-0.5 rounded bg-black/60 border border-cyan-400/50 text-cyan-200">INF: {Math.min(100, 0.25 * gachaMult).toFixed(2)}%</span>
+                <span className="px-2 py-0.5 rounded bg-black/60 border border-amber-400/50 text-amber-200">EX/GXR/ETR: {Math.min(100, 1.55 * gachaMult).toFixed(2)}%</span>
+                <span className="px-2 py-0.5 rounded bg-black/60 border border-indigo-400/50 text-indigo-200">ULT/UNI/EARTH: {Math.min(100, 4.2 * gachaMult).toFixed(2)}%</span>
+                <span className="px-2 py-0.5 rounded bg-black/60 border border-rose-400/50 text-rose-200">GOD+: {Math.min(100, 3.0 * gachaMult).toFixed(2)}%</span>
+                <span className="px-2 py-0.5 rounded bg-black/60 border border-yellow-400/50 text-yellow-200">GOD: {Math.min(100, 5.0 * gachaMult).toFixed(2)}%</span>
+                <span className="px-2 py-0.5 rounded bg-black/60 border border-slate-500/60 text-slate-200">SEC〜SSR: 残り{(hasGacha5x || gachaLuckPct > 0) ? ` (確率×${gachaMult.toFixed(2)}適用中)` : ''}</span>
               </div>
             </div>
 

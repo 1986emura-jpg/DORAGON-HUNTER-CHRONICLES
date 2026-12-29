@@ -283,6 +283,61 @@ export function getItemMaxSlots(rarity: Rarity): number {
   return 3;
 }
 
+export const JEWEL_MAX_LEVEL = 10;
+
+export function getJewelLevel(hunter: HunterState, jewelId: string): number {
+  const raw = hunter.jewelLevels?.[jewelId] || 1;
+  return Math.max(1, Math.min(JEWEL_MAX_LEVEL, Math.floor(raw)));
+}
+
+export function getScaledJewelBonus(def: JewelDef, level: number): JewelDef['bonus'] {
+  const lv = Math.max(1, Math.min(JEWEL_MAX_LEVEL, Math.floor(level || 1)));
+  const mult = 1 + (lv - 1) * 0.25; // Lv1=1.0x, Lv10=3.25x
+  const s = (v?: number) => (typeof v === 'number' && v > 0 ? Math.max(v, Math.round(v * mult)) : undefined);
+  return {
+    atkPct: s(def.bonus.atkPct),
+    defPct: s(def.bonus.defPct),
+    spdPct: s(def.bonus.spdPct),
+    hpPct: s(def.bonus.hpPct),
+    mpPct: s(def.bonus.mpPct),
+    critRate: s(def.bonus.critRate),
+    critDamage: s(def.bonus.critDamage),
+    dropLuck: s(def.bonus.dropLuck),
+    damageCut: s(def.bonus.damageCut),
+    lifestealPct: s(def.bonus.lifestealPct),
+    bossDmgPct: s(def.bonus.bossDmgPct),
+    statusInflict: s(def.bonus.statusInflict),
+    poisonOnHit: def.bonus.poisonOnHit,
+    poisonOnDamageTaken: def.bonus.poisonOnDamageTaken,
+  };
+}
+
+export function formatJewelBonus(bonus: JewelDef['bonus']): string {
+  const parts: string[] = [];
+  if (bonus.atkPct) parts.push(`ATK+${bonus.atkPct}%`);
+  if (bonus.defPct) parts.push(`DEF+${bonus.defPct}%`);
+  if (bonus.spdPct) parts.push(`SPD+${bonus.spdPct}%`);
+  if (bonus.hpPct) parts.push(`HP+${bonus.hpPct}%`);
+  if (bonus.mpPct) parts.push(`MP+${bonus.mpPct}%`);
+  if (bonus.critRate) parts.push(`会心率+${bonus.critRate}%`);
+  if (bonus.critDamage) parts.push(`会心倍率+${bonus.critDamage}%`);
+  if (bonus.dropLuck) parts.push(`運+${bonus.dropLuck}%`);
+  if (bonus.damageCut) parts.push(`軽減+${bonus.damageCut}%`);
+  if (bonus.lifestealPct) parts.push(`吸血+${bonus.lifestealPct}%`);
+  if (bonus.bossDmgPct) parts.push(`ボス+${bonus.bossDmgPct}%`);
+  if (bonus.statusInflict) parts.push(`異常+${bonus.statusInflict}%`);
+  if (bonus.poisonOnHit) parts.push('武器専用:与ダメ時毒付与');
+  if (bonus.poisonOnDamageTaken) parts.push('防具専用:被ダメ時毒付与');
+  return parts.join(' / ');
+}
+
+export function getJewelUpgradeCost(def: JewelDef, currentLevel: number): { gold: number; crystals: number } {
+  const lv = Math.max(1, Math.min(JEWEL_MAX_LEVEL - 1, Math.floor(currentLevel || 1)));
+  const gold = Math.max(3000, Math.round(def.craftCostGold * (0.45 + lv * 0.35)));
+  const crystals = Math.max(12, Math.round(def.craftCrystalCost * (0.35 + lv * 0.25)));
+  return { gold, crystals };
+}
+
 export function getEquippedJewelTotals(hunter: HunterState) {
   const map = hunter.equippedJewelsByItem || {};
   const weaponIds = [hunter.equippedWeapon?.id, hunter.subWeapon?.id].filter(Boolean) as string[];
@@ -313,20 +368,21 @@ export function getEquippedJewelTotals(hunter: HunterState) {
     for (const jId of slots) {
       const def = getJewelById(jId);
       if (!def) continue;
-      totals.atkPct += def.bonus.atkPct || 0;
-      totals.defPct += def.bonus.defPct || 0;
-      totals.spdPct += def.bonus.spdPct || 0;
-      totals.hpPct += def.bonus.hpPct || 0;
-      totals.mpPct += def.bonus.mpPct || 0;
-      totals.critRate += def.bonus.critRate || 0;
-      totals.critDamage += def.bonus.critDamage || 0;
-      totals.dropLuck += def.bonus.dropLuck || 0;
-      totals.damageCut += def.bonus.damageCut || 0;
-      totals.lifestealPct += def.bonus.lifestealPct || 0;
-      totals.bossDmgPct += def.bonus.bossDmgPct || 0;
-      totals.statusInflict += def.bonus.statusInflict || 0;
-      if (isWeapon && def.bonus.poisonOnHit) totals.poisonOnHit = true;
-      if (isArmor && def.bonus.poisonOnDamageTaken) totals.poisonOnDamageTaken = true;
+      const scaled = getScaledJewelBonus(def, getJewelLevel(hunter, jId));
+      totals.atkPct += scaled.atkPct || 0;
+      totals.defPct += scaled.defPct || 0;
+      totals.spdPct += scaled.spdPct || 0;
+      totals.hpPct += scaled.hpPct || 0;
+      totals.mpPct += scaled.mpPct || 0;
+      totals.critRate += scaled.critRate || 0;
+      totals.critDamage += scaled.critDamage || 0;
+      totals.dropLuck += scaled.dropLuck || 0;
+      totals.damageCut += scaled.damageCut || 0;
+      totals.lifestealPct += scaled.lifestealPct || 0;
+      totals.bossDmgPct += scaled.bossDmgPct || 0;
+      totals.statusInflict += scaled.statusInflict || 0;
+      if (isWeapon && scaled.poisonOnHit) totals.poisonOnHit = true;
+      if (isArmor && scaled.poisonOnDamageTaken) totals.poisonOnDamageTaken = true;
     }
   }
   return totals;
@@ -382,6 +438,47 @@ export const MASTERY_MILESTONES: Array<{ level: number; gems: number; crystals: 
   { level: 10, gems: 2500, crystals: 12, label: '熟練Lv.10 報酬' },
   { level: 15, gems: 5000, crystals: 25, label: '熟練Lv.15 報酬' },
 ];
+
+// ==================== ARMOR MASTERY (防具熟練度) ====================
+
+export interface ArmorMasteryInfo {
+  battles: number;
+  level: number;
+  defPctBonus: number;
+  hpPctBonus: number;
+  damageCutBonus: number;
+  currentIntoLevel: number;
+  neededForNext: number;
+  progressPct: number;
+}
+
+export function getArmorMasteryKey(a: { name: string } | null | undefined): string {
+  return a?.name || '';
+}
+
+export function getArmorMasteryInfo(battlesRaw: number): ArmorMasteryInfo {
+  const battles = Math.max(0, Math.floor(battlesRaw || 0));
+  let level = 1;
+  for (let i = 1; i < MASTERY_THRESHOLDS.length; i++) {
+    if (battles >= MASTERY_THRESHOLDS[i]) level = i + 1;
+    else break;
+  }
+  const curStart = MASTERY_THRESHOLDS[level - 1] || 0;
+  const nextStart = MASTERY_THRESHOLDS[level] || curStart + 250;
+  const currentIntoLevel = Math.max(0, battles - curStart);
+  const neededForNext = Math.max(1, nextStart - curStart);
+  const isMax = level >= MASTERY_THRESHOLDS.length;
+  return {
+    battles,
+    level,
+    defPctBonus: (level - 1) * 2, // +2% DEF per mastery level
+    hpPctBonus: (level - 1) * 1, // +1% HP per mastery level
+    damageCutBonus: Math.round((level - 1) * 0.7 * 10) / 10, // +0.7% damageCut per level
+    currentIntoLevel: isMax ? neededForNext : currentIntoLevel,
+    neededForNext,
+    progressPct: isMax ? 100 : Math.min(100, Math.round((currentIntoLevel / neededForNext) * 100)),
+  };
+}
 
 // ==================== #20 DISMANTLE / RECYCLE (分解・リサイクル) ====================
 

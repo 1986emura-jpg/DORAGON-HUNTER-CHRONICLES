@@ -1,5 +1,6 @@
 import { HiddenStats, HunterState, JobDefinition, JobId } from '../types/game';
-import { getEquippedJewelTotals, getWeaponMasteryInfo, getWeaponMasteryKey } from './newFeaturesData';
+import { getArmorMasteryInfo, getArmorMasteryKey, getEquippedJewelTotals, getWeaponMasteryInfo, getWeaponMasteryKey } from './newFeaturesData';
+import { getEquippedMonsterHeartTotals } from '../utils/monsterHearts';
 
 export const JOBS_DATABASE: JobDefinition[] = [
   // ==================== 基本職 (6) ====================
@@ -245,8 +246,8 @@ export const JOBS_DATABASE: JobDefinition[] = [
     iconSymbol: 'front_hand',
     roleLabel: '高耐久・単体ガード物理',
     description: 'バトマスかパラディンHR80で転職可能。高耐久と単体攻撃のガードを兼ね備えた物理アタッカーです。',
-    traitName: 'ゴッドガード＆怒り',
-    traitDescription: '攻防一体で被ダメージを大幅に軽減しつつ、反撃と会心を連発する。',
+    traitName: 'ゴッドガード＆怒り覚醒',
+    traitDescription: '被弾するたび怒りゲージが蓄積。MAX到達で5ターンの間、全ステータスが+200%（3倍）に覚醒する。',
     colorClass: 'from-amber-600/60 via-orange-900/50 to-slate-950 border-amber-300 text-amber-200',
     requireMode: 'ANY',
     requiredJobs: [
@@ -264,9 +265,9 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tierLabel: '特級職',
     iconSymbol: 'flare',
     roleLabel: '連続呪文・超高火力魔導',
-    description: '賢者か魔法戦士HR80で転職可能。連続呪文やフォースブレイクで高火力を出す呪文アタッカーです。',
-    traitName: '連続呪文・フォースブレイク',
-    traitDescription: '呪文威力が限界突破し、2回行動率も上昇する破壊の魔導士。',
+    description: '賢者か魔法戦士HR80で転職可能。すべてのスキルを他職の2.5倍の威力で発動できる魔導の頂点。',
+    traitName: '魔導極限（スキル2.5倍）',
+    traitDescription: '攻撃・回復を含め、すべてのスキルを他の職業の2.5倍の威力で放つ。',
     colorClass: 'from-purple-600/60 via-indigo-900/50 to-slate-950 border-purple-300 text-purple-200',
     requireMode: 'ANY',
     requiredJobs: [
@@ -284,9 +285,9 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tierLabel: '特級職',
     iconSymbol: 'healing',
     roleLabel: '最強回復・神聖支援',
-    description: '賢者＋スーパースター両方HR80で転職可能。最強クラスの回復量と補助能力を持つヒーラーです。',
-    traitName: 'おすそわけ＆神聖加護',
-    traitDescription: '回復魔力と異常耐性が頂点に達し、毎ターンMPも大きく回復。',
+    description: '賢者＋スーパースター両方HR80で転職可能。毎ターンHP15%回復＆開幕に全員のATK/DEF+50%。',
+    traitName: '聖母の祈り＆開幕神聖加護',
+    traitDescription: '毎ターンHPを15%回復し、バトル開始時に味方と自分のATK・DEFを終了まで+50%強化する。',
     colorClass: 'from-emerald-600/60 via-teal-900/50 to-slate-950 border-emerald-300 text-emerald-200',
     requireMode: 'ALL',
     requiredJobs: [
@@ -304,9 +305,9 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tierLabel: '特級職',
     iconSymbol: 'wind_power',
     roleLabel: '分身2回行動・妨害',
-    description: 'レンジャーか海賊HR80で転職可能。分身による2回行動や特殊スキルでの行動封じが強力な妨害役です。',
-    traitName: '影分身の術',
-    traitDescription: '驚異的な素早さ・回避率と高い2回行動率で戦場を翻弄する。',
+    description: 'レンジャーか海賊HR80で転職可能。分身で毎ターン確定2回行動＆影縫いで毎ターン25%行動不能。',
+    traitName: '影分身（毎ターン2回行動）＆影縫い',
+    traitDescription: '分身して毎ターン確定2回行動が可能。特殊スキル「影縫い」で毎ターン25%の確率で敵を行動不能にする。',
     colorClass: 'from-slate-600/60 via-teal-950/60 to-slate-950 border-cyan-300 text-cyan-200',
     requireMode: 'ANY',
     requiredJobs: [
@@ -324,9 +325,9 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tierLabel: '特級職',
     iconSymbol: 'electric_bolt',
     roleLabel: '物魔融合・瞬間最大火力',
-    description: 'バトマス＋魔法戦士両方HR80で転職可能。物理・呪文ともに圧倒的な瞬間火力を誇るアタッカーです。',
-    traitName: '因果・フォース開放',
-    traitDescription: '物理攻撃・呪文威力・会心倍率すべてが超絶強化される究極の剣士。',
+    description: 'バトマス＋魔法戦士両方HR80で転職可能。自分の武器にスキルを宿して威力と特殊効果を上乗せ。',
+    traitName: '魔剣エンチャント（武器宿し）',
+    traitDescription: '戦闘中に任意のスキルを武器に宿し、通常攻撃へスキル威力と特殊効果（異常・デバフ等）を付与する。',
     colorClass: 'from-rose-600/60 via-purple-900/50 to-slate-950 border-rose-300 text-rose-200',
     requireMode: 'ALL',
     requiredJobs: [
@@ -344,9 +345,9 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tierLabel: '特級職',
     iconSymbol: 'verified_user',
     roleLabel: '絶対守護の聖盾役',
-    description: 'パラディン＋スーパースター両方HR80で転職可能。強力な盾役です。',
-    traitName: 'グレイトウォール',
-    traitDescription: '最高峰の防御力・被ダメ軽減・状態異常耐性を誇り、パーティーを完全守護。',
+    description: 'パラディン＋スーパースター両方HR80で転職可能。毎ターンDEFが+50%ずつ上昇していく鉄壁の盾。',
+    traitName: '不屈の聖壁（毎ターンDEF+50%）',
+    traitDescription: 'ターンを重ねるたびにDEFが+50%ずつ際限なく積み上がる、絶対守護の聖盾役。',
     colorClass: 'from-sky-500/50 via-blue-950/60 to-slate-950 border-sky-200 text-sky-100',
     requireMode: 'ALL',
     requiredJobs: [
@@ -364,9 +365,9 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tierLabel: '特級職',
     iconSymbol: 'whatshot',
     roleLabel: '攻防一体・竜化の覇者',
-    description: '海賊か魔法戦士HR80で転職可能。攻防一体の特性と高火力の呪文や物理攻撃を扱います。',
-    traitName: '竜の咆哮・ドラゴニック',
-    traitDescription: '物理・防御・呪文・HPが高水準でまとまり、反撃と軽減にも秀でる。',
+    description: '海賊か魔法戦士HR80で転職可能。MP3/4消費で竜化し全ステ+250%、大やけどのブレスを放つ。',
+    traitName: '竜化変身＆業火ブレス（大やけど）',
+    traitDescription: 'MPを3/4消費して変身すると全ステ+250%。敵を「大やけど」(ATK半減・DEF-50%・毎ターン1/8減少)にするブレスが撃てる。',
     colorClass: 'from-purple-700/60 via-rose-900/50 to-slate-950 border-fuchsia-300 text-fuchsia-200',
     requireMode: 'ANY',
     requiredJobs: [
@@ -383,10 +384,10 @@ export const JOBS_DATABASE: JobDefinition[] = [
     tier: 'SPECIAL',
     tierLabel: '特級職',
     iconSymbol: 'thunderstorm',
-    roleLabel: '召喚支援・属性魔導',
-    description: '賢者かレンジャーHR80で転職可能。呪文やサポートができるアタッカーです。',
-    traitName: 'げんま召喚＆雷霆の加護',
-    traitDescription: '呪文威力・回復・異常付与・MP回復をバランスよく大幅強化。',
+    roleLabel: '四精霊召喚・属性魔導',
+    description: '賢者かレンジャーHR80で転職可能。毎ターン「天・地・雷・鳴」の精霊が巡り支援と追撃を行う。',
+    traitName: '四精霊降臨＆天地轟雷陣',
+    traitDescription: '毎ターン天(回復)・地(堅守)・雷(追撃麻痺)・鳴(火力連撃)の精霊が降臨し、専用奥義「天地轟雷陣」も放てる。',
     colorClass: 'from-yellow-600/50 via-cyan-950/60 to-slate-950 border-yellow-300 text-yellow-200',
     requireMode: 'ANY',
     requiredJobs: [
@@ -476,22 +477,24 @@ export function calculateHiddenStats(hunter: HunterState): HiddenStats {
   const accFx = hunter.equippedAccessory?.effects || {};
   const jwl = getEquippedJewelTotals(hunter);
   const wMastery = getWeaponMasteryInfo(hunter.weaponMastery?.[getWeaponMasteryKey(hunter.equippedWeapon)] || 0);
+  const aMastery = getArmorMasteryInfo(hunter.armorMastery?.[getArmorMasteryKey(hunter.equippedArmor)] || 0);
+  const hearts = getEquippedMonsterHeartTotals(hunter);
   const isCritBoostInf = usk?.specialEffect === 'CRIT_BOOST' || usk?.id?.startsWith('usk_208');
   const isStatusImmuneInf = Boolean(usk?.specialEffect === 'STATUS_IMMUNE' || usk?.id?.startsWith('usk_206') || accFx.statusImmune);
 
   return {
-    critRate: Math.min(98, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0) + (food.critRate || 0) + (accFx.critRate || 0) + jwl.critRate + Math.round(wMastery.critBonus) + (isCritBoostInf ? 30 : 0)),
+    critRate: Math.min(98, 8 + (b.critRate || 0) + hrScale + Math.floor(ivAtk / 3) + Math.floor(weaponTierBonus / 2) + (usk?.critBonus || 0) + (food.critRate || 0) + (accFx.critRate || 0) + jwl.critRate + Math.round(wMastery.critBonus) + hearts.critRate + (isCritBoostInf ? 30 : 0)),
     critDamage: 150 + (b.critDamage || 0) + hrScale * 2 + weaponTierBonus + (food.critDamage || 0) + (accFx.critDamage || 0) + jwl.critDamage,
-    evasion: Math.min(75, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3) + (food.evasion || 0) + (accFx.evasion || 0)),
+    evasion: Math.min(75, 5 + (b.evasion || 0) + Math.floor(ivSpd / 3) + (food.evasion || 0) + (accFx.evasion || 0) + hearts.evasion),
     spellPower: 100 + (b.spellPower || 0) + hrScale * 2 + ivMag + (food.spellPower || 0),
     healPower: 100 + (b.healPower || 0) + hrScale * 2 + ivMag + (food.healPower || 0),
     statusInflict: Math.min(98, 10 + (b.statusInflict || 0) + Math.floor(hrScale * 1.5) + (food.statusInflict || 0) + (accFx.statusInflict || 0) + jwl.statusInflict),
     statusResist: isStatusImmuneInf ? 100 : Math.min(95, 5 + (b.statusResist || 0) + hrScale + Math.floor(ivDef / 3) + (food.statusResist || 0)),
-    damageCut: Math.min(80, (b.damageCut || 0) + Math.floor(hrScale / 2) + (food.damageCut || 0) + (accFx.damageCut || 0) + jwl.damageCut),
+    damageCut: Math.min(80, (b.damageCut || 0) + Math.floor(hrScale / 2) + (food.damageCut || 0) + (accFx.damageCut || 0) + jwl.damageCut + Math.round(aMastery.damageCutBonus)),
     counterRate: Math.min(70, (b.counterRate || 0) + Math.floor(ivDef / 4) + (food.counterRate || 0)),
     doubleAction: Math.min(65, (b.doubleAction || 0) + Math.floor(hrScale / 3) + (food.doubleAction || 0)),
     mpRegen: 2 + (b.mpRegen || 0) + Math.floor(hrScale / 2) + (food.mpRegen || 0) + (accFx.regenMp || 0),
-    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0) + (food.dropLuck || 0) + (accFx.dropLuck || 0) + jwl.dropLuck,
+    dropLuck: 100 + (b.dropLuck || 0) + hrScale + (usk?.dropBonus || 0) + (food.dropLuck || 0) + (accFx.dropLuck || 0) + jwl.dropLuck + hearts.dropLuck,
     gachaLuck: food.gachaLuck || 0,
     ivGrade,
     ivTotal,
@@ -504,28 +507,32 @@ export function getEffectiveHunterStats(hunter: HunterState) {
   const accFx = hunter.equippedAccessory?.effects || {};
   const jwl = getEquippedJewelTotals(hunter);
   const wMastery = getWeaponMasteryInfo(hunter.weaponMastery?.[getWeaponMasteryKey(hunter.equippedWeapon)] || 0);
+  const aMastery = getArmorMasteryInfo(hunter.armorMastery?.[getArmorMasteryKey(hunter.equippedArmor)] || 0);
+  const hearts = getEquippedMonsterHeartTotals(hunter);
   const subAtk = job.dualWield && hunter.subWeapon ? Math.floor(hunter.subWeapon.atk * 0.85) : 0;
   const subSpd = job.dualWield && hunter.subWeapon ? Math.floor(hunter.subWeapon.spd * 0.5) : 0;
-  const rawAtk = hunter.baseAtk + hunter.equippedWeapon.atk + subAtk + (usk?.atkBonus || 0);
-  const rawDef = hunter.baseDef + hunter.equippedArmor.def + (usk?.defBonus || 0);
-  const rawSpd = hunter.baseSpd + hunter.equippedWeapon.spd + hunter.equippedArmor.spd + subSpd + (usk?.spdBonus || 0);
+  const rawAtk = hunter.baseAtk + hunter.equippedWeapon.atk + subAtk + (usk?.atkBonus || 0) + hearts.atk;
+  const rawDef = hunter.baseDef + hunter.equippedArmor.def + (usk?.defBonus || 0) + hearts.def;
+  const rawSpd = hunter.baseSpd + hunter.equippedWeapon.spd + hunter.equippedArmor.spd + subSpd + (usk?.spdBonus || 0) + hearts.spd;
   const dmgMult = usk?.damageMult || 1;
-  const accAtkMult = 1 + ((accFx.atkPct || 0) + jwl.atkPct + wMastery.atkPctBonus) / 100;
-  const accDefMult = 1 + ((accFx.defPct || 0) + jwl.defPct) / 100;
+  const accAtkMult = 1 + ((accFx.atkPct || 0) + jwl.atkPct + wMastery.atkPctBonus + hearts.atkPct) / 100;
+  const accDefMult = 1 + ((accFx.defPct || 0) + jwl.defPct + aMastery.defPctBonus + hearts.defPct) / 100;
   const accSpdMult = 1 + ((accFx.spdPct || 0) + jwl.spdPct) / 100;
-  const accHpMult = 1 + ((accFx.hpPct || 0) + jwl.hpPct) / 100;
+  const accHpMult = 1 + ((accFx.hpPct || 0) + jwl.hpPct + aMastery.hpPctBonus + hearts.hpPct) / 100;
   const accMpMult = 1 + ((accFx.mpPct || 0) + jwl.mpPct) / 100;
 
   return {
     atk: Math.max(1, Math.floor(rawAtk * job.statMult.atk * dmgMult * accAtkMult)),
     def: Math.max(1, Math.floor(rawDef * job.statMult.def * accDefMult)),
     spd: Math.max(1, Math.floor(rawSpd * job.statMult.spd * accSpdMult)),
-    maxHp: Math.max(10, Math.floor((hunter.maxHp + (usk?.hpBonus || 0)) * job.statMult.hp * accHpMult)),
-    maxMp: Math.max(5, Math.floor(hunter.maxMp * job.statMult.mp * accMpMult)),
+    maxHp: Math.max(10, Math.floor((hunter.maxHp + (usk?.hpBonus || 0) + hearts.hp) * job.statMult.hp * accHpMult)),
+    maxMp: Math.max(5, Math.floor((hunter.maxMp + hearts.mp) * job.statMult.mp * accMpMult)),
     job,
     subAtk,
     jewelTotals: jwl,
     weaponMastery: wMastery,
+    armorMastery: aMastery,
+    monsterHeartTotals: hearts,
     hidden: calculateHiddenStats(hunter),
   };
 }

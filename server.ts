@@ -3106,17 +3106,18 @@ app.post('/api/guild/donate', requireAuth, (req: AuthedRequest, res: Response) =
   const fac = getOrCreateGuildFacilities(guild.id);
   fac.bankGold += amount;
   const levelKey = facType === 'EXP' ? 'expLevel' : facType === 'DROP' ? 'dropLevel' : facType === 'ATK' ? 'atkLevel' : 'defLevel';
-  const upgradeCost = fac[levelKey] * 10000;
   let leveledUp = false;
-  if (fac[levelKey] < 20 && fac.bankGold >= upgradeCost) {
-    fac.bankGold -= upgradeCost;
+  while (fac[levelKey] < 20 && fac.bankGold >= fac[levelKey] * 10000) {
+    fac.bankGold -= fac[levelKey] * 10000;
     fac[levelKey] += 1;
     leveledUp = true;
+  }
+  if (leveledUp) {
     pushWorldNews('SYSTEM', `ギルド「${guild.name}」の施設（${facType}）が Lv.${fac[levelKey]} に強化されました！`);
   }
   saveStore();
   broadcast({ type: 'GUILD_UPDATE', payload: { guildId: guild.id, timestamp: Date.now() } });
-  res.json({ ok: true, facilities: fac, leveledUp, hunterState: account.hunterState });
+  res.json({ ok: true, facilities: fac, leveledUp, newLevel: fac[levelKey], hunterState: account.hunterState });
 });
 
 // #36 Market Auctions

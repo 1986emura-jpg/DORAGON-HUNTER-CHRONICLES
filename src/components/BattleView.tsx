@@ -11,9 +11,10 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
-import { Monster, HunterState, MonsterPart, Skill, ActiveStatus } from '../types/game';
+import { Monster, MonsterHeart, HunterState, MonsterPart, Skill, ActiveStatus, ElementType } from '../types/game';
 import { VisualBadge } from './VisualBadge';
 import { sound } from '../utils/audio';
+import { createMonsterHeartFromMonster, formatMonsterHeartBonuses } from '../utils/monsterHearts';
 import {
   STATUS_META_MAP,
   applyStatusCondition,
@@ -115,7 +116,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     `竜狩人の戦いが始まった！`,
   ]);
   const [turn, setTurn] = useState<number>(1);
-  const [actionMenu, setActionMenu] = useState<'MAIN' | 'SKILLS' | 'ITEMS' | 'MONSTER_ORDERS'>('MAIN');
+  const [actionMenu, setActionMenu] = useState<'MAIN' | 'SKILLS' | 'ITEMS' | 'MONSTER_ORDERS' | 'INFUSE'>('MAIN');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isBlinded, setIsBlinded] = useState<number>(0);
   const [isHunterGuarding, setIsHunterGuarding] = useState<boolean>(false);
@@ -176,17 +177,79 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [scoutedMonster, setScoutedMonster] = useState<Monster | null>(null);
   const [earnedExp, setEarnedExp] = useState<number>(0);
   const [levelUpData, setLevelUpData] = useState<LevelUpResult | null>(null);
+  const [droppedHeart, setDroppedHeart] = useState<MonsterHeart | null>(null);
   const victoryTriggeredRef = useRef<boolean>(false);
 
   const partyMonsters = hunter.recruitedMonsters.filter(m => hunter.activePartyIds.includes(m.id));
+  const companionAutoMode = hunter.companionAutoMode || 'AUTO_STRONGEST';
+  const [companionHpMap, setCompanionHpMap] = useState<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const m of hunter.recruitedMonsters.filter(x => hunter.activePartyIds.includes(x.id))) {
+      map[m.id] = Math.max(1, Number(m.maxHp) || Number(m.hp) || 100);
+    }
+    return map;
+  });
+  const [companionsActedThisTurn, setCompanionsActedThisTurn] = useState<Record<string, boolean>>({});
+  const getCompanionMaxHp = (pet: Monster) => Math.max(1, Number(pet.maxHp) || Number(pet.hp) || 100);
+  const getCompanionLiveHp = (pet: Monster) =>
+    companionHpMap[pet.id] !== undefined ? companionHpMap[pet.id] : getCompanionMaxHp(pet);
 
   // Effective stats including active Job multipliers, Majin dual-wield subWeapon, and Hidden Stats
   const activeJob = getJobById(hunter.currentJobId);
   const eff = getEffectiveHunterStats(hunter);
   const hidden = eff.hidden;
-  const totalHunterAtk = eff.atk;
-  const totalHunterDef = eff.def;
-  const totalHunterSpd = eff.spd;
+
+  // Job-specific battle mechanics (Majin unchanged!)
+  const isGodhand = activeJob.id === 'GODHAND';
+  const isArchmage = activeJob.id === 'ARCHMAGE';
+  const isHighPriest = activeJob.id === 'HIGH_PRIEST';
+  const isNinja = activeJob.id === 'NINJA';
+  const isSpellblade = activeJob.id === 'SPELLBLADE';
+  const isGuardian = activeJob.id === 'GUARDIAN';
+  const isDragonJob = activeJob.id === 'DRAGON';
+  const isThunderSage = activeJob.id === 'THUNDER_SAGE';
+
+  const [godhandRage, setGodhandRage] = useState<number>(0); // 0..100
+  const [godhandAwakenTurns, setGodhandAwakenTurns] = useState<number>(0); // 5 turns +200% all stats
+  const [ninjaActionsLeft, setNinjaActionsLeft] = useState<number>(isNinja ? 2 : 1);
+  const [infusedSkill, setInfusedSkill] = useState<Skill | null>(null);
+  const [isDragonTransformed, setIsDragonTransformed] = useState<boolean>(false);
+  const [guardianDefStackPct, setGuardianDefStackPct] = useState<number>(0); // +50% per turn
+
+  // Thunder Sage 4-spirit rotation
+  const SPIRITS = [
+    { key: 'HEAVEN', name: '天・光霊', desc: '毎T HP10%&MP15回復', color: 'text-amber-200 border-amber-400/60 bg-amber-950/60' },
+    { key: 'EARTH', name: '地・岩霊', desc: 'DEF+40%&被ダメ軽減', color: 'text-emerald-200 border-emerald-400/60 bg-emerald-950/60' },
+    { key: 'THUNDER', name: '雷・迅霊', desc: '雷追撃&麻痺判定', color: 'text-yellow-200 border-yellow-400/60 bg-yellow-950/60' },
+    { key: 'WIND', name: '鳴・風霊', desc: 'ATK+35%&連撃強化', color: 'text-cyan-200 border-cyan-400/60 bg-cyan-950/60' },
+  ] as const;
+  const activeSpirit = isThunderSage ? SPIRITS[(turn - 1) % 4] : null;
+
+  // Stat multipliers from job mechanics
+  const jobAllStatMult =
+    (isGodhand && godhandAwakenTurns > 0 ? 3.0 : 1.0) *
+    (isDragonJob && isDragonTransformed ? 3.5 : 1.0);
+  const highPriestAuraMult = isHighPriest ? 1.5 : 1.0; // Battle-start ATK & DEF +50% until battle ends
+  const spiritAtkMult = activeSpirit?.key === 'WIND' ? 1.35 : 1.0;
+  const spiritDefMult = activeSpirit?.key === 'EARTH' ? 1.4 : 1.0;
+  const guardianDefMult = isGuardian ? 1 + guardianDefStackPct / 100 : 1.0;
+
+  const totalHunterAtk = Math.floor(eff.atk * jobAllStatMult * highPriestAuraMult * spiritAtkMult);
+  const totalHunterDef = Math.floor(eff.def * jobAllStatMult * highPriestAuraMult * guardianDefMult * spiritDefMult);
+  const totalHunterSpd = Math.floor(eff.spd * jobAllStatMult);
+
+  useEffect(() => {
+    if (isHighPriest) {
+      addLog('【大神官・神聖加護】バトル開始！ 自分と味方オトモ全員のATK・DEFがバトル終了まで+50%上昇！');
+    } else if (isNinja) {
+      addLog('【ニンジャ・影分身】分身が展開された！ 毎ターン2回行動可能＆影縫いで毎ターン25%敵を行動不能！');
+    } else if (isGuardian) {
+      addLog('【守り人・不屈の聖壁】毎ターンDEFが+50%ずつ上昇していく！');
+    } else if (isArchmage) {
+      addLog('【大魔道士・魔導極限】すべてのスキルを他の職業の2.5倍の威力で発動できる！');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addLog = (msg: string) => {
     setBattleLogs(prev => [msg, ...prev.slice(0, 15)]);
@@ -395,6 +458,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
     });
     addLog(`自動剥ぎ取り完了！ ${autoItems.map(a => a.name).join('、')} を入手！`);
 
+    // Roll Monster Heart drop (stronger monsters drop stronger hearts!)
+    const heartBaseChance = isBossEnemy ? 0.6 : 0.3;
+    const heartChance = Math.min(0.95, heartBaseChance + Math.max(0, (hidden.dropLuck - 100) / 500));
+    let newHeart: MonsterHeart | null = null;
+    if (Math.random() < heartChance) {
+      newHeart = createMonsterHeartFromMonster(enemy);
+      setDroppedHeart(newHeart);
+      addLog(`【心の結晶ドロップ！】${enemy.name} の心を入手した！（${formatMonsterHeartBonuses(newHeart)}）`);
+    }
+
     // Calculate EXP reward
     const expGain = getMonsterExpReward(enemy.rarity, enemy.level);
     setEarnedExp(expGain);
@@ -407,13 +480,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
       addLog(`経験値 +${expGain} EXP 獲得！ (あと ${hunter.maxExp - (hunter.exp + expGain)} EXP でレベルアップ)`);
     }
 
-    onUpdateHunter(updatedHunter);
+    onUpdateHunter({
+      ...updatedHunter,
+      ...(newHeart ? { ownedMonsterHearts: [...(hunter.ownedMonsterHearts || []), newHeart] } : {}),
+    });
     setBattlePhase('CARVING');
     setIsProcessing(false);
   };
 
   // Attack execution by Hunter
-  const executeAttack = (isSkill = false, skillPower = 0, skillElement = 'NONE', skillName = '', skill?: Skill) => {
+  const executeAttack = (isSkill = false, skillPower = 0, skillElement: ElementType = 'NONE', skillName = '', skill?: Skill) => {
     if (isProcessing || battlePhase !== 'FIGHTING') return;
     setIsProcessing(true);
 
@@ -446,22 +522,31 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const isCrit = Math.random() * 100 < effectiveCritRate;
     sound.playSlash(isCrit);
 
-    const spellBoost = isSkill ? hidden.spellPower / 100 : 1.0;
+    const effectiveSkill = isSkill ? skill : (isSpellblade && infusedSkill ? infusedSkill : undefined);
+    const effectiveSkillPower = isSkill ? skillPower : (isSpellblade && infusedSkill ? infusedSkill.power : 0);
+    const effectiveElement = isSkill ? skillElement : (isSpellblade && infusedSkill ? infusedSkill.element : (hunter.equippedWeapon?.element || 'NONE'));
+    const effectiveSkillName = isSkill ? skillName : (isSpellblade && infusedSkill ? `魔剣・${infusedSkill.name}` : '');
+    const archmageMult = isArchmage && isSkill ? 2.5 : 1.0;
+
+    const spellBoost = isSkill ? (hidden.spellPower / 100) * archmageMult : (isSpellblade && infusedSkill ? hidden.spellPower / 100 : 1.0);
     const effAtkNow = hunterAtkDebuff
       ? Math.max(1, Math.floor(totalHunterAtkWithInf * (1 - hunterAtkDebuff.pct)))
       : totalHunterAtkWithInf;
-    let baseDmg = effAtkNow + (isSkill ? Math.floor(skillPower * spellBoost) : 0);
+    let baseDmg = isSkill && isArchmage
+      ? Math.floor((effAtkNow + effectiveSkillPower * (hidden.spellPower / 100)) * 2.5)
+      : effAtkNow + (effectiveSkillPower > 0 ? Math.floor(effectiveSkillPower * spellBoost) : 0);
     if (isCrit) baseDmg = Math.floor(baseDmg * (effectiveCritDmgPct / 100));
     // Status-inflicting debuff skills bypass target DEF (防御貫通)
-    const isStatusDebuffPierce = Boolean(skill && (skill.inflictsStatus || skill.type === 'STATUS'));
-    // Enemy DEF mitigation (explicit defense scaling so enemy DEF meaningfully reduces incoming damage)
-    const effectiveEnemyDef = Math.max(enemy.def, Math.round(enemy.level * 1.6));
+    const isStatusDebuffPierce = Boolean(effectiveSkill && (effectiveSkill.inflictsStatus || effectiveSkill.type === 'STATUS'));
+    // Enemy DEF mitigation (GREAT_BURN 大やけど halves enemy DEF by 50%!)
+    const rawEnemyDef = Math.max(enemy.def, Math.round(enemy.level * 1.6));
+    const effectiveEnemyDef = enemy.status?.type === 'GREAT_BURN' ? Math.floor(rawEnemyDef * 0.5) : rawEnemyDef;
     const enemyDefMitigationPct = Math.min(60, Math.floor((effectiveEnemyDef / (effectiveEnemyDef + 950)) * 60));
     let totalDmg = isStatusDebuffPierce
       ? Math.max(1, Math.floor(baseDmg))
       : Math.max(1, Math.floor((baseDmg - effectiveEnemyDef * 0.72) * (1 - enemyDefMitigationPct / 100)));
     // #1 Elemental Weakness Chain
-    const attackElement = isSkill && skill ? skill.element : (hunter.equippedWeapon?.element || 'NONE');
+    const attackElement = effectiveElement;
     const hitWeakness = isElementWeakness(attackElement, enemy.element);
     let nextChain = weakChain;
     if (hitWeakness) {
@@ -520,50 +605,43 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skill.debuffAtkPct || skill.sealEnemySkills || skill.buffAtkMult || skill.buffEvasionPct || skill.buffDoubleActionPct
     );
 
-    // Apply self ATK multiplier buff
-    if (skill && skill.buffAtkMult && skill.buffAtkMult > 1) {
-      const turns = skill.buffAtkTurns ?? 3;
-      setHunterAtkBuff({ mult: skill.buffAtkMult, turns });
-      pushHunterPopup(`ATK ×${skill.buffAtkMult}`, 'text-amber-300', `${turns}ターン`);
-      addLog(`【攻撃力強化】${hunter.name} の攻撃力が ${turns}ターンの間 ${skill.buffAtkMult}倍 になった！`);
+    // Apply effects from active skill OR Spellblade infused weapon skill!
+    const effectSkill = effectiveSkill;
+    if (effectSkill && effectSkill.buffAtkMult && effectSkill.buffAtkMult > 1) {
+      const turns = effectSkill.buffAtkTurns ?? 3;
+      setHunterAtkBuff({ mult: effectSkill.buffAtkMult, turns });
+      pushHunterPopup(`ATK ×${effectSkill.buffAtkMult}`, 'text-amber-300', `${turns}ターン`);
+      addLog(`【攻撃力強化】${hunter.name} の攻撃力が ${turns}ターンの間 ${effectSkill.buffAtkMult}倍 になった！`);
     }
-    // Apply self evasion buff
-    if (skill && skill.buffEvasionPct && skill.buffEvasionPct > 0) {
-      const turns = skill.buffEvasionTurns ?? 3;
-      setHunterEvasionBuff({ pct: skill.buffEvasionPct, turns });
-      pushHunterPopup(`回避+${Math.round(skill.buffEvasionPct * 100)}%`, 'text-sky-300', `${turns}ターン`);
-      addLog(`【回避率上昇】${hunter.name} の回避率が ${turns}ターンの間 +${Math.round(skill.buffEvasionPct * 100)}% 上昇した！`);
+    if (effectSkill && effectSkill.buffEvasionPct && effectSkill.buffEvasionPct > 0) {
+      const turns = effectSkill.buffEvasionTurns ?? 3;
+      setHunterEvasionBuff({ pct: effectSkill.buffEvasionPct, turns });
+      pushHunterPopup(`回避+${Math.round(effectSkill.buffEvasionPct * 100)}%`, 'text-sky-300', `${turns}ターン`);
+      addLog(`【回避率上昇】${hunter.name} の回避率が ${turns}ターンの間 +${Math.round(effectSkill.buffEvasionPct * 100)}% 上昇した！`);
     }
-    // Apply self double-attack chance buff
-    if (skill && skill.buffDoubleActionPct && skill.buffDoubleActionPct > 0) {
-      const turns = skill.buffDoubleActionTurns ?? 3;
-      setHunterDoubleAtkBuff({ pct: skill.buffDoubleActionPct, turns });
-      pushHunterPopup(`2回攻撃+${Math.round(skill.buffDoubleActionPct * 100)}%`, 'text-violet-300', `${turns}ターン`);
-      addLog(`【連撃率上昇】${hunter.name} の2回攻撃発生確率が ${turns}ターンの間 +${Math.round(skill.buffDoubleActionPct * 100)}% 上昇した！`);
+    if (effectSkill && effectSkill.buffDoubleActionPct && effectSkill.buffDoubleActionPct > 0) {
+      const turns = effectSkill.buffDoubleActionTurns ?? 3;
+      setHunterDoubleAtkBuff({ pct: effectSkill.buffDoubleActionPct, turns });
+      pushHunterPopup(`2回攻撃+${Math.round(effectSkill.buffDoubleActionPct * 100)}%`, 'text-violet-300', `${turns}ターン`);
+      addLog(`【連撃率上昇】${hunter.name} の2回攻撃発生確率が ${turns}ターンの間 +${Math.round(effectSkill.buffDoubleActionPct * 100)}% 上昇した！`);
     }
-
-    // Apply ATK debuff if skill has it
-    if (skill && skill.debuffAtkPct) {
-      const pct = skill.debuffAtkPct;
-      const turns = skill.debuffTurns ?? 3;
+    if (effectSkill && effectSkill.debuffAtkPct) {
+      const pct = effectSkill.debuffAtkPct;
+      const turns = effectSkill.debuffTurns ?? 3;
       setEnemyAtkDebuff({ pct, turns });
       pushEnemyPopup(`ATK -${Math.round(pct * 100)}%`, 'text-cyan-300', `${turns}ターン`);
       addLog(`【攻撃力低下】${enemy.name} の攻撃力が ${turns}ターンの間 ${Math.round(pct * 100)}% 低下した！`);
     }
-
-    // Apply skill seal if skill has it
-    if (skill && skill.sealEnemySkills) {
-      const turns = skill.sealTurns ?? 3;
+    if (effectSkill && effectSkill.sealEnemySkills) {
+      const turns = effectSkill.sealTurns ?? 3;
       setEnemySkillSealTurns(turns);
       pushEnemyPopup('スキル封印！', 'text-indigo-200', `${turns}ターン`);
       addLog(`【スキル封印】${enemy.name} の技・呪文を ${turns}ターンの間 封印した！`);
     }
-
-    // Inflict status condition if skill has it (boosted by hidden statusInflict stat)
-    if (skill && skill.inflictsStatus) {
-      const chance = Math.min(1, (skill.statusChance ?? 0.65) + hidden.statusInflict / 200);
+    if (effectSkill && effectSkill.inflictsStatus) {
+      const chance = Math.min(1, (effectSkill.statusChance ?? 0.65) + hidden.statusInflict / 200);
       if (Math.random() <= chance) {
-        applyEnemyStatus(skill.inflictsStatus);
+        applyEnemyStatus(effectSkill.inflictsStatus);
       }
     }
     // INF unique skill or Weapon-only INF+ poison jewel: poison enemy whenever dealing damage
@@ -624,7 +702,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
       label: isStatusDebuffPierce ? `${skillName} (防御貫通)` : isCrit ? '会心の一撃' : isSkill ? skillName : '通常攻撃',
     });
 
-    const atkLabel = isSkill ? `【${skillName}】` : `${hunter.name} の攻撃！`;
+    const atkLabel = isSkill
+      ? `【${skillName}${isArchmage ? ' ×2.5' : ''}】`
+      : effectiveSkillName
+      ? `【${effectiveSkillName}】${hunter.name} の攻撃！`
+      : `${hunter.name} の攻撃！`;
     const chainNote = hitWeakness ? ` 弱点チェイン×${nextChain}(${getChainMultiplier(nextChain).toFixed(2)}倍)！` : '';
     const assistNote = friendAssistDmg > 0 && hunter.rentedFriendName ? ` 助っ人${hunter.rentedFriendName}が+${friendAssistDmg}追撃！` : '';
     let lifestealNote = '';
@@ -642,6 +724,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     if (newEnemyHp <= 0) {
       handleVictoryTrigger();
+      return;
+    }
+
+    // Ninja Shadow Clone: guaranteed 2 actions every turn!
+    if (isNinja && ninjaActionsLeft > 1) {
+      setNinjaActionsLeft(prev => prev - 1);
+      pushHunterPopup('分身追撃！', 'text-cyan-200', 'あと1回行動可能');
+      addLog('【ニンジャ・影分身】分身の力で続けて2回目の行動ができる！');
+      setIsProcessing(false);
       return;
     }
 
@@ -692,10 +783,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
     executeTurnEnd(newEnemyHp, enemy.parts || []);
   };
 
-  // Direct Companion Command execution (モンスターと共闘指示)
+  // Direct Companion Command execution (FIX: does NOT end the hunter's turn!)
   const executeCompanionSkill = (pet: Monster, skill: Skill) => {
     if (isProcessing || battlePhase !== 'FIGHTING') return;
-    setIsProcessing(true);
+    if (getCompanionLiveHp(pet) <= 0) {
+      addLog(`オトモ「${pet.name}」は戦闘不能のため行動できません。`);
+      return;
+    }
+    if (companionsActedThisTurn[pet.id]) {
+      addLog(`オトモ「${pet.name}」はこのターン既に行動済みです。`);
+      return;
+    }
+    setCompanionsActedThisTurn(prev => ({ ...prev, [pet.id]: true }));
 
     if (skill.type === 'HEAL') {
       const heal = Math.max(60, skill.power);
@@ -703,9 +802,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       sound.playMagic('heal');
       pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', skill.name);
       setLastHunterDmg({ amount: heal, isHeal: true, label: skill.name });
-      addLog(`オトモ「${pet.name}」が【${skill.name}】を詠唱！ ハンターのHPが ${heal} 回復！`);
+      addLog(`オトモ「${pet.name}」が【${skill.name}】を詠唱！ ハンターのHPが ${heal} 回復！（続けてあなたの行動を選べます）`);
       setActionMenu('MAIN');
-      executeTurnEnd(enemy.hp, enemy.parts || []);
       return;
     }
 
@@ -728,9 +826,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       sound.playMagic(skill.element === 'FIRE' ? 'fire' : skill.element === 'THUNDER' ? 'thunder' : 'heal');
       applyEnemyStatus(skill.inflictsStatus);
       const meta = STATUS_META_MAP[skill.inflictsStatus];
-      addLog(`オトモ「${pet.name}」が【${skill.name}】を放ち、${enemy.name} を【${meta.name}】状態にした！`);
+      addLog(`オトモ「${pet.name}」が【${skill.name}】を放ち、${enemy.name} を【${meta.name}】状態にした！（続けてあなたの行動を選べます）`);
       setActionMenu('MAIN');
-      executeTurnEnd(enemy.hp, enemy.parts || []);
       return;
     }
 
@@ -739,10 +836,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     sound.playSlash(isCrit);
     sound.playMagic(skill.element === 'FIRE' ? 'fire' : skill.element === 'THUNDER' ? 'thunder' : 'heal');
 
-    const petAtk = pet.atk + (pet.equippedWeapon?.atk || 0);
+    const petAtk = Math.floor((pet.atk + (pet.equippedWeapon?.atk || 0)) * highPriestAuraMult);
     let baseDmg = petAtk + Math.floor(skill.power * 1.1);
     if (isCrit) baseDmg = Math.floor(baseDmg * 1.5);
-    let totalDmg = Math.max(1, Math.floor(baseDmg - enemy.def * 0.55));
+    const effEnemyDefNow = enemy.status?.type === 'GREAT_BURN' ? Math.floor(enemy.def * 0.5) : enemy.def;
+    let totalDmg = Math.max(1, Math.floor(baseDmg - effEnemyDefNow * 0.55));
 
     // Part breaking
     let updatedParts = enemy.parts ? [...enemy.parts] : [];
@@ -769,17 +867,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
     pushEnemyPopup(`-${totalDmg.toLocaleString()}`, isCrit ? 'text-amber-300' : 'text-emerald-200', pet.name, isCrit);
     setLastEnemyDmg({ amount: totalDmg, isCrit, label: pet.name });
 
-    addLog(`オトモ「${pet.name}」の【${skill.name}】！${isCrit ? ' 会心の一撃！' : ''} ${enemy.name} に ${totalDmg} の大ダメージ！`);
+    addLog(`オトモ「${pet.name}」の【${skill.name}】！${isCrit ? ' 会心の一撃！' : ''} ${enemy.name} に ${totalDmg} の大ダメージ！（続けてあなたの行動を選べます）`);
     if (partBreakMsg) addLog(partBreakMsg);
 
     setActionMenu('MAIN');
 
     if (newEnemyHp <= 0) {
       handleVictoryTrigger();
-      return;
     }
-
-    executeTurnEnd(newEnemyHp, updatedParts);
   };
 
   // Turn End: Status Ticks + Companion Monsters Co-Op Turn + Enemy Attack
@@ -854,19 +949,39 @@ export const BattleView: React.FC<BattleViewProps> = ({
         onUpdateHunter({ status: nextList[0] || null, activeStatuses: nextList });
       }
 
-      // 3. Party monsters co-op autonomous actions
+      // 3. Party monsters co-op autonomous actions (auto strongest skill or skip if already acted manually)
       partyMonsters.forEach(pet => {
         if (enemyHp <= 0) return;
-        const lowHp = hunter.hp < hunter.maxHp * 0.55;
-        if (lowHp && pet.skills.some(s => s.type === 'HEAL')) {
-          const heal = 60;
+        if (getCompanionLiveHp(pet) <= 0) return;
+        if (companionsActedThisTurn[pet.id]) return;
+        if (companionAutoMode === 'MANUAL') return; // Wait for manual command next turn
+
+        const lowHp = hunter.hp < hunter.maxHp * 0.45;
+        const healSkills = pet.skills.filter(s => s.type === 'HEAL').sort((a, b) => (b.power || 0) - (a.power || 0));
+        const dmgSkills = pet.skills.filter(s => s.type !== 'HEAL').sort((a, b) => (b.power || 0) - (a.power || 0));
+
+        if (lowHp && healSkills.length > 0) {
+          const hs = healSkills[0];
+          const heal = Math.max(60, hs.power);
           onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal) });
           sound.playMagic('heal');
-          pushHunterPopup(`+${heal}`, 'text-emerald-300', pet.name);
+          pushHunterPopup(`+${heal}`, 'text-emerald-300', `${pet.name}:${hs.name}`);
           setLastHunterDmg({ amount: heal, isHeal: true, label: pet.name });
-          addLog(`オトモ「${pet.name}」が回復呪文でハンターのHPを ${heal} 回復！`);
+          addLog(`オトモ「${pet.name}」が自動判断で【${hs.name}】！ HPを ${heal} 回復！`);
+        } else if (dmgSkills.length > 0) {
+          const best = dmgSkills[0];
+          const petAtk = Math.floor((pet.atk + (pet.equippedWeapon?.atk || 0)) * highPriestAuraMult);
+          const effEnemyDefNow = enemy.status?.type === 'GREAT_BURN' ? Math.floor(enemy.def * 0.5) : enemy.def;
+          const petDmg = Math.max(1, Math.floor((petAtk + best.power * 1.1) * (0.9 + Math.random() * 0.25) - effEnemyDefNow * 0.45));
+          enemyHp = Math.max(0, enemyHp - petDmg);
+          if (best.inflictsStatus) applyEnemyStatus(best.inflictsStatus);
+          reportRaidHit(petDmg, `オトモ:${pet.name}:${best.name}`);
+          sound.playSlash(false);
+          pushEnemyPopup(`-${petDmg.toLocaleString()}`, 'text-emerald-200', `${pet.name}:${best.name}`);
+          setLastEnemyDmg({ amount: petDmg, label: pet.name });
+          addLog(`オトモ「${pet.name}」が最強技【${best.name}】を自動発動！ ${enemy.name} に ${petDmg} のダメージ！`);
         } else {
-          const petAtk = pet.atk + (pet.equippedWeapon?.atk || 0);
+          const petAtk = Math.floor((pet.atk + (pet.equippedWeapon?.atk || 0)) * highPriestAuraMult);
           const petDmg = Math.max(1, Math.floor(petAtk * (0.8 + Math.random() * 0.4) - enemy.def * 0.45));
           enemyHp = Math.max(0, enemyHp - petDmg);
           reportRaidHit(petDmg, `オトモ:${pet.name}`);
@@ -877,6 +992,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
       });
 
+      // Thunder Sage Spirit auto effect: THUNDER lightning follow-up
+      if (enemyHp > 0 && activeSpirit?.key === 'THUNDER') {
+        const boltDmg = Math.max(20, Math.floor(totalHunterAtk * 0.55));
+        enemyHp = Math.max(0, enemyHp - boltDmg);
+        pushEnemyPopup(`-${boltDmg.toLocaleString()}`, 'text-yellow-300', '雷・迅霊追撃');
+        addLog(`【雷・迅霊】天から雷が落ち ${enemy.name} に ${boltDmg} の追撃ダメージ！`);
+        if (Math.random() < 0.3) applyEnemyStatus('PARALYSIS');
+      }
+
       setEnemy(prev => ({ ...prev, hp: enemyHp }));
 
       if (enemyHp <= 0) {
@@ -886,21 +1010,60 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       // 4. Enemy Turn
       setTimeout(() => {
-        if (isBlinded > 0) {
-          addLog(`${enemy.name} は閃光で目が眩んで動けない！`);
-          setIsBlinded(b => b - 1);
+        const finishTurnCommon = () => {
+          setCompanionsActedThisTurn({});
+          if (isNinja) setNinjaActionsLeft(2);
+          if (isGuardian) {
+            setGuardianDefStackPct(prev => prev + 50);
+            addLog(`【守り人・不屈の聖壁】防御力がさらに+50%上昇！（累計 +${guardianDefStackPct + 50}%）`);
+          }
+          if (isGodhand && godhandAwakenTurns > 0) {
+            setGodhandAwakenTurns(t => {
+              const next = Math.max(0, t - 1);
+              if (next === 0) addLog('【ゴッドハンド】怒り覚醒が終了した。');
+              return next;
+            });
+          }
+          if (isHighPriest && hunter.hp > 0) {
+            const hpHeal = Math.max(1, Math.floor(hunter.maxHp * 0.15));
+            onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + hpHeal) });
+            pushHunterPopup(`+${hpHeal.toLocaleString()}`, 'text-emerald-300', '大神官 15%回復');
+            addLog(`【大神官・聖母の祈り】HPが15%（${hpHeal.toLocaleString()}）回復した！`);
+          }
+          if (activeSpirit?.key === 'HEAVEN' && hunter.hp > 0) {
+            const hpH = Math.max(1, Math.floor(hunter.maxHp * 0.1));
+            onUpdateHunter({
+              hp: Math.min(hunter.maxHp, hunter.hp + hpH),
+              mp: Math.min(hunter.maxMp, hunter.mp + 15),
+            });
+            pushHunterPopup(`+${hpH}`, 'text-amber-200', '天・光霊 +15MP');
+            addLog(`【天・光霊】HPを ${hpH}、MPを 15 回復した！`);
+          }
           setTurn(t => t + 1);
           setIsHunterGuarding(false);
           setIsProcessing(false);
+        };
+
+        if (isBlinded > 0) {
+          addLog(`${enemy.name} は閃光で目が眩んで動けない！`);
+          setIsBlinded(b => b - 1);
+          finishTurnCommon();
+          return;
+        }
+
+        // Ninja Shadow Bind passive: 25% chance every turn to immobilize enemy!
+        if (isNinja && Math.random() < 0.25) {
+          sound.playMagic('thunder');
+          pushEnemyPopup('影縫い！', 'text-cyan-300', '行動不可');
+          addLog(`【ニンジャ・影縫い】25%の確率発動！ ${enemy.name} の影を縫い止め、行動不能にした！`);
+          finishTurnCommon();
           return;
         }
 
         // Check Enemy Paralysis (30% chance immobilized)
         if (checkParalysisImmobilized(enemy.status)) {
           addLog(`【麻痺発動】${enemy.name} は身体が痺れて動けない！ 攻撃をスキップした！`);
-          setTurn(t => t + 1);
-          setIsHunterGuarding(false);
-          setIsProcessing(false);
+          finishTurnCommon();
           return;
         }
 
@@ -1071,6 +1234,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const nextMp = Math.min(hunter.maxMp, hunter.mp + hidden.mpRegen);
         const totalRegenPct = (uskFx === 'REGEN_HP_15' ? 15 : 0) + (activeAura?.regenHpPct || 0) + (accFx?.regenHpPct || 0);
 
+        // Enemy can also target a living companion monster! (35% chance)
+        const livingCompanions = partyMonsters.filter(p => getCompanionLiveHp(p) > 0);
+        if (!isOmegaChronicleBoss && livingCompanions.length > 0 && Math.random() < 0.35) {
+          const targetPet = livingCompanions[Math.floor(Math.random() * livingCompanions.length)];
+          const petDef = Math.floor((targetPet.def + (targetPet.equippedArmor?.def || 0)) * highPriestAuraMult);
+          const petDmgTaken = Math.max(1, Math.floor(applyStatusDamageModifier(effectiveEnemyAtk * 1.15 - petDef * 0.45, enemy.status)));
+          const prevPetHp = getCompanionLiveHp(targetPet);
+          const nextPetHp = Math.max(0, prevPetHp - petDmgTaken);
+          setCompanionHpMap(prev => ({ ...prev, [targetPet.id]: nextPetHp }));
+          sound.playSlash(false);
+          pushHunterPopup(`-${petDmgTaken.toLocaleString()}`, 'text-orange-300', `被弾:${targetPet.name}`);
+          addLog(
+            `【オトモ被弾】${enemy.name} の攻撃がオトモ「${targetPet.name}」に命中！ ${petDmgTaken.toLocaleString()} ダメージ` +
+            `${nextPetHp === 0 ? `（${targetPet.name} は戦闘不能になった！）` : `（残HP ${nextPetHp.toLocaleString()}）`}`
+          );
+          tickEnemyBuffs();
+          setCompanionsActedThisTurn({});
+          if (isNinja) setNinjaActionsLeft(2);
+          if (isGuardian) setGuardianDefStackPct(prev => prev + 50);
+          if (isGodhand && godhandAwakenTurns > 0) setGodhandAwakenTurns(t => Math.max(0, t - 1));
+          if (isHighPriest && hunter.hp > 0) {
+            const hpHeal = Math.max(1, Math.floor(hunter.maxHp * 0.15));
+            onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + hpHeal) });
+            pushHunterPopup(`+${hpHeal.toLocaleString()}`, 'text-emerald-300', '大神官 15%回復');
+            addLog(`【大神官・聖母の祈り】HPが15%（${hpHeal.toLocaleString()}）回復した！`);
+          }
+          setTurn(t => t + 1);
+          setIsHunterGuarding(false);
+          setIsProcessing(false);
+          return;
+        }
+
         if (evaded) {
           sound.playClick();
           pushHunterPopup('回避！', 'text-sky-300', 'MISS');
@@ -1124,6 +1319,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
             applyEnemyStatus('POISON');
           }
 
+          // God Hand Rage Gauge: every hit taken builds Rage; MAX triggers 5 turns +200% ALL stats!
+          if (isGodhand && rawEnemyDmg > 0) {
+            if (godhandAwakenTurns <= 0) {
+              const nextRage = Math.min(100, godhandRage + 34);
+              if (nextRage >= 100) {
+                setGodhandRage(0);
+                setGodhandAwakenTurns(5);
+                sound.playFanfare();
+                pushHunterPopup('怒り覚醒！', 'text-amber-300', '全ステ+200% 5T');
+                addLog('【ゴッドハンド・怒り覚醒】怒りゲージがMAX！ 5ターンの間、全ステータスが+200%（3倍）上昇した！');
+              } else {
+                setGodhandRage(nextRage);
+                addLog(`【ゴッドハンド】被弾で怒りゲージ蓄積！（${nextRage}% / 100%）`);
+              }
+            }
+          }
+
           if (hasSushiSword && rawEnemyDmg > 0) {
             const nextHits = sushiHitCount + 1;
             const stepPct = nextHits * 5;
@@ -1139,11 +1351,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
             label: isHunterGuarding ? 'ガード軽減' : willCastSpell ? `呪文:${spellName}` : willInflictStatus ? `${enemy.name} (防御貫通)` : enemy.name,
           });
           const newHunterHp = Math.max(0, hunter.hp - rawEnemyDmg);
-          if (newHunterHp > 0 && totalRegenPct > 0) {
-            const regenAmt = Math.max(1, Math.floor(hunter.maxHp * (totalRegenPct / 100)));
+          const effectiveRegenPct = totalRegenPct + (isHighPriest ? 15 : 0);
+          if (newHunterHp > 0 && effectiveRegenPct > 0) {
+            const regenAmt = Math.max(1, Math.floor(hunter.maxHp * (effectiveRegenPct / 100)));
             const healedHp = Math.min(hunter.maxHp, newHunterHp + regenAmt);
-            pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', `再生+${totalRegenPct}%`);
-            addLog(`【自動再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (${totalRegenPct}%) 回復した！`);
+            pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', `再生+${effectiveRegenPct}%`);
+            addLog(`【自動再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (${effectiveRegenPct}%) 回復した！`);
             onUpdateHunter({ hp: healedHp, mp: nextMp });
           } else {
             onUpdateHunter({ hp: newHunterHp, mp: nextMp });
@@ -1154,10 +1367,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
             setBattlePhase('GAMEOVER');
           }
         }
-        if (evaded && totalRegenPct > 0 && hunter.hp < hunter.maxHp) {
-          const regenAmt = Math.max(1, Math.floor(hunter.maxHp * (totalRegenPct / 100)));
-          pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', `再生+${totalRegenPct}%`);
-          addLog(`【自動再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (${totalRegenPct}%) 回復した！`);
+        if (evaded && (totalRegenPct > 0 || isHighPriest) && hunter.hp < hunter.maxHp) {
+          const pct = totalRegenPct + (isHighPriest ? 15 : 0);
+          const regenAmt = Math.max(1, Math.floor(hunter.maxHp * (pct / 100)));
+          pushHunterPopup(`+${regenAmt.toLocaleString()}`, 'text-emerald-300', `再生+${pct}%`);
+          addLog(`【自動再生】毎ターン終了効果でHPが ${regenAmt.toLocaleString()} (${pct}%) 回復した！`);
           onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + regenAmt), mp: nextMp });
         }
         if (hasAtkStack15) {
@@ -1170,6 +1384,27 @@ export const BattleView: React.FC<BattleViewProps> = ({
         }
 
         tickEnemyBuffs();
+        setCompanionsActedThisTurn({});
+        if (isNinja) setNinjaActionsLeft(2);
+        if (isGuardian) {
+          setGuardianDefStackPct(prev => prev + 50);
+          addLog(`【守り人・不屈の聖壁】防御力がさらに+50%上昇！（累計 +${guardianDefStackPct + 50}%）`);
+        }
+        if (isGodhand && godhandAwakenTurns > 0) {
+          setGodhandAwakenTurns(t => {
+            const next = Math.max(0, t - 1);
+            if (next === 0) addLog('【ゴッドハンド】怒り覚醒が終了した。');
+            return next;
+          });
+        }
+        if (activeSpirit?.key === 'HEAVEN' && hunter.hp > 0) {
+          const hpH = Math.max(1, Math.floor(hunter.maxHp * 0.1));
+          onUpdateHunter({
+            hp: Math.min(hunter.maxHp, hunter.hp + hpH),
+            mp: Math.min(hunter.maxMp, hunter.mp + 15),
+          });
+          addLog(`【天・光霊】HPを ${hpH}、MPを 15 回復した！`);
+        }
         setTurn(t => t + 1);
         setIsHunterGuarding(false);
         setIsProcessing(false);
@@ -1442,21 +1677,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
               <div className="flex justify-around text-[11px] font-mono text-slate-400 pt-1">
                 <span>
                   ATK:{' '}
-                  <strong className={enemyAtkBuff ? 'text-amber-300' : enemyAtkDebuff ? 'text-cyan-300' : 'text-red-400'}>
+                  <strong className={enemy.status?.type === 'GREAT_BURN' ? 'text-orange-300' : enemyAtkBuff ? 'text-amber-300' : enemyAtkDebuff ? 'text-cyan-300' : 'text-red-400'}>
                     {(() => {
                       const d = enemyAtkDebuff ? Math.max(1, Math.floor(enemy.atk * (1 - enemyAtkDebuff.pct))) : enemy.atk;
-                      return (enemyAtkBuff ? Math.floor(d * enemyAtkBuff.mult) : d).toLocaleString();
+                      const b = enemyAtkBuff ? Math.floor(d * enemyAtkBuff.mult) : d;
+                      return (enemy.status?.type === 'GREAT_BURN' || enemy.status?.type === 'BURN' ? Math.max(1, Math.floor(b * 0.5)) : b).toLocaleString();
                     })()}
                   </strong>
+                  {(enemy.status?.type === 'GREAT_BURN' || enemy.status?.type === 'BURN') && (
+                    <span className="text-[10px] text-orange-300 ml-1">(半減)</span>
+                  )}
                 </span>
                 <span>
                   DEF:{' '}
-                  <strong className="text-blue-400">
-                    {Math.max(enemy.def, Math.round(enemy.level * 1.6)).toLocaleString()}
-                  </strong>
-                  <span className="text-[10px] text-sky-300 ml-1">
-                    (-{Math.min(60, Math.floor((Math.max(enemy.def, Math.round(enemy.level * 1.6)) / (Math.max(enemy.def, Math.round(enemy.level * 1.6)) + 950)) * 60))}%)
-                  </span>
+                  {(() => {
+                    const rawDef = Math.max(enemy.def, Math.round(enemy.level * 1.6));
+                    const effDef = enemy.status?.type === 'GREAT_BURN' ? Math.floor(rawDef * 0.5) : rawDef;
+                    const mitPct = Math.min(60, Math.floor((effDef / (effDef + 950)) * 60));
+                    return (
+                      <>
+                        <strong className={enemy.status?.type === 'GREAT_BURN' ? 'text-orange-300' : 'text-blue-400'}>
+                          {effDef.toLocaleString()}
+                        </strong>
+                        <span className="text-[10px] text-sky-300 ml-1">
+                          (-{mitPct}%{enemy.status?.type === 'GREAT_BURN' ? ' / 大やけど半減' : ''})
+                        </span>
+                      </>
+                    );
+                  })()}
                 </span>
                 <span>SPD: <strong className="text-emerald-400">{enemy.spd.toLocaleString()}</strong></span>
               </div>
@@ -1652,50 +1900,120 @@ export const BattleView: React.FC<BattleViewProps> = ({
               <span>SPD: <strong className="text-emerald-400 font-bold">{totalHunterSpd}</strong></span>
             </div>
 
-            {/* Active Companion monsters with Co-Op Unison Art buttons */}
+            {/* Job-specific battle status badges & gauges */}
+            {(isGodhand || isArchmage || isHighPriest || isNinja || isSpellblade || isGuardian || isDragonJob || isThunderSage) && (
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                {isGodhand && (
+                  <div className={`px-2 py-0.5 rounded border font-bold ${godhandAwakenTurns > 0 ? 'bg-amber-500/25 border-amber-300 text-amber-200 animate-pulse' : 'bg-orange-950/60 border-orange-500/50 text-orange-200'}`}>
+                    {godhandAwakenTurns > 0 ? `怒り覚醒 全ステ+200% (残${godhandAwakenTurns}T)` : `怒りゲージ ${godhandRage}%/100%`}
+                  </div>
+                )}
+                {isArchmage && (
+                  <div className="px-2 py-0.5 rounded border bg-purple-950/70 border-purple-400/60 text-purple-200 font-bold">
+                    大魔道士: スキル威力×2.5
+                  </div>
+                )}
+                {isHighPriest && (
+                  <div className="px-2 py-0.5 rounded border bg-emerald-950/70 border-emerald-400/60 text-emerald-200 font-bold">
+                    神聖加護: 全員ATK/DEF+50%・毎T15%回復
+                  </div>
+                )}
+                {isNinja && (
+                  <div className="px-2 py-0.5 rounded border bg-cyan-950/70 border-cyan-400/60 text-cyan-200 font-bold">
+                    影分身: 残{ninjaActionsLeft}/2回行動 · 影縫い25%
+                  </div>
+                )}
+                {isSpellblade && (
+                  <div className="px-2 py-0.5 rounded border bg-rose-950/70 border-rose-400/60 text-rose-200 font-bold">
+                    {infusedSkill ? `武器宿し: ${infusedSkill.name}` : '魔剣士: 武器宿し未選択'}
+                  </div>
+                )}
+                {isGuardian && (
+                  <div className="px-2 py-0.5 rounded border bg-sky-950/70 border-sky-400/60 text-sky-200 font-bold">
+                    不屈の聖壁: DEF+{guardianDefStackPct}%
+                  </div>
+                )}
+                {isDragonJob && (
+                  <div className={`px-2 py-0.5 rounded border font-bold ${isDragonTransformed ? 'bg-fuchsia-500/25 border-fuchsia-300 text-fuchsia-100 animate-pulse' : 'bg-fuchsia-950/70 border-fuchsia-500/50 text-fuchsia-200'}`}>
+                    {isDragonTransformed ? '竜化変身中: 全ステ+250%' : 'ドラゴン: MP3/4で変身可能'}
+                  </div>
+                )}
+                {activeSpirit && (
+                  <div className={`px-2 py-0.5 rounded border font-bold ${activeSpirit.color}`}>
+                    {activeSpirit.name}（{activeSpirit.desc}）
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active Companion monsters with Auto/Manual toggle, live HP & Co-Op Unison Art buttons */}
             <div className="border-t border-slate-800 pt-2">
-              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5 font-medium">
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5 font-medium gap-2 flex-wrap">
                 <span>出撃中のオトモ魔物 ({partyMonsters.length}体)</span>
+                {partyMonsters.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = companionAutoMode === 'AUTO_STRONGEST' ? 'MANUAL' : 'AUTO_STRONGEST';
+                      onUpdateHunter({ companionAutoMode: next });
+                      sound.playClick();
+                      addLog(next === 'AUTO_STRONGEST' ? 'オトモ行動設定: 自動で最強技を使用' : 'オトモ行動設定: 手動で技を指示（あなたの行動も同時に可能！）');
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                      companionAutoMode === 'AUTO_STRONGEST'
+                        ? 'bg-emerald-950/80 border-emerald-400/60 text-emerald-200'
+                        : 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                    }`}
+                  >
+                    {companionAutoMode === 'AUTO_STRONGEST' ? '自動: 最強技' : '手動指示'}
+                  </button>
+                )}
                 {partyMonsters.length === 0 && <span className="text-amber-400 text-[10px]">※スカウトで捕獲して仲間にしよう</span>}
               </div>
 
               <div className="space-y-1.5">
-                {partyMonsters.map(pet => (
-                  <div key={pet.id} className="p-2 bg-slate-950/60 border border-slate-800 rounded-lg flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <VisualBadge
-                        type="monster"
-                        name={pet.name}
-                        element={pet.element}
-                        rarity={pet.rarity}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-slate-200 truncate">{pet.name}</div>
-                        <div className="text-[10px] text-slate-400 font-mono truncate">
-                          HP {pet.hp} · ATK {pet.atk + (pet.equippedWeapon?.atk || 0)} · DEF {pet.def + (pet.equippedArmor?.def || 0)}
-                        </div>
-                        {(pet.equippedWeapon || pet.equippedArmor) && (
-                          <div className="text-[9px] text-amber-300/80 truncate">
-                            {pet.equippedWeapon ? `[武器]${pet.equippedWeapon.name}` : ''}
-                            {pet.equippedWeapon && pet.equippedArmor ? ' / ' : ''}
-                            {pet.equippedArmor ? `[防具]${pet.equippedArmor.name}` : ''}
+                {partyMonsters.map(pet => {
+                  const petMax = getCompanionMaxHp(pet);
+                  const petHp = getCompanionLiveHp(pet);
+                  const ko = petHp <= 0;
+                  const acted = Boolean(companionsActedThisTurn[pet.id]);
+                  return (
+                    <div key={pet.id} className={`p-2 bg-slate-950/60 border rounded-lg flex items-center justify-between gap-2 ${ko ? 'border-rose-900/60 opacity-55' : 'border-slate-800'}`}>
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <VisualBadge
+                          type="monster"
+                          name={pet.name}
+                          element={pet.element}
+                          rarity={pet.rarity}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-slate-200 truncate flex items-center gap-1.5">
+                            <span className="truncate">{pet.name}</span>
+                            {ko && <span className="text-[9px] text-rose-400 font-black">戦闘不能</span>}
+                            {!ko && acted && <span className="text-[9px] text-emerald-400 font-bold">行動済</span>}
                           </div>
-                        )}
+                          <div className="text-[10px] text-slate-400 font-mono truncate">
+                            HP {petHp.toLocaleString()}/{petMax.toLocaleString()} · ATK {Math.floor((pet.atk + (pet.equippedWeapon?.atk || 0)) * highPriestAuraMult)}
+                          </div>
+                          <div className="w-full bg-slate-800 h-1 rounded-full overflow-hidden mt-0.5">
+                            <div className={`h-full ${ko ? 'bg-rose-600' : 'bg-emerald-500'}`} style={{ width: `${Math.max(0, (petHp / petMax) * 100)}%` }} />
+                          </div>
+                        </div>
                       </div>
-                    </div>
 
-                    {battlePhase === 'FIGHTING' && (
-                      <button
-                        disabled={isProcessing || hunter.mp < COOP_UNISON_MP_COST}
-                        onClick={() => handleCoOpUnison(pet)}
-                        className="px-2 py-1 bg-cyan-400 hover:bg-cyan-300 disabled:opacity-40 text-slate-950 font-bold text-[10px] rounded whitespace-nowrap shadow"
-                      >
-                        合体技 (MP {COOP_UNISON_MP_COST})
-                      </button>
-                    )}
-                  </div>
-                ))}
+                      {battlePhase === 'FIGHTING' && (
+                        <button
+                          disabled={isProcessing || ko || hunter.mp < COOP_UNISON_MP_COST}
+                          onClick={() => handleCoOpUnison(pet)}
+                          className="px-2 py-1 bg-cyan-400 hover:bg-cyan-300 disabled:opacity-40 text-slate-950 font-bold text-[10px] rounded whitespace-nowrap shadow"
+                        >
+                          合体技 (MP {COOP_UNISON_MP_COST})
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1705,70 +2023,200 @@ export const BattleView: React.FC<BattleViewProps> = ({
             {battlePhase === 'FIGHTING' && (
               <>
                 {actionMenu === 'MAIN' && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      disabled={isProcessing}
-                      onClick={() => executeAttack(false)}
-                      className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
-                    >
-                      <Sword className="w-4 h-4 text-red-400" />
-                      <span>たたかう (Attack)</span>
-                    </button>
+                  <div className="space-y-2">
+                    {/* Special Job Signature Actions */}
+                    {(isSpellblade || isDragonJob || isThunderSage) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {isSpellblade && (
+                          <button
+                            type="button"
+                            disabled={isProcessing}
+                            onClick={() => { sound.playClick(); setActionMenu('INFUSE'); }}
+                            className="py-2 px-3 rounded-lg bg-gradient-to-r from-rose-900/80 to-purple-900/80 hover:brightness-110 border border-rose-400/70 text-rose-100 text-xs font-black flex items-center justify-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-sm">auto_fix_high</span>
+                            <span>{infusedSkill ? `武器宿し変更 (${infusedSkill.name})` : '武器にスキルを宿す'}</span>
+                          </button>
+                        )}
+                        {isDragonJob && !isDragonTransformed && (
+                          <button
+                            type="button"
+                            disabled={isProcessing || hunter.mp < Math.ceil(hunter.maxMp * 0.75)}
+                            onClick={() => {
+                              const cost = Math.ceil(hunter.maxMp * 0.75);
+                              if (hunter.mp < cost) return;
+                              sound.playFanfare();
+                              onUpdateHunter({ mp: hunter.mp - cost });
+                              setIsDragonTransformed(true);
+                              pushHunterPopup('竜化覚醒！', 'text-fuchsia-200', '全ステ+250%');
+                              addLog(`【ドラゴン変身】MPを ${cost}（3/4）消費して竜化した！ 全ステータス+250%！「業火ブレス」が解放された！`);
+                            }}
+                            className="py-2 px-3 rounded-lg bg-gradient-to-r from-fuchsia-700 to-rose-700 hover:brightness-110 disabled:opacity-40 border border-fuchsia-300/80 text-white text-xs font-black flex items-center justify-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-sm">whatshot</span>
+                            <span>竜化変身 (MP {Math.ceil(hunter.maxMp * 0.75)} 消費)</span>
+                          </button>
+                        )}
+                        {isDragonJob && isDragonTransformed && (
+                          <button
+                            type="button"
+                            disabled={isProcessing}
+                            onClick={() => {
+                              const breathSkill: Skill = {
+                                id: 'dragon_job_breath',
+                                name: '業火ブレス（大やけど）',
+                                rarity: 'GOD+',
+                                mpCost: 0,
+                                element: 'DRAGON',
+                                description: '敵を大やけど（ATK半減・DEF-50%・毎T1/8減少）にする竜化専用ブレス',
+                                power: Math.floor(totalHunterAtk * 1.8),
+                                type: 'ATTACK',
+                                target: 'ENEMY',
+                                limitBreak: 0,
+                                inflictsStatus: 'GREAT_BURN',
+                                statusChance: 1.0,
+                              };
+                              executeAttack(true, breathSkill.power, 'DRAGON', breathSkill.name, breathSkill);
+                            }}
+                            className="py-2 px-3 rounded-lg bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 hover:brightness-110 text-slate-950 text-xs font-black border border-yellow-200 flex items-center justify-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-sm">local_fire_department</span>
+                            <span>業火ブレス（大やけど確定）</span>
+                          </button>
+                        )}
+                        {isThunderSage && (
+                          <button
+                            type="button"
+                            disabled={isProcessing || hunter.mp < 25}
+                            onClick={() => {
+                              onUpdateHunter({ mp: Math.max(0, hunter.mp - 25) });
+                              const tsSkill: Skill = {
+                                id: 'thunder_sage_array',
+                                name: '天地轟雷陣',
+                                rarity: 'GOD+',
+                                mpCost: 25,
+                                element: 'THUNDER',
+                                description: '四精霊の雷撃陣で特大ダメージ＋麻痺・やけど判定',
+                                power: Math.floor(totalHunterAtk * 1.9),
+                                type: 'ATTACK',
+                                target: 'ENEMY',
+                                limitBreak: 0,
+                                inflictsStatus: Math.random() < 0.5 ? 'PARALYSIS' : 'BURN',
+                                statusChance: 0.75,
+                              };
+                              executeAttack(true, tsSkill.power, 'THUNDER', tsSkill.name, tsSkill);
+                            }}
+                            className="py-2 px-3 rounded-lg bg-gradient-to-r from-yellow-500 to-cyan-400 hover:brightness-110 disabled:opacity-40 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-sm">thunderstorm</span>
+                            <span>天地轟雷陣 (MP 25)</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
 
-                    <button
-                      disabled={isProcessing}
-                      onClick={() => {
-                        sound.playClick();
-                        setActionMenu('SKILLS');
-                      }}
-                      className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
-                    >
-                      <Sparkles className="w-4 h-4 text-blue-400" />
-                      <span>じゅもん・技 ({hunter.equippedSkills.length})</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        disabled={isProcessing}
+                        onClick={() => executeAttack(false)}
+                        className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
+                      >
+                        <Sword className="w-4 h-4 text-red-400" />
+                        <span>たたかう (Attack)</span>
+                      </button>
 
-                    <button
-                      disabled={isProcessing}
-                      onClick={() => {
-                        sound.playClick();
-                        setActionMenu('MONSTER_ORDERS');
-                      }}
-                      className="flex items-center justify-center gap-2 py-3 px-4 bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 rounded-lg text-xs font-bold transition-colors border border-emerald-700/60 shadow"
-                    >
-                      <Users className="w-4 h-4 text-emerald-400" />
-                      <span>オトモ共闘指示 ({partyMonsters.length}体)</span>
-                    </button>
+                      <button
+                        disabled={isProcessing}
+                        onClick={() => {
+                          sound.playClick();
+                          setActionMenu('SKILLS');
+                        }}
+                        className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
+                      >
+                        <Sparkles className="w-4 h-4 text-blue-400" />
+                        <span>じゅもん・技 ({hunter.equippedSkills.length}){isArchmage ? ' ×2.5' : ''}</span>
+                      </button>
 
-                    <button
-                      disabled={isProcessing}
-                      onClick={handleGuard}
-                      className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
-                    >
-                      <Shield className="w-4 h-4 text-cyan-400" />
-                      <span>ぼうぎょ (Guard)</span>
-                    </button>
+                      <button
+                        disabled={isProcessing}
+                        onClick={() => {
+                          sound.playClick();
+                          setActionMenu('MONSTER_ORDERS');
+                        }}
+                        className="flex items-center justify-center gap-2 py-3 px-4 bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 rounded-lg text-xs font-bold transition-colors border border-emerald-700/60 shadow"
+                      >
+                        <Users className="w-4 h-4 text-emerald-400" />
+                        <span>オトモ共闘指示 ({partyMonsters.length}体)</span>
+                      </button>
 
-                    <button
-                      disabled={isProcessing || isRaidMode}
-                      onClick={handleScout}
-                      title={isRaidMode ? 'ワールドレイドボスはスカウト不可' : 'モンスターをスカウト'}
-                      className="flex items-center justify-center gap-2 py-3 px-4 bg-amber-950/40 hover:bg-amber-900/60 disabled:opacity-35 text-amber-300 rounded-lg text-xs font-bold transition-colors border border-amber-700/60"
-                    >
-                      <Award className="w-4 h-4 text-amber-400" />
-                      <span>{isRaidMode ? 'スカウト不可' : 'スカウト (Tame)'}</span>
-                    </button>
+                      <button
+                        disabled={isProcessing}
+                        onClick={handleGuard}
+                        className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
+                      >
+                        <Shield className="w-4 h-4 text-cyan-400" />
+                        <span>ぼうぎょ (Guard)</span>
+                      </button>
 
-                    <button
-                      disabled={isProcessing}
-                      onClick={() => {
-                        sound.playClick();
-                        setActionMenu('ITEMS');
-                      }}
-                      className="flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
-                    >
-                      <Package className="w-4 h-4 text-emerald-400" />
-                      <span>どうぐ (Items)</span>
-                    </button>
+                      <button
+                        disabled={isProcessing || isRaidMode}
+                        onClick={handleScout}
+                        title={isRaidMode ? 'ワールドレイドボスはスカウト不可' : 'モンスターをスカウト'}
+                        className="flex items-center justify-center gap-2 py-3 px-4 bg-amber-950/40 hover:bg-amber-900/60 disabled:opacity-35 text-amber-300 rounded-lg text-xs font-bold transition-colors border border-amber-700/60"
+                      >
+                        <Award className="w-4 h-4 text-amber-400" />
+                        <span>{isRaidMode ? 'スカウト不可' : 'スカウト (Tame)'}</span>
+                      </button>
+
+                      <button
+                        disabled={isProcessing}
+                        onClick={() => {
+                          sound.playClick();
+                          setActionMenu('ITEMS');
+                        }}
+                        className="flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-xs font-bold transition-colors border border-slate-700"
+                      >
+                        <Package className="w-4 h-4 text-emerald-400" />
+                        <span>どうぐ (Items)</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Submenu: Spellblade Weapon Infusion */}
+                {actionMenu === 'INFUSE' && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-rose-200 mb-1">
+                      <span className="font-bold">武器に宿すスキルを選択（通常攻撃に威力＆特殊効果を付与）</span>
+                      <button onClick={() => setActionMenu('MAIN')} className="text-amber-400 hover:underline">戻る</button>
+                    </div>
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                      {[...hunter.equippedSkills, ...hunter.ownedSkills.filter(os => !hunter.equippedSkills.some(es => es.id === os.id))].slice(0, 20).map(sk => (
+                        <button
+                          key={sk.id}
+                          type="button"
+                          onClick={() => {
+                            setInfusedSkill(sk);
+                            sound.playMagic('thunder');
+                            addLog(`【魔剣士・武器宿し】武器に「${sk.name}」を宿した！ 通常攻撃に威力+${sk.power}と特殊効果が乗る！`);
+                            setActionMenu('MAIN');
+                          }}
+                          className={`w-full text-left p-2.5 rounded border text-xs flex items-center justify-between ${
+                            infusedSkill?.id === sk.id ? 'bg-rose-950/70 border-rose-400 text-rose-100' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold truncate">{sk.name}</div>
+                            <div className="text-[10px] text-slate-400 truncate">
+                              威力+{sk.power}{sk.inflictsStatus ? ` / ${STATUS_META_MAP[sk.inflictsStatus].name}` : ''}{sk.debuffAtkPct ? ` / ATK-${Math.round(sk.debuffAtkPct * 100)}%` : ''}
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-rose-300 shrink-0 ml-2">
+                            {infusedSkill?.id === sk.id ? '宿し中' : '宿す'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -1807,12 +2255,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               }
                               onUpdateHunter({ mp: hunter.mp - effMpCost });
                               if (sk.type === 'HEAL') {
-                                const heal = Math.floor(sk.power * (hidden.healPower / 100));
+                                const heal = Math.floor(sk.power * (hidden.healPower / 100) * (isArchmage ? 2.5 : 1));
                                 onUpdateHunter({ hp: Math.min(hunter.maxHp, hunter.hp + heal) });
                                 sound.playMagic('heal');
-                                pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', sk.name);
+                                pushHunterPopup(`+${heal.toLocaleString()}`, 'text-emerald-300', isArchmage ? `${sk.name} ×2.5` : sk.name);
                                 setLastHunterDmg({ amount: heal, isHeal: true, label: sk.name });
-                                addLog(`${hunter.name} は ${sk.name} を唱えた！ HPが ${heal} 回復！`);
+                                addLog(`${hunter.name} は ${sk.name}${isArchmage ? '（大魔道士×2.5）' : ''} を唱えた！ HPが ${heal.toLocaleString()} 回復！`);
                                 setActionMenu('MAIN');
                                 executeTurnEnd(enemy.hp, enemy.parts || []);
                               } else {
@@ -1895,72 +2343,84 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
-                        {partyMonsters.map(pet => (
-                          <div key={pet.id} className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <VisualBadge type="monster" name={pet.name} element={pet.element} rarity={pet.rarity} size="sm" />
-                                <div className="min-w-0">
-                                  <div className="text-xs font-bold text-slate-100 truncate">{pet.name}</div>
-                                  <div className="text-[10px] text-emerald-400 font-mono">
-                                    Lv.{pet.level} · ATK {pet.atk + (pet.equippedWeapon?.atk || 0)} · DEF {pet.def + (pet.equippedArmor?.def || 0)}
+                        {partyMonsters.map(pet => {
+                          const liveHp = getCompanionLiveHp(pet);
+                          const isKo = liveHp <= 0;
+                          const acted = Boolean(companionsActedThisTurn[pet.id]);
+                          const petDisabled = isProcessing || isKo || acted;
+                          return (
+                            <div key={pet.id} className={`p-3 bg-slate-950 rounded-xl border space-y-2 ${isKo ? 'border-rose-900/60 opacity-60' : acted ? 'border-emerald-800/60 opacity-80' : 'border-slate-800'}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <VisualBadge type="monster" name={pet.name} element={pet.element} rarity={pet.rarity} size="sm" />
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-100 truncate flex items-center gap-1.5">
+                                      <span className="truncate">{pet.name}</span>
+                                      {isKo && <span className="text-[9px] px-1 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/40 font-black">戦闘不能</span>}
+                                      {!isKo && acted && <span className="text-[9px] px-1 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 font-black">行動済</span>}
+                                    </div>
+                                    <div className="text-[10px] text-emerald-400 font-mono">
+                                      Lv.{pet.level} · HP {liveHp.toLocaleString()}/{pet.maxHp.toLocaleString()} · ATK {pet.atk + (pet.equippedWeapon?.atk || 0)}
+                                    </div>
                                   </div>
                                 </div>
+
+                                <button
+                                  disabled={petDisabled}
+                                  onClick={() => {
+                                    executeCompanionSkill(pet, {
+                                      id: `basic_atk_${pet.id}`,
+                                      name: '通常突撃',
+                                      rarity: 'N',
+                                      mpCost: 0,
+                                      element: pet.element,
+                                      description: 'オトモの体当たり攻撃',
+                                      power: Math.floor(pet.atk * 0.7),
+                                      type: 'ATTACK',
+                                      target: 'ENEMY',
+                                      limitBreak: 0,
+                                    });
+                                  }}
+                                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-[10px] font-bold rounded border border-slate-700 shrink-0"
+                                >
+                                  通常こうげき
+                                </button>
                               </div>
 
-                              <button
-                                disabled={isProcessing}
-                                onClick={() => {
-                                  executeCompanionSkill(pet, {
-                                    id: `basic_atk_${pet.id}`,
-                                    name: '通常突撃',
-                                    rarity: 'N',
-                                    mpCost: 0,
-                                    element: pet.element,
-                                    description: 'オトモの体当たり攻撃',
-                                    power: Math.floor(pet.atk * 0.7),
-                                    type: 'ATTACK',
-                                    target: 'ENEMY',
-                                    limitBreak: 0,
-                                  });
-                                }}
-                                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold rounded border border-slate-700 shrink-0"
-                              >
-                                通常こうげき
-                              </button>
-                            </div>
-
-                            {/* Pet specific individual skills */}
-                            <div className="space-y-1 pt-1 border-t border-slate-900">
-                              <div className="text-[10px] text-slate-500 font-bold">発動させる固有わざ・状態異常技を選択:</div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                {pet.skills.map(sk => (
-                                  <button
-                                    key={sk.id}
-                                    disabled={isProcessing}
-                                    onClick={() => executeCompanionSkill(pet, sk)}
-                                    className="p-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left transition-colors flex items-center justify-between text-xs"
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <div className="font-bold text-slate-200 text-[11px] truncate flex items-center gap-1">
-                                        <span>{sk.name}</span>
-                                        {sk.inflictsStatus && (
-                                          <span className="text-[9px] px-1 bg-purple-500/20 text-purple-300 rounded font-normal">
-                                            {STATUS_META_MAP[sk.inflictsStatus].name}
-                                          </span>
-                                        )}
+                              {/* Pet specific individual skills */}
+                              <div className="space-y-1 pt-1 border-t border-slate-900">
+                                <div className="text-[10px] text-slate-500 font-bold">
+                                  発動させる固有わざ・状態異常技を選択（自分も行動できます）:
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  {pet.skills.map(sk => (
+                                    <button
+                                      key={sk.id}
+                                      disabled={petDisabled}
+                                      onClick={() => executeCompanionSkill(pet, sk)}
+                                      className="p-2 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-800 text-left transition-colors flex items-center justify-between text-xs"
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <div className="font-bold text-slate-200 text-[11px] truncate flex items-center gap-1">
+                                          <span>{sk.name}</span>
+                                          {sk.inflictsStatus && (
+                                            <span className="text-[9px] px-1 bg-purple-500/20 text-purple-300 rounded font-normal">
+                                              {STATUS_META_MAP[sk.inflictsStatus].name}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="text-[10px] text-slate-400 line-clamp-1">{sk.description}</div>
                                       </div>
-                                      <div className="text-[10px] text-slate-400 line-clamp-1">{sk.description}</div>
-                                    </div>
-                                    <span className="text-[10px] font-mono text-amber-400 shrink-0 ml-1">
-                                      {sk.type === 'HEAL' ? `回復 ${sk.power}` : `威力 ${sk.power}`}
-                                    </span>
-                                  </button>
-                                ))}
+                                      <span className="text-[10px] font-mono text-amber-400 shrink-0 ml-1">
+                                        {sk.type === 'HEAL' ? `回復 ${sk.power}` : `威力 ${sk.power}`}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -2134,6 +2594,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 <p className="text-xs text-emerald-300 font-bold">
                   {enemy.name} の素材を自動で剥ぎ取りました！
                 </p>
+
+                {droppedHeart && (
+                  <div className="bg-rose-950/50 p-3.5 rounded-xl text-left border border-rose-400/70 space-y-1">
+                    <div className="text-[11px] font-black text-rose-200 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-base text-rose-400">favorite</span>
+                      <span>モンスターの心 ドロップ！</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-black text-white">{droppedHeart.monsterName}の心</span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-amber-300 border border-amber-400/40">
+                        {droppedHeart.rarity === 'INFINITY' ? 'INF' : droppedHeart.rarity}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono text-amber-200">{formatMonsterHeartBonuses(droppedHeart)}</div>
+                  </div>
+                )}
 
                 {carvedLoot.length > 0 && (
                   <div className="bg-slate-950 p-3.5 rounded-xl text-left border border-amber-500/40 space-y-1.5">

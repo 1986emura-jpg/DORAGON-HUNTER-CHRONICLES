@@ -4,6 +4,7 @@ import { WEAPONS_DATABASE } from './weaponsData';
 import { ARMORS_DATABASE } from './armorsData';
 import { ALL_SKILLS } from './skillsData';
 import { COOKING_RECIPES_200 } from './cookingData';
+import { getArmorMasteryInfo, getWeaponMasteryInfo } from './newFeaturesData';
 
 export type TitleRarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGEND' | 'MYTHIC';
 
@@ -350,6 +351,106 @@ export const TITLES_DATABASE: TitleDefinition[] = [
   makeCasinoWinTitle('title_casino_win_100', '運命を操る百勝の覇賭師', 100, 'EPIC', 'workspace_premium'),
   makeCasinoWinTitle('title_casino_win_1000', '奇跡を従えし千勝の豪傑', 1000, 'LEGEND', 'crown'),
   makeCasinoWinTitle('title_casino_win_10000', '万勝を統べる黄金の賭神', 10000, 'MYTHIC', 'diamond'),
+
+  // Weapon Mastery titles
+  {
+    id: 'title_wmastery_5',
+    name: '愛刃の使い手',
+    conditionLabel: 'いずれかの武器の熟練度を Lv.5 に到達させる',
+    category: 'COMBAT',
+    rarity: 'RARE',
+    iconSymbol: 'swords',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.weaponMastery || {}).map(v => getWeaponMasteryInfo(v).level));
+      return { current: maxLv, target: 5, unlocked: maxLv >= 5 };
+    },
+  },
+  {
+    id: 'title_wmastery_10',
+    name: '剣技を極めし達人',
+    conditionLabel: 'いずれかの武器の熟練度を Lv.10 に到達させる',
+    category: 'COMBAT',
+    rarity: 'EPIC',
+    iconSymbol: 'military_tech',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.weaponMastery || {}).map(v => getWeaponMasteryInfo(v).level));
+      return { current: maxLv, target: 10, unlocked: maxLv >= 10 };
+    },
+  },
+  {
+    id: 'title_wmastery_15',
+    name: '人刃一体の武聖',
+    conditionLabel: 'いずれかの武器の熟練度を Lv.15 に到達させる',
+    category: 'COMBAT',
+    rarity: 'LEGEND',
+    iconSymbol: 'local_fire_department',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.weaponMastery || {}).map(v => getWeaponMasteryInfo(v).level));
+      return { current: maxLv, target: 15, unlocked: maxLv >= 15 };
+    },
+  },
+  {
+    id: 'title_wmastery_20',
+    name: '万物両断の兵器神',
+    conditionLabel: 'いずれかの武器の熟練度を Lv.20（MAX）に到達させる',
+    category: 'COMBAT',
+    rarity: 'MYTHIC',
+    iconSymbol: 'workspace_premium',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.weaponMastery || {}).map(v => getWeaponMasteryInfo(v).level));
+      return { current: maxLv, target: 20, unlocked: maxLv >= 20 };
+    },
+  },
+
+  // Armor Mastery titles
+  {
+    id: 'title_amastery_5',
+    name: '鋼鉄を纏う守護者',
+    conditionLabel: 'いずれかの防具の熟練度を Lv.5 に到達させる',
+    category: 'COMBAT',
+    rarity: 'RARE',
+    iconSymbol: 'shield',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.armorMastery || {}).map(v => getArmorMasteryInfo(v).level));
+      return { current: maxLv, target: 5, unlocked: maxLv >= 5 };
+    },
+  },
+  {
+    id: 'title_amastery_10',
+    name: '不屈の鉄壁匠',
+    conditionLabel: 'いずれかの防具の熟練度を Lv.10 に到達させる',
+    category: 'COMBAT',
+    rarity: 'EPIC',
+    iconSymbol: 'verified_user',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.armorMastery || {}).map(v => getArmorMasteryInfo(v).level));
+      return { current: maxLv, target: 10, unlocked: maxLv >= 10 };
+    },
+  },
+  {
+    id: 'title_amastery_15',
+    name: '金剛不壊の聖鎧王',
+    conditionLabel: 'いずれかの防具の熟練度を Lv.15 に到達させる',
+    category: 'COMBAT',
+    rarity: 'LEGEND',
+    iconSymbol: 'security',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.armorMastery || {}).map(v => getArmorMasteryInfo(v).level));
+      return { current: maxLv, target: 15, unlocked: maxLv >= 15 };
+    },
+  },
+  {
+    id: 'title_amastery_20',
+    name: '絶対防御の盾創世神',
+    conditionLabel: 'いずれかの防具の熟練度を Lv.20（MAX）に到達させる',
+    category: 'COMBAT',
+    rarity: 'MYTHIC',
+    iconSymbol: 'diamond',
+    checkProgress: hunter => {
+      const maxLv = Math.max(1, ...Object.values(hunter.armorMastery || {}).map(v => getArmorMasteryInfo(v).level));
+      return { current: maxLv, target: 20, unlocked: maxLv >= 20 };
+    },
+  },
 
   // All-titles mastery title (excludes self to prevent recursion)
   {

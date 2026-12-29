@@ -13,6 +13,12 @@ import { WEAPON_MAX_LEVEL, getWeaponUpgradeGoldCost } from '../data/weaponsData'
 import { ARMOR_MAX_LEVEL } from '../data/armorsData';
 import { formatAccessoryEffects } from '../data/accessoriesData';
 import { SECRET_AURAS, getUnlockedAurasForHunter } from '../data/extraSystemsData';
+import {
+  MAX_EQUIPPED_MONSTER_HEARTS,
+  formatMonsterHeartBonuses,
+  getEquippedMonsterHearts,
+  getMonsterHeartRarityScore,
+} from '../utils/monsterHearts';
 import { sound } from '../utils/audio';
 
 const SKILL_MAX_LEVEL = 100;
@@ -39,7 +45,7 @@ function getEquipStackKey(item: { name: string; rarity: Rarity; level: number; l
   return `${item.name}__${item.rarity}__${item.level}__${item.limitBreak || 0}__${item.isSynthesized ? '1' : '0'}`;
 }
 
-export type LoadoutTab = 'EQUIP' | 'ACCESSORY' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
+export type LoadoutTab = 'EQUIP' | 'ACCESSORY' | 'HEARTS' | 'SYNTHESIS' | 'SKILLS' | 'UNIQUE_SKILLS' | 'PARTY' | 'UPGRADE_WEAPON' | 'UPGRADE_ARMOR' | 'UPGRADE_SKILL';
 
 interface LoadoutViewProps {
   hunter: HunterState;
@@ -650,6 +656,7 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
           {[
             { id: 'EQUIP', label: '装備変更 (D&D)' },
             { id: 'ACCESSORY', label: `アクセ (${(hunter.ownedAccessories || []).length})` },
+            { id: 'HEARTS', label: `心の装備 (${(hunter.equippedMonsterHeartIds || []).length}/${MAX_EQUIPPED_MONSTER_HEARTS})` },
             { id: 'SYNTHESIS', label: '同種合成 (×0.8)', icon: true },
             { id: 'SKILLS', label: `技編成 (${hunter.equippedSkills.length}/4)` },
             { id: 'UNIQUE_SKILLS', label: `固有スキル (${(hunter.ownedUniqueSkills || []).length})` },
@@ -1187,6 +1194,132 @@ export const LoadoutView: React.FC<LoadoutViewProps> = ({ hunter, onUpdateHunter
           </div>
         </div>
         </div>
+        );
+      })()}
+
+      {activeTab === 'HEARTS' && (() => {
+        const ownedHearts = [...(hunter.ownedMonsterHearts || [])].sort(
+          (a, b) => getMonsterHeartRarityScore(b.rarity) - getMonsterHeartRarityScore(a.rarity) || b.obtainedAt - a.obtainedAt
+        );
+        const equippedIds = hunter.equippedMonsterHeartIds || [];
+        const equippedHearts = getEquippedMonsterHearts(hunter);
+        const toggleHeart = (heartId: string) => {
+          sound.playClick();
+          if (equippedIds.includes(heartId)) {
+            onUpdateHunter({ equippedMonsterHeartIds: equippedIds.filter(id => id !== heartId) });
+            notify('モンスターの心を外しました。');
+            return;
+          }
+          if (equippedIds.length >= MAX_EQUIPPED_MONSTER_HEARTS) {
+            const next = [...equippedIds.slice(1), heartId];
+            onUpdateHunter({ equippedMonsterHeartIds: next });
+            notify(`最大${MAX_EQUIPPED_MONSTER_HEARTS}個のため最も古い心と入れ替えました！`);
+          } else {
+            onUpdateHunter({ equippedMonsterHeartIds: [...equippedIds, heartId] });
+            notify(`モンスターの心をセットしました！ (${equippedIds.length + 1}/${MAX_EQUIPPED_MONSTER_HEARTS})`);
+          }
+        };
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-rose-200 font-serif flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base text-rose-400">favorite</span>
+                  <span>モンスターの心（最大 {MAX_EQUIPPED_MONSTER_HEARTS} 個までセット可能）</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  強いモンスターほど強力な心をドロップします。属性や種族によって伸びるステータスが変わります。
+                </p>
+              </div>
+              {equippedHearts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onUpdateHunter({ equippedMonsterHeartIds: [] });
+                    notify('すべてのモンスターの心を外しました。');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-xs font-bold shrink-0"
+                >
+                  全て外す
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {Array.from({ length: MAX_EQUIPPED_MONSTER_HEARTS }).map((_, idx) => {
+                const h = equippedHearts[idx];
+                return (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-xl border ${
+                      h ? 'bg-rose-950/35 border-rose-400/60' : 'bg-slate-950/60 border-dashed border-slate-700'
+                    }`}
+                  >
+                    <div className="text-[10px] font-mono text-rose-300 mb-1">心の枠 #{idx + 1}</div>
+                    {h ? (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-white truncate">{h.monsterName}の心</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-amber-300 border border-amber-400/40 shrink-0">
+                            {h.rarity === 'INFINITY' ? 'INF' : h.rarity}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-amber-200 font-mono">{formatMonsterHeartBonuses(h)}</div>
+                        <button
+                          type="button"
+                          onClick={() => toggleHeart(h.id)}
+                          className="text-[10px] text-rose-300 hover:underline font-bold"
+                        >
+                          外す
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-slate-500 py-2">未装備（下の一覧からセット）</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {ownedHearts.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                まだモンスターの心を所持していません。モンスターを討伐すると一定確率でドロップします！
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[520px] overflow-y-auto pr-1">
+                {ownedHearts.map(h => {
+                  const isEq = equippedIds.includes(h.id);
+                  return (
+                    <button
+                      type="button"
+                      key={h.id}
+                      onClick={() => toggleHeart(h.id)}
+                      className={`p-3 rounded-xl border text-left space-y-1.5 transition-all ${
+                        isEq
+                          ? 'bg-rose-950/45 border-rose-400 ring-1 ring-rose-400'
+                          : 'bg-slate-950 border-slate-800 hover:border-rose-400/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-100 truncate flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm text-rose-400">{h.iconSymbol}</span>
+                          <span className="truncate">{h.monsterName}の心</span>
+                        </span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 shrink-0">
+                          {h.rarity === 'INFINITY' ? 'INF' : h.rarity}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono text-amber-200">{formatMonsterHeartBonuses(h)}</div>
+                      <div className="text-[10px] font-bold text-right text-rose-300">
+                        {isEq ? 'セット中（タップで解除）' : 'タップしてセット'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         );
       })()}
 

@@ -26,7 +26,7 @@ import { JewelMasteryDismantleView } from './components/JewelMasteryDismantlePan
 import { ExpeditionView } from './components/ExpeditionView';
 import { FishingView } from './components/FishingView';
 import { BattlePassView } from './components/BattlePassView';
-import { addWeeklyPassProgress, getWeaponMasteryKey } from './data/newFeaturesData';
+import { addWeeklyPassProgress, getArmorMasteryKey, getWeaponMasteryKey } from './data/newFeaturesData';
 import { DungeonMilestoneModal } from './components/DungeonMilestoneModal';
 import { TitleScreen } from './components/TitleScreen';
 import { AccountModal } from './components/AccountModal';
@@ -1474,6 +1474,11 @@ export default function App() {
           const sk = getWeaponMasteryKey(prev.subWeapon);
           nextMastery[sk] = (nextMastery[sk] || 0) + 1;
         }
+        const nextArmorMastery = { ...(prev.armorMastery || {}) };
+        if (prev.equippedArmor) {
+          const ak = getArmorMasteryKey(prev.equippedArmor);
+          nextArmorMastery[ak] = (nextArmorMastery[ak] || 0) + 1;
+        }
         let nextPass = addWeeklyPassProgress(prev.weeklyPass, 'kills', 1);
         const isHighRarityBoss = ['SSR', 'UR', 'LR', 'SEC', 'GOD', 'GOD+', 'EARTH', 'UNIVERSE', 'ULTIMATE', 'INFINITY'].includes(rarity);
         if ((completedFloor && completedFloor % 10 === 0) || isHighRarityBoss) {
@@ -1513,6 +1518,7 @@ export default function App() {
           totalBattles: (Number(prev.totalBattles) || 0) + 1,
           defeatedMonsterIds: Array.from(nextDefeated),
           weaponMastery: nextMastery,
+          armorMastery: nextArmorMastery,
           weeklyPass: nextPass,
         };
       });
@@ -1979,6 +1985,8 @@ export default function App() {
             account={account}
             sessionToken={sessionToken}
             guildUpdateTick={guildUpdateTick}
+            hunter={hunter}
+            onUpdateHunter={handleUpdateHunter}
             onOpenAccount={() => setShowAccountModal(true)}
           />
         )}
