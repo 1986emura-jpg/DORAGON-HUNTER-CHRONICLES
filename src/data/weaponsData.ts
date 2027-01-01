@@ -75,7 +75,7 @@ export function generate300Weapons(): Weapon[] {
   // Flagship, INFINITY (INF), GOD+, GOD, SEC, LR & new weapon types (Pure Japanese names)
   const SPECIAL_WEAPONS: Array<Partial<Weapon> & { name: string; type: WeaponType; rarity: Rarity; atk: number; spd: number; elem: ElementType }> = [
     // Special SUSHI Rank (Year-End Limited Gacha ONLY: 0.001%)
-    { id: 'w_sushi_sword', name: '寿司ソード', type: 'KATANA', rarity: 'SUSHI', atk: 10000, spd: 350, elem: 'WATER', isCraftable: false, isGachaExclusive: false, isNewYearExclusive: true, description: '【年末限定ガチャ専用・0.001%】特殊SUSHIランクの至高の刀（初期ATK 10,000）。相手から攻撃を受けるごとにATKが +5% → +10% → +15%… と段階的に増え続ける伝説の一振り。' },
+    { id: 'w_sushi_sword', name: '寿司ソード', type: 'KATANA', rarity: 'SUSHI', atk: 10000, spd: 350, elem: 'WATER', isCraftable: false, isGachaExclusive: false, isNewYearExclusive: true, description: '【お正月限定ガチャ専用・0.001%】特殊SUSHIランクの至高の刀（初期ATK 10,000）。相手から攻撃を受けるごとにATKが +5% → +10% → +15%… と段階的に増え続ける伝説の一振り。' },
 
     // INFINITY (INF) — Supreme pinnacle tier (BUFFED!)
     { name: '6ちゃんソード', type: 'LONGSWORD', rarity: 'INFINITY', atk: 8800, spd: 888, elem: 'DRAGON', isDungeonExclusive: true, isCraftable: false, description: '裏・危険ダンジョン100Fを制した者のみが手にする究極の覇王剣。次元ごと両断する絶対の刃（ATK 8800）。' },

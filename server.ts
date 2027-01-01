@@ -1212,6 +1212,36 @@ app.post('/api/account/claim-apology-bonus', requireAuth, (req: AuthedRequest, r
   });
 });
 
+// 全員お詫び配布（不具合により年末ガチャが引けなかった補償：竜晶石50,000個・全アカウント1回限り）
+app.post('/api/account/claim-newyear-apology', requireAuth, (req: AuthedRequest, res: Response) => {
+  const account = req.account!;
+  if (!account.hunterState) {
+    const incoming = req.body?.hunterState && typeof req.body.hunterState === 'object' ? req.body.hunterState : null;
+    account.hunterState = incoming
+      ? { ...incoming, name: account.name }
+      : ({ name: account.name, gold: 0, gems: 0, newYearApology50kClaimed: false } as any);
+  }
+  if (account.hunterState!.newYearApology50kClaimed) {
+    return res.status(400).json({ error: 'お詫びの竜晶石50,000個はすでに受け取り済みです。' });
+  }
+
+  account.hunterState!.gems = (Number(account.hunterState!.gems) || 0) + 50000;
+  account.hunterState!.newYearApology50kClaimed = true;
+  account.updatedAt = Date.now();
+  saveStore();
+
+  broadcast({
+    type: 'LEADERBOARD_UPDATE',
+    payload: { ranking: buildTop50Ranking() },
+  });
+
+  res.json({
+    ok: true,
+    bonusGems: 50000,
+    hunterState: account.hunterState,
+  });
+});
+
 app.post('/api/account/reroll-unique-skill', requireAuth, (req: AuthedRequest, res: Response) => {
   const account = req.account!;
   if (!account.hunterState) {
@@ -1413,6 +1443,7 @@ app.put('/api/save', requireAuth, (req: AuthedRequest, res: Response) => {
     gems: Math.max(0, Number(hunterState.gems) || 0) + account.pendingGems,
     releaseBonusClaimed: Boolean(prevState.releaseBonusClaimed || hunterState.releaseBonusClaimed),
     apologyRewardClaimed: Boolean(prevState.apologyRewardClaimed || hunterState.apologyRewardClaimed),
+    newYearApology50kClaimed: Boolean(prevState.newYearApology50kClaimed || hunterState.newYearApology50kClaimed),
   };
   account.pendingGold = 0;
   account.pendingGems = 0;

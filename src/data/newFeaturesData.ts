@@ -40,7 +40,7 @@ export const ARMOR_SPHERE_NAME = '鎧玉';
 export const GEM_SHARD_ID = 'mat_gem_shard';
 export const GEM_SHARD_NAME = '竜晶石の欠片';
 export const NEW_YEAR_TICKET_ID = 'ticket_new_year';
-export const NEW_YEAR_TICKET_NAME = '年末ガチャチケット';
+export const NEW_YEAR_TICKET_NAME = 'お正月ガチャチケット';
 
 export const JEWELS_DATABASE: JewelDef[] = [
   {
@@ -786,10 +786,10 @@ export interface BattlePassTierDef {
 export const BATTLE_PASS_TIERS: BattlePassTierDef[] = Array.from({ length: 20 }, (_, idx) => {
   const tier = idx + 1;
   const requiredExp = tier * 120;
-  if (tier === 5) return { tier, requiredExp, label: '年末ガチャチケ×1 + 500晶', gems: 500, tickets: 1, crystals: 3 };
+  if (tier === 5) return { tier, requiredExp, label: 'お正月ガチャチケ×1 + 500晶', gems: 500, tickets: 1, crystals: 3 };
   if (tier === 10) return { tier, requiredExp, label: '強運珠【極】 + 1,000晶', gems: 1000, jewelId: 'jwl_luck_1', crystals: 5 };
-  if (tier === 15) return { tier, requiredExp, label: '年末ガチャチケ×2 + 1,500晶', gems: 1500, tickets: 2, crystals: 8 };
-  if (tier === 20) return { tier, requiredExp, label: '竜殺珠【神】 + 年末チケ×3 + 3,000晶', gems: 3000, tickets: 3, jewelId: 'jwl_boss_1', crystals: 15 };
+  if (tier === 15) return { tier, requiredExp, label: 'お正月ガチャチケ×2 + 1,500晶', gems: 1500, tickets: 2, crystals: 8 };
+  if (tier === 20) return { tier, requiredExp, label: '竜殺珠【神】 + お正月チケ×3 + 3,000晶', gems: 3000, tickets: 3, jewelId: 'jwl_boss_1', crystals: 15 };
   if (tier % 2 === 0) return { tier, requiredExp, label: `${250 * Math.ceil(tier / 2)}晶 + 珠結晶×${1 + Math.floor(tier / 4)}`, gems: 250 * Math.ceil(tier / 2), crystals: 1 + Math.floor(tier / 4) };
   return { tier, requiredExp, label: `${(tier * 1200).toLocaleString()} G + 強化石×${tier + 1}`, gold: tier * 1200, stones: tier + 1 };
 });

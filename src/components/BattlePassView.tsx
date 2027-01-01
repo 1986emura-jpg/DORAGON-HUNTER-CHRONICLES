@@ -94,7 +94,7 @@ export const BattlePassView: React.FC<BattlePassViewProps> = ({ hunter, onUpdate
           id: NEW_YEAR_TICKET_ID,
           name: NEW_YEAR_TICKET_NAME,
           type: 'TICKET',
-          description: '年末限定ガチャ（SSR以上確定・寿司ソード0.001%）を引けるチケット。',
+          description: 'お正月限定ガチャ（SSR以上確定・寿司ソード0.001%）を引けるチケット。',
           sellPrice: 0,
         },
         t.tickets
@@ -181,7 +181,7 @@ export const BattlePassView: React.FC<BattlePassViewProps> = ({ hunter, onUpdate
               週間ミッション＆無料バトルパス
             </h1>
             <p className="text-xs text-stone-300 mt-1">
-              毎週リセットされるミッションを達成してパスEXPを獲得！ <strong className="text-amber-300">年末ガチャチケット・希少装飾珠・大量竜晶石</strong>が完全無料で手に入る！
+              毎週リセットされるミッションを達成してパスEXPを獲得！ <strong className="text-amber-300">お正月ガチャチケット・希少装飾珠・大量竜晶石</strong>が完全無料で手に入る！
             </p>
           </div>
           <div className="bg-black/70 border border-[#d4af57]/50 rounded-xl px-4 py-2.5 text-center shrink-0">

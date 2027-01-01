@@ -131,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'workshop_extra', label: '装飾珠・熟練・分解', sub: '珠埋め込み・熟練Lv・一括分解', icon: <span className="material-symbols-outlined text-[18px] text-fuchsia-300">diamond</span>, accent: 'text-fuchsia-200' },
     { id: 'expedition', label: '派遣探検', sub: 'オトモ採取・最大3隊同時', icon: <span className="material-symbols-outlined text-[18px] text-emerald-300">explore</span>, accent: 'text-emerald-200' },
     { id: 'fishing', label: '竜都フィッシング', sub: 'タイミング釣り・食材/珠結晶', icon: <span className="material-symbols-outlined text-[18px] text-sky-300">phishing</span>, accent: 'text-sky-200' },
-    { id: 'pass', label: '週間パス・任務', sub: '無料20段階報酬・年末チケ', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">workspace_premium</span>, accent: 'text-amber-200' },
+    { id: 'pass', label: '週間パス・任務', sub: '無料20段階報酬・お正月チケ', icon: <span className="material-symbols-outlined text-[18px] text-amber-300">workspace_premium</span>, accent: 'text-amber-200' },
     { id: 'market', label: '売買マーケット', sub: 'プレイヤー間取引', icon: <Store className="w-4 h-4 text-cyan-300" /> },
     { id: 'ranking', label: 'ランキング', sub: '全冒険者順位・無限到達層', icon: <Trophy className="w-4 h-4 text-[#dfbc67]" />, accent: 'text-[#f0d896]' },
     {

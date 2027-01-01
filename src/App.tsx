@@ -129,6 +129,7 @@ function createInitialHunter(): HunterState {
     claimedRank1WeekKey: null,
     releaseBonusClaimed: false,
     apologyRewardClaimed: false,
+    newYearApology50kClaimed: false,
     dungeonFloorReached: 1,
     uraDungeonFloorReached: 1,
     totalKills: 0,
@@ -255,6 +256,7 @@ export default function App() {
   const [showReleaseBonusModal, setShowReleaseBonusModal] = useState<boolean>(false);
   const [claimingReleaseBonus, setClaimingReleaseBonus] = useState<boolean>(false);
   const [claimingApologyBonus, setClaimingApologyBonus] = useState<boolean>(false);
+  const [claimingNewYearApology, setClaimingNewYearApology] = useState<boolean>(false);
   const [revealedUniqueSkill, setRevealedUniqueSkill] = useState<UniqueSkill | null>(null);
   const [showChronicleModal, setShowChronicleModal] = useState<boolean>(false);
   const [worldNews, setWorldNews] = useState<WorldNewsItem[]>([]);
@@ -819,6 +821,52 @@ export default function App() {
       showToast('サーバーへの接続に失敗しました。');
     } finally {
       setClaimingApologyBonus(false);
+    }
+  };
+
+  const handleClaimNewYearApology = async () => {
+    if (!sessionToken || claimingNewYearApology) return;
+    setClaimingNewYearApology(true);
+    try {
+      let lastError = 'お詫び報酬の受け取りに失敗しました。';
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await fetch('/api/account/claim-newyear-apology', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessionToken}`,
+          },
+          body: JSON.stringify({ hunterState: latestHunterRef.current }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          if (data.hunterState) {
+            handleSyncServerState(data.hunterState);
+          } else {
+            skipNextSaveRef.current = true;
+            setHunter(prev => ({
+              ...prev,
+              gems: (Number(prev.gems) || 0) + (data.bonusGems ?? 50000),
+              newYearApology50kClaimed: true,
+            }));
+          }
+          isDirtyRef.current = false;
+          sound.playFanfare();
+          showToast(`お詫びの竜晶石 ${(data.bonusGems ?? 50000).toLocaleString()} 個を受け取りました！お正月ガチャをお楽しみください！`);
+          return;
+        }
+        lastError = data.error || lastError;
+        if (res.status === 503 || data.retryable) {
+          await new Promise(r => setTimeout(r, 700 + attempt * 500));
+          continue;
+        }
+        break;
+      }
+      showToast(lastError);
+    } catch {
+      showToast('サーバーへの接続に失敗しました。もう一度お試しください。');
+    } finally {
+      setClaimingNewYearApology(false);
     }
   };
 
@@ -1838,6 +1886,28 @@ export default function App() {
           </div>
         );
       })()}
+
+      {account && !hunter.newYearApology50kClaimed && (
+        <div className="bg-gradient-to-r from-rose-950 via-amber-900/90 to-rose-950 border-b border-amber-300/80 px-4 py-2.5 shadow-lg">
+          <button
+            type="button"
+            disabled={claimingNewYearApology}
+            onClick={() => {
+              sound.playClick();
+              void handleClaimNewYearApology();
+            }}
+            className="w-full max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-2.5 text-xs font-black text-amber-100 hover:text-white transition-colors disabled:opacity-60"
+          >
+            <Gift className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>
+              【全員お詫び配布】不具合のお詫びとして <strong className="text-yellow-300">50,000 竜晶石</strong> をプレゼント！（お正月ガチャ10連分）
+            </span>
+            <span className="px-3 py-0.5 rounded bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-300 text-stone-950 font-black text-[11px] shrink-0 shadow">
+              {claimingNewYearApology ? '受取中…' : '今すぐ受け取る'}
+            </span>
+          </button>
+        </div>
+      )}
 
       {rtInvite && currentTab !== 'pvp' && (
         <div className="bg-gradient-to-r from-rose-950 via-amber-950 to-rose-950 border-b border-amber-400/70 px-4 py-2">

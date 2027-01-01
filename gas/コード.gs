@@ -869,6 +869,32 @@ function gasApi(method, path, body, authHeader) {
       });
     }
 
+    // 全員お詫び配布（不具合により年末ガチャが引けなかった補償：竜晶石50,000個・全アカウント1回限り）
+    if (m === 'POST' && cleanPath === '/api/account/claim-newyear-apology') {
+      let state = readHunterState_(account.nameKey);
+      if (!state) {
+        const incoming = (payload.hunterState && typeof payload.hunterState === 'object') ? payload.hunterState : null;
+        state = incoming
+          ? Object.assign({}, incoming, { name: account.name })
+          : { name: account.name, gold: 0, gems: 0, newYearApology50kClaimed: false };
+      }
+      if (state.newYearApology50kClaimed) return err_(400, 'お詫びの竜晶石50,000個はすでに受け取り済みです。');
+
+      state.gems = (Number(state.gems) || 0) + 50000;
+      state.newYearApology50kClaimed = true;
+      account.updatedAt = Date.now();
+      upsertAccount_(account);
+      writeHunterState_(account.nameKey, state);
+      maybeSyncRankingSheet_(true);
+      invalidateStateCache_();
+
+      return ok_({
+        ok: true,
+        bonusGems: 50000,
+        hunterState: state,
+      });
+    }
+
     // 固有スキル変更（50,000 G）
     if (m === 'POST' && cleanPath === '/api/account/reroll-unique-skill') {
       const state = readHunterState_(account.nameKey);
@@ -928,6 +954,7 @@ function gasApi(method, path, body, authHeader) {
         gems: Math.max(0, Number(hunterState.gems) || 0) + payout.gems,
         releaseBonusClaimed: Boolean(prevState.releaseBonusClaimed || hunterState.releaseBonusClaimed),
         apologyRewardClaimed: Boolean(prevState.apologyRewardClaimed || hunterState.apologyRewardClaimed),
+        newYearApology50kClaimed: Boolean(prevState.newYearApology50kClaimed || hunterState.newYearApology50kClaimed),
       });
       account.pendingGold = 0;
       account.pendingGems = 0;

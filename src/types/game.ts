@@ -382,6 +382,7 @@ export interface HunterState {
   claimedRank1WeekKey?: string | null;
   releaseBonusClaimed?: boolean;
   apologyRewardClaimed?: boolean;
+  newYearApology50kClaimed?: boolean;
   dungeonFloorReached?: number;
   uraDungeonFloorReached?: number;
   dangerDungeonFloorReached?: number;

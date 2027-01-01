@@ -21,9 +21,9 @@ interface GachaViewProps {
 type GachaBanner = 'NEW_YEAR' | 'WEAPON' | 'ARMOR' | 'SKILL';
 
 const NEW_YEAR_TICKET_ID = 'ticket_new_year';
-const NEW_YEAR_TICKET_NAME = '年末ガチャチケット';
+const NEW_YEAR_TICKET_NAME = 'お正月ガチャチケット';
 const NEW_YEAR_TICKET_COST = 5000;
-const NEW_YEAR_END_MS = new Date('2027-01-01T23:59:59+09:00').getTime();
+const NEW_YEAR_END_MS = new Date('2027-01-10T23:59:59+09:00').getTime();
 
 function formatNewYearCountdown(remainingMs: number): { ended: boolean; label: string; days: number; hours: number; minutes: number; seconds: number } {
   if (remainingMs <= 0) {
@@ -201,7 +201,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             type: 'TICKET' as const,
             count: qty,
             sellPrice: 0,
-            description: '年末限定ガチャ（SSR以上確定・寿司ソード0.001%）を引ける特別なチケット。',
+            description: 'お正月限定ガチャ（SSR以上確定・寿司ソード0.001%）を引ける特別なチケット。',
           },
         ];
     onUpdateHunter({
@@ -215,7 +215,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const executePull = (count: 1 | 10) => {
     if (activeBanner === 'NEW_YEAR') {
       if (newYearCountdown.ended) {
-        showNotice('err', '年末限定ガチャの開催期間は終了しました。');
+        showNotice('err', 'お正月限定ガチャの開催期間は終了しました。');
         return;
       }
       const nyTickets = hunter.inventory.find(i => i.id === NEW_YEAR_TICKET_ID)?.count || 0;
@@ -390,7 +390,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
           <div className="bg-rose-950/80 border border-amber-400/60 px-3 py-1.5 rounded-lg text-amber-200 font-black tabular-nums flex items-center gap-1">
             <span className="material-symbols-outlined text-sm text-rose-300">confirmation_number</span>
-            <span>年末札: {newYearTicketCount} 枚</span>
+            <span>お正月札: {newYearTicketCount} 枚</span>
           </div>
         </div>
       </div>
@@ -417,7 +417,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           }`}
         >
           <span className="material-symbols-outlined text-base">celebration</span>
-          <span>年末限定ガチャ (SSR以上確定)</span>
+          <span>お正月限定ガチャ (SSR以上確定)</span>
         </button>
 
         <button
@@ -466,7 +466,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#fde68a] to-[#f59e0b] text-[#2a0a06] text-[11px] font-black shadow">
                   <span className="material-symbols-outlined text-sm">auto_awesome</span>
-                  <span>期間限定・1月1日まで</span>
+                  <span>新春開催・1月10日まで</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/70 border border-rose-400/70 text-rose-200 text-xs font-mono font-black">
                   <span className="material-symbols-outlined text-sm text-amber-300">timer</span>
@@ -479,11 +479,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
               </div>
 
               <h2 className="text-2xl sm:text-3xl font-black font-serif tracking-wide bg-gradient-to-r from-[#fff7ed] via-[#fde047] to-[#fb7185] bg-clip-text text-transparent">
-                年末特別慶祝・至高の秘宝召喚
+                お正月特別慶祝・至高の秘宝召喚
               </h2>
               <p className="text-xs sm:text-sm text-amber-100/90 leading-relaxed max-w-2xl">
-                全枠 <strong className="text-amber-300">SSR以上確定</strong> の豪華仕様！
-                さらに年末ガチャ限定・特殊SUSHIランク刀 <strong className="text-rose-300">「寿司ソード（初期ATK 10,000）」</strong> が
+                年末ガチャと同一内容・全枠 <strong className="text-amber-300">SSR以上確定</strong> の豪華仕様！
+                さらにお正月ガチャ限定・特殊SUSHIランク刀 <strong className="text-rose-300">「寿司ソード（初期ATK 10,000）」</strong> が
                 <strong className="text-yellow-300 font-mono"> 0.001%</strong> で排出されます！
               </p>
 
@@ -852,7 +852,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   ? 'bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 text-slate-950'
                   : 'bg-amber-400 text-slate-950'
               }`}>
-                {previewItem.rarity === 'SUSHI' ? 'SUSHI · 年末限定 0.001%' : previewItem.rarity === 'INFINITY' ? 'INF' : previewItem.rarity}
+                {previewItem.rarity === 'SUSHI' ? 'SUSHI · お正月限定 0.001%' : previewItem.rarity === 'INFINITY' ? 'INF' : previewItem.rarity}
               </span>
               <button onClick={() => setPreviewItem(null)} className="text-slate-400 hover:text-slate-100">
                 <X className="w-5 h-5" />
